@@ -61,13 +61,15 @@ export interface Labels {
   readonly showTask: string;
   /**
    * The tracing paper's bar of scale: its name, smaller, larger, the scale as a percentage,
-   * {percent}, which a press sets back to its own size, and fit to the window.
+   * {percent}, which a press sets back to its own size, fit to the window, and the toggle that
+   * makes a photo's paper opaque.
    */
   readonly scaleButtons: string;
   readonly smaller: string;
   readonly larger: string;
   readonly scaleReset: string;
   readonly fit: string;
+  readonly opaque: string;
   /**
    * The reading of the statement in clean print: its button, as it offers it, waits and
    * offers the photo back, and the sign above the paper of what it shows: the photo, the reading,
@@ -185,6 +187,7 @@ const ENGLISH: Labels = Object.freeze({
   larger: "Larger",
   scaleReset: "{percent}: back to 100%",
   fit: "Fit",
+  opaque: "Opaque",
   recognise: "Recognise",
   recognising: "Recognising…",
   original: "Original",
@@ -285,6 +288,7 @@ const LABELS: ReadonlyMap<string, Labels> = new Map([
       larger: "Увеличить",
       scaleReset: "{percent}: вернуть 100 %",
       fit: "Вписать",
+      opaque: "Непрозрачная",
       recognise: "Распознать",
       recognising: "Распознаём…",
       original: "Оригинал",

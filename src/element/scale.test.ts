@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import type { View } from "../core/screen.js";
 import { NovatrailCanvas, type TracingState } from "./index.js";
-import { at, buttonOf, paperCrop, settle } from "./pointer.fixture.js";
+import { at, buttonOf, iconOf, paperCrop, press, settle } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
 
 // The tracing paper's scale and the reading of its statement, as the mockup's
@@ -250,6 +250,54 @@ test("a state with a scale draws the paper and its strokes at it, and the work t
   expect(() => {
     element.tracing = { at: [0, 0], hidden: false, scale: 5 };
   }).toThrow(TypeError);
+});
+
+test("Opaque lays a photo's paper on white and back, pressed, in the state with its place and told; the work for checking stays the same", async () => {
+  const { element, root, canvas, grip, changes, view } = await paper();
+  press(canvas, view(), 200, 300, 500).lift();
+  await settle();
+  const before = await element.exportWork();
+  choose(grip);
+  await settle();
+  const opaque = root.querySelector<HTMLButtonElement>(".tracing-scale button.opaque");
+  const layer = root.querySelector<SVGSVGElement>(".tracing");
+  const ground = root.querySelector<SVGRectElement>(".tracing .ground");
+  if (!opaque || !layer || !ground) throw new Error("no Opaque");
+  expect(opaque.hidden).toBe(false);
+  expect(opaque.textContent).toBe("Opaque");
+  expect(opaque.getAttribute("aria-pressed")).toBe("false");
+  expect(iconOf(opaque).dataset.icon).toBe("contrast-square-outline-rounded");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("multiply");
+  opaque.click();
+  await settle();
+  expect(opaque.getAttribute("aria-pressed")).toBe("true");
+  expect(iconOf(opaque).dataset.icon).toBe("contrast-square-rounded");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("normal");
+  expect(getComputedStyle(ground).fill).toBe("rgb(255, 255, 255)");
+  expect(element.tracing?.opaque).toBe(true);
+  expect(changes.at(-1)).toEqual(element.tracing);
+  const after = await element.exportWork();
+  if (before === null || after === null || !("png" in before) || !("png" in after)) {
+    throw new Error("no work of a task from paper");
+  }
+  expect(new Uint8Array(await after.png.arrayBuffer())).toEqual(
+    new Uint8Array(await before.png.arrayBuffer()),
+  );
+  expect(after.submission).toEqual(before.submission);
+  opaque.click();
+  await settle();
+  expect(opaque.getAttribute("aria-pressed")).toBe("false");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("multiply");
+  expect(element.tracing === undefined || "opaque" in element.tracing).toBe(false);
+  expect(changes.length).toBe(2);
+  // The consumer gives it back with the task: no event.
+  const given = element.tracing;
+  if (given === undefined) throw new Error("no state");
+  element.tracing = { ...given, opaque: true };
+  await settle();
+  expect(opaque.getAttribute("aria-pressed")).toBe("true");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("normal");
+  expect(changes.length).toBe(2);
 });
 
 test("Recognise asks for the reading, waits, shows the statements in place of the crop, and Original the photo", async () => {

@@ -13,7 +13,9 @@
 // Its scale, as the mockup's `Zadacha-masshtab` has it: the grip's press, or its focus,
 // chooses the paper — a blue frame round it with a handle at each corner, which a drag scales from
 // the corner across, and under it the bar of scale: smaller, the percentage, which sets it back to
-// its own size, larger, and fit to the window —; a press on the sheet lets it go. The bar's buttons
+// its own size, larger, fit to the window, and Opaque, which lays a photo on white so that the
+// grid and the strokes under it no longer show through, and again lets them —; a press on the sheet
+// lets it go. The bar's buttons
 // are the keyboard's way, and a drag's alternative (WCAG 2.5.7). Above its corner a sign says what
 // it shows: the photo, the reading on its way, or the statements the AI read, which the bar's last
 // button offers, waits for and gives back the photo from; or, for a task of a module, whose
@@ -61,6 +63,8 @@ export interface TracingMoves {
   readonly resize: (at: readonly [number, number], scale: number) => Placed;
   /** As large as the window's width takes it, right of the bar of tools. */
   readonly fit: () => void;
+  /** Opaque, or see-through again: the element tells of the change at once. */
+  readonly opaque: () => void;
   /** The change is over: a drag let go, a key pressed, a button pressed, the wheel at rest. */
   readonly moved: () => void;
   /** The learner pressed "Recognise" while the reading is offered. */
@@ -155,6 +159,8 @@ export class TracingPaper {
   readonly #percent = document.createElement("button");
   readonly #larger = plainButton("larger");
   readonly #fit = plainButton("fit");
+  /** A toggle, pressed while a photo's paper is opaque; a task of a module's has none. */
+  readonly #opaque = plainButton("opaque");
   readonly #mode = plainButton("recognise");
   /**
    * Over the ink: the options of a task of a module under the picture, which take the pointer
@@ -330,11 +336,21 @@ export class TracingPaper {
     this.#larger.classList.add("icon");
     this.#percent.type = "button";
     this.#percent.className = "percent";
+    this.#opaque.classList.add("opaque");
+    this.#opaque.setAttribute("aria-pressed", "false");
     this.#mode.classList.add("mode");
     const line = document.createElement("span");
     line.className = "line";
     line.setAttribute("aria-hidden", "true");
-    this.bar.append(this.#smaller, this.#percent, this.#larger, line, this.#fit, this.#mode);
+    this.bar.append(
+      this.#smaller,
+      this.#percent,
+      this.#larger,
+      line,
+      this.#fit,
+      this.#opaque,
+      this.#mode,
+    );
     this.#smaller.addEventListener("click", () => this.#zoomBy(1 / SCALE.button));
     this.#larger.addEventListener("click", () => this.#zoomBy(SCALE.button));
     this.#percent.addEventListener("click", () => this.#zoomTo(1));
@@ -342,6 +358,7 @@ export class TracingPaper {
       this.#moves.fit();
       this.#moves.moved();
     });
+    this.#opaque.addEventListener("click", () => this.#moves.opaque());
     this.#mode.addEventListener("click", () => this.#pressMode());
     this.choices.className = "tracing-choices";
     this.choices.hidden = true;
@@ -392,6 +409,7 @@ export class TracingPaper {
     if (source === this.#source) return;
     this.#source = source;
     this.layer.classList.toggle("module", source === "module");
+    this.#opaque.hidden = source === "module";
     this.#shows = "photo";
     this.#drawn = "";
     this.#showReading();
@@ -549,6 +567,7 @@ export class TracingPaper {
       [this.#smaller, labels.smaller],
       [this.#larger, labels.larger],
       [this.#fit, labels.fit],
+      [this.#opaque, labels.opaque],
     ] as const) {
       const label = button.querySelector(".label");
       if (label !== null && label.textContent !== words) label.textContent = words;
@@ -567,6 +586,7 @@ export class TracingPaper {
           readonly at: readonly [number, number];
           readonly hidden: boolean;
           readonly scale?: number;
+          readonly opaque?: boolean;
         }
       | undefined,
     view: StageView,
@@ -578,6 +598,10 @@ export class TracingPaper {
       this.#scale = scale;
       this.#showScale();
     }
+    const opaque = state?.opaque === true;
+    this.layer.classList.toggle("opaque", opaque);
+    write(this.#opaque, "aria-pressed", String(opaque));
+    draw(this.#opaque, "opaque", opaque);
     const shown = state !== undefined && !state.hidden && this.#blob !== undefined && this.#ready;
     write(this.layer, "display", shown ? null : "none");
     if (this.grip.hidden === shown) this.grip.hidden = !shown;

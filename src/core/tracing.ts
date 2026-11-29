@@ -14,8 +14,8 @@ import type { Point } from "./screen.js";
 import { REACH } from "./sheet.js";
 
 /**
- * Where the tracing paper of a task from paper lies on the sheet, and whether it is hidden:
- * spec's type, of the contract of canvas and app.
+ * Where the tracing paper of a task from paper lies on the sheet, and whether it is hidden or
+ * opaque: spec's type, of the contract of canvas and app.
  */
 export type { TracingState };
 
@@ -117,9 +117,25 @@ export const TRACING_START: TracingState = Object.freeze({
 });
 
 /**
+ * A tracing state, frozen: `opaque` is there only while it is true, so that a state that never
+ * turned opaque is the same as one given before the field was.
+ */
+export function tracingState(
+  at: readonly [number, number],
+  hidden: boolean,
+  scale: number,
+  opaque: boolean,
+): TracingState {
+  const place = Object.freeze([at[0], at[1]] as const);
+  return Object.freeze(
+    opaque ? { at: place, hidden, scale, opaque: true } : { at: place, hidden, scale },
+  );
+}
+
+/**
  * A tracing state a consumer gives, checked and frozen: an object of `at`, [x, y] in
- * units, finite numbers, `hidden`, true or false, and `scale`, if any, from 0.4 to 4; other fields
- * are passed over. A state that puts the tracing paper of `size` at its scale wholly off the sheet
+ * units, finite numbers, `hidden`, true or false, `scale`, if any, from 0.4 to 4, and `opaque`, if
+ * any, true or false; other fields are passed over. A state that puts the tracing paper of `size` at its scale wholly off the sheet
  * is a TypeError, as is anything else that is not such a state.
  */
 export function tracingStateOf(value: unknown, size: Size): TracingState {
@@ -134,8 +150,8 @@ export function tracingStateOf(value: unknown, size: Size): TracingState {
 
 /**
  * The fields of a tracing state at `path`, checked and frozen: `at`, [x, y] in units, finite
- * numbers, `hidden`, true or false, and `scale`, from 0.4 to 4, 1 where it is absent; other
- * fields are passed over. Anything else is a TypeError. Where it lies on the sheet is the caller's
+ * numbers, `hidden`, true or false, `scale`, from 0.4 to 4, 1 where it is absent, and `opaque`,
+ * true or false, false where it is absent; other fields are passed over. Anything else is a TypeError. Where it lies on the sheet is the caller's
  * to check.
  */
 export function tracingFieldsOf(value: unknown, path: string): TracingState {
@@ -162,8 +178,12 @@ export function tracingFieldsOf(value: unknown, path: string): TracingState {
       `${path}.scale: a number from ${SCALE.min} to ${SCALE.max}, not ${shown(scale)}`,
     );
   }
+  const opaque = fields.opaque ?? false;
+  if (typeof opaque !== "boolean") {
+    throw new TypeError(`${path}.opaque: true or false, not ${shown(opaque)}`);
+  }
   const [x, y] = at as [number, number];
-  return Object.freeze({ at: Object.freeze([x, y] as const), hidden: fields.hidden, scale });
+  return tracingState([x, y], fields.hidden, scale, opaque);
 }
 
 /** Whether the tracing paper of `size` at `at` lies wholly off the sheet, touching it at most. */
@@ -264,7 +284,11 @@ export function verdictsOf(value: unknown, count: number): readonly (OptionVerdi
 /** Whether two tracing states say the same. */
 export function sameTracing(a: TracingState, b: TracingState): boolean {
   return (
-    a.at[0] === b.at[0] && a.at[1] === b.at[1] && a.hidden === b.hidden && scaleIn(a) === scaleIn(b)
+    a.at[0] === b.at[0] &&
+    a.at[1] === b.at[1] &&
+    a.hidden === b.hidden &&
+    scaleIn(a) === scaleIn(b) &&
+    (a.opaque === true) === (b.opaque === true)
   );
 }
 
