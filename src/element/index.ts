@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.4, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.5, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // The workbook's lines, laid out on its page, stand on the template in place of the grid —
@@ -180,6 +180,7 @@ import {
   toTracing,
   rectOf as tracingRect,
   scaleOf as tracingScaleOf,
+  tracingState,
   tracingStateOf,
   verdictsOf,
   whollyOff,
@@ -485,7 +486,7 @@ const STYLE = `
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.tools [aria-checked="true"] {
+.tools [aria-checked="true"], .tracing-scale [aria-pressed="true"] {
   background: color-mix(in srgb, var(--novatrail-canvas-accent, ${ACCENT}) 12%, transparent);
   color: var(--novatrail-canvas-accent, ${ACCENT});
 }
@@ -500,7 +501,7 @@ const STYLE = `
 }
 @supports not (color: color-mix(in srgb, red 40%, blue)) {
   :is(.tools, .tracing-scale, .selection-bar) [aria-disabled="true"] { opacity: 0.4; }
-  .tools [aria-checked="true"] { background: transparent; }
+  .tools [aria-checked="true"], .tracing-scale [aria-pressed="true"] { background: transparent; }
 }
 .tools[hidden], :is(.tools, .tracing-scale, .selection-bar) [hidden] { display: none; }
 :is(.tools, .tracing-scale, .selection-bar) button svg { display: block; flex: none; width: 20px; height: 20px; fill: currentColor; }
@@ -591,9 +592,10 @@ canvas {
 .sheet.panning canvas { cursor: grabbing; }
 .tracing { mix-blend-mode: multiply; }
 .tracing .ground { fill: none; }
-/* A task of a module's paper is opaque: white over the grid, its options' band too. */
-.tracing.module { mix-blend-mode: normal; }
-.tracing.module .ground { fill: #fff; }
+/* A task of a module's paper is opaque: white over the grid, its options' band too. A photo's is
+   too while the learner keeps it opaque by its bar's Opaque. */
+.tracing.module, .tracing.opaque { mix-blend-mode: normal; }
+.tracing.module .ground, .tracing.opaque .ground { fill: #fff; }
 .tracing .edge {
   fill: none; stroke: rgba(60, 60, 67, 0.3); stroke-width: 1px; vector-effect: non-scaling-stroke;
 }
@@ -620,9 +622,12 @@ canvas {
 .statements {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 0.2em; font-weight: 500; line-height: 1.2;
-  letter-spacing: -0.02em; white-space: nowrap; direction: ltr;
+  letter-spacing: -0.02em; direction: ltr;
   color: var(--novatrail-canvas-ink, ${INK});
 }
+/* A statement wraps at its spaces within the paper, its lines from the start of a centred block. */
+.statements .line { box-sizing: border-box; max-width: 92%; text-align: start; }
+.statements.sizer { visibility: hidden; }
 .statements .slot {
   box-sizing: border-box; border-radius: 0.2em;
   border: max(2px, 0.04em) dashed var(--novatrail-canvas-accent, ${ACCENT});
@@ -812,7 +817,7 @@ canvas {
   .marks .wavy .glow { stroke: Canvas; }
   .marks .wavy .line { stroke: Highlight; }
   .tracing { mix-blend-mode: normal; }
-  .tracing.module .ground { fill: Canvas; }
+  .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
   .grip .bar, .grip.dragging .bar { background: ButtonText; }
   .grip:focus-visible { outline-color: Highlight; }
@@ -840,7 +845,7 @@ canvas {
   :is(.tools, .tracing-scale, .selection-bar) button {
     background: ButtonFace; color: ButtonText; border: 1px solid ButtonBorder;
   }
-  .tools [aria-checked="true"] {
+  .tools [aria-checked="true"], .tracing-scale [aria-pressed="true"] {
     background: Highlight; color: HighlightText; border-color: Highlight;
   }
   .tracing-choices .reveal {
@@ -1372,6 +1377,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     move: (at) => this.#moveTracing(at),
     resize: (at, scale) => this.#resizeTracing(at, scale),
     fit: () => this.#fitTracing(),
+    opaque: () => this.#opaqueTracing(),
     moved: () => this.#tracingMoved(),
     read: () =>
       this.dispatchEvent(
@@ -1825,7 +1831,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.4: its ID, its statement, which the
+   * The open view of the task, of the module format 0.5: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows — and its
    * items. A workbook's items are its lines, which the template shows, laid out on the page. The
@@ -1863,7 +1869,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.4 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.5 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
    * on a workbook fill the lines' boxes with their values. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
@@ -2135,7 +2141,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.4", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.5", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
    * and the lines are in the element's own `lang`. The rest of it the element passes over, but for
@@ -4547,6 +4553,20 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
+   * The learner made the tracing paper opaque by Opaque of its bar of scale, or see-through again:
+   * only what shows through it changes — its strokes, the work and the marks stay as they were —,
+   * and whoever listens hears of the new state.
+   */
+  #opaqueTracing(): void {
+    const state = this.#tracing;
+    if (this.#paper === undefined || state === undefined) return;
+    this.#tracing = tracingState(state.at, state.hidden, scaleIn(state), state.opaque !== true);
+    this.#refresh();
+    this.#request();
+    this.#tracingChanged();
+  }
+
+  /**
    * The learner's grip moves the tracing paper to a place, kept to the sheet whole: its
    * strokes move with it, and the marks on them too. The move tells of itself once it is over.
    */
@@ -4557,7 +4577,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const scale = scaleIn(state);
     const at = keptOn(to, scaled(this.#tracingPaper.size, scale));
     if (at[0] === state.at[0] && at[1] === state.at[1]) return state.at;
-    this.#tracing = Object.freeze({ at, hidden: state.hidden, scale });
+    this.#tracing = tracingState(at, state.hidden, scale, state.opaque === true);
     this.#regrow();
     this.#request();
     return at;
@@ -4591,7 +4611,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#moveFrom ??= state;
     const scale = tracingScaleOf(by);
     const at = keptOn(to, scaled(this.#tracingPaper.size, scale));
-    const next = Object.freeze({ at, hidden: state.hidden, scale });
+    const next = tracingState(at, state.hidden, scale, state.opaque === true);
     if (sameTracing(state, next)) return { at: state.at, scale: scaleIn(state) };
     this.#tracing = next;
     this.#regrow();
@@ -4655,11 +4675,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const size = this.#tracingPaper.size;
     const scale = state === undefined ? 1 : scaleIn(state);
     if (state !== undefined && whollyOff(state.at, scaled(size, scale))) {
-      this.#tracing = Object.freeze({
-        at: keptOn(state.at, scaled(size, scale)),
-        hidden: state.hidden,
+      this.#tracing = tracingState(
+        keptOn(state.at, scaled(size, scale)),
+        state.hidden,
         scale,
-      });
+        state.opaque === true,
+      );
       this.#replace();
     }
     this.#request();

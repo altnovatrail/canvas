@@ -502,6 +502,8 @@ test("lays a task of a module's paper opaque, white over the grid, its options' 
   if (!layer || !ground) throw new Error("no tracing paper");
   expect(getComputedStyle(layer).mixBlendMode).toBe("normal");
   expect(getComputedStyle(ground).fill).toBe("rgb(255, 255, 255)");
+  // Opaque already, it has no Opaque to press.
+  expect(root.querySelector<HTMLButtonElement>(".tracing-scale button.opaque")?.hidden).toBe(true);
   const paper = edge.getBoundingClientRect();
   const white = ground.getBoundingClientRect();
   expect(

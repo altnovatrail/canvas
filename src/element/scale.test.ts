@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import type { View } from "../core/screen.js";
 import { NovatrailCanvas, type TracingState } from "./index.js";
-import { at, buttonOf, paperCrop, settle } from "./pointer.fixture.js";
+import { at, buttonOf, iconOf, paperCrop, press, settle } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
 
 // The tracing paper's scale and the reading of its statement, as the mockup's
@@ -252,6 +252,54 @@ test("a state with a scale draws the paper and its strokes at it, and the work t
   }).toThrow(TypeError);
 });
 
+test("Opaque lays a photo's paper on white and back, pressed, in the state with its place and told; the work for checking stays the same", async () => {
+  const { element, root, canvas, grip, changes, view } = await paper();
+  press(canvas, view(), 200, 300, 500).lift();
+  await settle();
+  const before = await element.exportWork();
+  choose(grip);
+  await settle();
+  const opaque = root.querySelector<HTMLButtonElement>(".tracing-scale button.opaque");
+  const layer = root.querySelector<SVGSVGElement>(".tracing");
+  const ground = root.querySelector<SVGRectElement>(".tracing .ground");
+  if (!opaque || !layer || !ground) throw new Error("no Opaque");
+  expect(opaque.hidden).toBe(false);
+  expect(opaque.textContent).toBe("Opaque");
+  expect(opaque.getAttribute("aria-pressed")).toBe("false");
+  expect(iconOf(opaque).dataset.icon).toBe("contrast-square-outline-rounded");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("multiply");
+  opaque.click();
+  await settle();
+  expect(opaque.getAttribute("aria-pressed")).toBe("true");
+  expect(iconOf(opaque).dataset.icon).toBe("contrast-square-rounded");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("normal");
+  expect(getComputedStyle(ground).fill).toBe("rgb(255, 255, 255)");
+  expect(element.tracing?.opaque).toBe(true);
+  expect(changes.at(-1)).toEqual(element.tracing);
+  const after = await element.exportWork();
+  if (before === null || after === null || !("png" in before) || !("png" in after)) {
+    throw new Error("no work of a task from paper");
+  }
+  expect(new Uint8Array(await after.png.arrayBuffer())).toEqual(
+    new Uint8Array(await before.png.arrayBuffer()),
+  );
+  expect(after.submission).toEqual(before.submission);
+  opaque.click();
+  await settle();
+  expect(opaque.getAttribute("aria-pressed")).toBe("false");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("multiply");
+  expect(element.tracing === undefined || "opaque" in element.tracing).toBe(false);
+  expect(changes.length).toBe(2);
+  // The consumer gives it back with the task: no event.
+  const given = element.tracing;
+  if (given === undefined) throw new Error("no state");
+  element.tracing = { ...given, opaque: true };
+  await settle();
+  expect(opaque.getAttribute("aria-pressed")).toBe("true");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("normal");
+  expect(changes.length).toBe(2);
+});
+
 test("Recognise asks for the reading, waits, shows the statements in place of the crop, and Original the photo", async () => {
   const { element, root, grip, sign } = await paper();
   choose(grip);
@@ -360,6 +408,35 @@ test("the statements read draw a fraction built up, nested as printed, a power r
   element.reading = { state: "done", statements: ["3x + 5 = 20"] };
   await settle();
   expect([...text.querySelectorAll("i")].map((i) => i.textContent)).toEqual(["x"]);
+});
+
+test("a long statement wraps within the paper, whole, at letters larger than one line would leave it", async () => {
+  const { element, root, grip } = await paper();
+  choose(grip);
+  element.reading = { state: "ready" };
+  root.querySelector<HTMLButtonElement>(".tracing-scale .mode")?.click();
+  const long =
+    "Повар в первый день израсходовал 15 г специй, а во второй – на 3 г больше. В баночке осталось специй на 2 г меньше, чем повар израсходовал в первый день. Сколько всего граммов специй было в баночке? Выбери правильный ответ.";
+  element.reading = { state: "done", statements: [long] };
+  await settle();
+  const text = root.querySelector<HTMLElement>(".statements:not(.sizer)");
+  const line = text?.querySelector<HTMLElement>(".line");
+  if (!text || !line) throw new Error("no statement");
+  await settle();
+  const size = Number.parseFloat(text.style.fontSize);
+  const paperBox = text.getBoundingClientRect();
+  const box = line.getBoundingClientRect();
+  // Whole, within the paper.
+  expect(line.textContent).toBe(long);
+  expect(box.left).toBeGreaterThanOrEqual(paperBox.left - 1);
+  expect(box.right).toBeLessThanOrEqual(paperBox.right + 1);
+  expect(box.top).toBeGreaterThanOrEqual(paperBox.top - 1);
+  expect(box.bottom).toBeLessThanOrEqual(paperBox.bottom + 1);
+  // In three rows at least, so its letters are three times as large as one row would leave them.
+  expect(box.height).toBeGreaterThan(size * 1.2 * 2.5);
+  // The copy that sizes it says nothing and is out of sight.
+  const sizer = root.querySelector<HTMLElement>(".statements.sizer");
+  expect(sizer && getComputedStyle(sizer).visibility).toBe("hidden");
 });
 
 test("statements read while the paper was hidden fit it once it is shown", async () => {

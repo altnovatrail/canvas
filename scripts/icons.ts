@@ -67,6 +67,7 @@ export const TABLE: Readonly<Record<string, Value>> = {
   smaller: { base: "remove", filled: false, mirrored: false },
   larger: { base: "add", filled: false, mirrored: false },
   fit: { base: "fit-screen", filled: false, mirrored: false },
+  opaque: { base: "contrast-square", filled: true, mirrored: false },
   recognise: { base: "auto-awesome", filled: false, mirrored: false },
   original: { base: "image", filled: false, mirrored: false },
   module: { base: "menu-book", filled: false, mirrored: false },

@@ -1,5 +1,5 @@
 // The tasks, worked examples and manifests of the tests and of the demo page: open views of the
-// module format 0.4 that the element takes, each changed only where its test needs it,
+// module format 0.5 that the element takes, each changed only where its test needs it,
 // so that the tests say one thing about the format and change together when it does. A module of
 // the tests alone: the build leaves it out, as it leaves out the tests (tsconfig.build.json), and
 // the package check holds to that (scripts/package.ts).

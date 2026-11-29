@@ -24,6 +24,7 @@ import {
   rectOf,
   rulingsOf,
   SCALE,
+  sameTracing,
   scaled,
   scaleOf,
   sizeOf,
@@ -181,6 +182,20 @@ describe("the tracing paper's size and place", () => {
     expect(scaleOf(0.1)).toBe(SCALE.min);
     expect(scaleOf(1.2345)).toBe(1.23);
     expect(scaled(size, 2)).toEqual({ width: 800, height: 200 });
+  });
+
+  test("takes opaque, true or false, and keeps it only while it is true", () => {
+    const size = { width: 400, height: 100 };
+    const opaque = tracingStateOf({ at: [0, 0], hidden: false, opaque: true }, size);
+    expect(opaque).toEqual({ at: [0, 0], hidden: false, scale: 1, opaque: true });
+    expect(Object.isFrozen(opaque)).toBe(true);
+    const clear = tracingStateOf({ at: [0, 0], hidden: false, opaque: false }, size);
+    expect("opaque" in clear).toBe(false);
+    expect(sameTracing(clear, tracingStateOf({ at: [0, 0], hidden: false }, size))).toBe(true);
+    expect(sameTracing(clear, opaque)).toBe(false);
+    expect(() => tracingStateOf({ at: [0, 0], hidden: false, opaque: "yes" }, size)).toThrow(
+      TypeError,
+    );
   });
 
   test("holds a point by its corner at its scale, and puts its strokes back on the sheet at it", () => {

@@ -13,7 +13,9 @@
 // Its scale, as the mockup's `Zadacha-masshtab` has it: the grip's press, or its focus,
 // chooses the paper — a blue frame round it with a handle at each corner, which a drag scales from
 // the corner across, and under it the bar of scale: smaller, the percentage, which sets it back to
-// its own size, larger, and fit to the window —; a press on the sheet lets it go. The bar's buttons
+// its own size, larger, fit to the window, and Opaque, which lays a photo on white so that the
+// grid and the strokes under it no longer show through, and again lets them —; a press on the sheet
+// lets it go. The bar's buttons
 // are the keyboard's way, and a drag's alternative (WCAG 2.5.7). Above its corner a sign says what
 // it shows: the photo, the reading on its way, or the statements the AI read, which the bar's last
 // button offers, waits for and gives back the photo from; or, for a task of a module, whose
@@ -61,6 +63,8 @@ export interface TracingMoves {
   readonly resize: (at: readonly [number, number], scale: number) => Placed;
   /** As large as the window's width takes it, right of the bar of tools. */
   readonly fit: () => void;
+  /** Opaque, or see-through again: the element tells of the change at once. */
+  readonly opaque: () => void;
   /** The change is over: a drag let go, a key pressed, a button pressed, the wheel at rest. */
   readonly moved: () => void;
   /** The learner pressed "Recognise" while the reading is offered. */
@@ -116,6 +120,9 @@ const OPTIONS = Object.freeze({ across: 272, font: 12.5 });
 /** The room the options take before they are laid out: one row, in their letters' size. */
 const ONE_ROW = (4 + 28 + 12) / 12.5;
 
+/** The smallest letters of the statements read, CSS pixels at the paper's own size. */
+const SMALLEST = 4;
+
 /** How long the wheel rests before a scale by it is over, ms. */
 const WHEEL_REST = 300;
 
@@ -143,6 +150,11 @@ export class TracingPaper {
    */
   readonly cover = document.createElement("div");
   readonly #text = document.createElement("div");
+  /**
+   * The statements again, out of sight, which `#fitText` sizes in its search: the shown ones change
+   * their size once, at its end.
+   */
+  readonly #sizer = document.createElement("div");
   readonly #scan = document.createElement("div");
   /** Over the ink: the frame of the paper chosen, and its corners, which scale it. */
   readonly frame = document.createElement("div");
@@ -155,6 +167,8 @@ export class TracingPaper {
   readonly #percent = document.createElement("button");
   readonly #larger = plainButton("larger");
   readonly #fit = plainButton("fit");
+  /** A toggle, pressed while a photo's paper is opaque; a task of a module's has none. */
+  readonly #opaque = plainButton("opaque");
   readonly #mode = plainButton("recognise");
   /**
    * Over the ink: the options of a task of a module under the picture, which take the pointer
@@ -302,10 +316,12 @@ export class TracingPaper {
     this.cover.hidden = true;
     this.#text.className = "statements";
     this.#text.hidden = true;
+    this.#sizer.className = "statements sizer";
+    this.#sizer.hidden = true;
     this.#scan.className = "scan";
     this.#scan.hidden = true;
     this.#scan.append(document.createElement("i"));
-    this.cover.append(this.#text, this.#scan);
+    this.cover.append(this.#text, this.#sizer, this.#scan);
     this.frame.className = "tracing-frame";
     this.frame.setAttribute("aria-hidden", "true");
     this.frame.hidden = true;
@@ -330,11 +346,21 @@ export class TracingPaper {
     this.#larger.classList.add("icon");
     this.#percent.type = "button";
     this.#percent.className = "percent";
+    this.#opaque.classList.add("opaque");
+    this.#opaque.setAttribute("aria-pressed", "false");
     this.#mode.classList.add("mode");
     const line = document.createElement("span");
     line.className = "line";
     line.setAttribute("aria-hidden", "true");
-    this.bar.append(this.#smaller, this.#percent, this.#larger, line, this.#fit, this.#mode);
+    this.bar.append(
+      this.#smaller,
+      this.#percent,
+      this.#larger,
+      line,
+      this.#fit,
+      this.#opaque,
+      this.#mode,
+    );
     this.#smaller.addEventListener("click", () => this.#zoomBy(1 / SCALE.button));
     this.#larger.addEventListener("click", () => this.#zoomBy(SCALE.button));
     this.#percent.addEventListener("click", () => this.#zoomTo(1));
@@ -342,6 +368,7 @@ export class TracingPaper {
       this.#moves.fit();
       this.#moves.moved();
     });
+    this.#opaque.addEventListener("click", () => this.#moves.opaque());
     this.#mode.addEventListener("click", () => this.#pressMode());
     this.choices.className = "tracing-choices";
     this.choices.hidden = true;
@@ -392,6 +419,7 @@ export class TracingPaper {
     if (source === this.#source) return;
     this.#source = source;
     this.layer.classList.toggle("module", source === "module");
+    this.#opaque.hidden = source === "module";
     this.#shows = "photo";
     this.#drawn = "";
     this.#showReading();
@@ -549,6 +577,7 @@ export class TracingPaper {
       [this.#smaller, labels.smaller],
       [this.#larger, labels.larger],
       [this.#fit, labels.fit],
+      [this.#opaque, labels.opaque],
     ] as const) {
       const label = button.querySelector(".label");
       if (label !== null && label.textContent !== words) label.textContent = words;
@@ -567,6 +596,7 @@ export class TracingPaper {
           readonly at: readonly [number, number];
           readonly hidden: boolean;
           readonly scale?: number;
+          readonly opaque?: boolean;
         }
       | undefined,
     view: StageView,
@@ -578,6 +608,10 @@ export class TracingPaper {
       this.#scale = scale;
       this.#showScale();
     }
+    const opaque = state?.opaque === true;
+    this.layer.classList.toggle("opaque", opaque);
+    write(this.#opaque, "aria-pressed", String(opaque));
+    draw(this.#opaque, "opaque", opaque);
     const shown = state !== undefined && !state.hidden && this.#blob !== undefined && this.#ready;
     write(this.layer, "display", shown ? null : "none");
     if (this.grip.hidden === shown) this.grip.hidden = !shown;
@@ -969,6 +1003,7 @@ export class TracingPaper {
     draw(this.#mode, text ? "original" : "recognise", false);
     write(this.#image, "display", text ? "none" : null);
     this.#text.hidden = !text;
+    this.#sizer.hidden = !text;
     this.#scan.hidden = !busy;
     if (text) this.#drawText();
     const shows = module ? "module" : busy ? "busy" : text ? "text" : "photo";
@@ -991,9 +1026,9 @@ export class TracingPaper {
   }
 
   /**
-   * The statements in place of the crop, a line each, "□" a dashed box and a fraction built up
+   * The statements in place of the crop, each wrapped within the paper, "□" a dashed box and a fraction built up
    * (./notation.ts): their letters as large as the paper's height shares out among them, and
-   * smaller where the longest line, or the lines with their fractions, would not fit.
+   * smaller where, wrapped, they would not fit.
    */
   #drawText(): void {
     const { width, height } = this.#box;
@@ -1013,37 +1048,53 @@ export class TracingPaper {
     const count = Math.max(1, statements.length);
     this.#full = Math.min(height / (count * 1.5), height * 0.55);
     this.#text.style.fontSize = `${this.#full}px`;
+    this.#sizer.replaceChildren(...[...this.#text.children].map((line) => line.cloneNode(true)));
     this.#lines.disconnect();
     for (const line of this.#text.children) this.#lines.observe(line);
     this.#fitText();
   }
 
   /**
-   * The statements' letters at the paper's full size, or smaller by as much as the widest line, or
-   * the lines together, exceed the paper. Measured at the size they have, and only ever smaller
-   * than it: a fraction does not scale with its letters — WebKit lays it out by whole pixels —, so
-   * a size measured anew may want a little more again, and the observer of the lines, which calls
-   * this again, would swing between two sizes for good. Smaller each time by more than a rounding,
-   * it stops once they fit; `#drawText` starts again from the full size.
+   * The statements' letters at the largest size at which they fit the paper, up to its full size:
+   * each statement wraps at its spaces within the paper's width, and together they stand within its
+   * height; a piece that cannot wrap, as a long formula without a space or a fraction, makes it
+   * smaller still. The size is searched on the copy out of sight, and the shown statements take it
+   * once: a fraction does not scale with its letters — WebKit lays it out by whole pixels —, so the
+   * observer of the lines, which calls this again, would swing between two sizes were they sized in
+   * steps. The same layout gives the same size, and a size within half a percent stays.
    */
   #fitText(): void {
-    const { width, height } = this.#box;
-    // The lines as laid out, not the box's scroll: centred, they spill over both its edges.
-    const lines = [...this.#text.children] as HTMLElement[];
-    const wide = Math.max(0, ...lines.map((line) => line.offsetWidth));
+    const { height } = this.#box;
+    const lines = [...this.#sizer.children] as HTMLElement[];
     const first = lines[0];
     const last = lines.at(-1);
-    const tall =
-      first === undefined || last === undefined
-        ? 0
-        : last.offsetTop + last.offsetHeight - first.offsetTop;
-    // Not laid out: hidden, or out of the page. The observer calls again once they are.
-    if (wide === 0 || tall === 0) return;
-    const size = Number.parseFloat(this.#text.style.fontSize) || this.#full;
-    const k = Math.min((width * 0.92) / wide, (height * 0.92) / tall);
-    const fitted = Math.min(this.#full, size, size * k);
-    // Within half a percent it stays: a size that moves by a rounding feeds the observer again.
-    if (size - fitted > size * 0.005) this.#text.style.fontSize = `${fitted}px`;
+    if (first === undefined || last === undefined) return;
+    const fits = (size: number): boolean | undefined => {
+      this.#sizer.style.fontSize = `${size}px`;
+      // The lines as laid out, not the box's scroll: centred, they spill over both its edges.
+      const tall = last.offsetTop + last.offsetHeight - first.offsetTop;
+      // Not laid out: hidden, or out of the page. The observer calls again once they are.
+      if (tall === 0 || first.clientWidth === 0) return undefined;
+      return (
+        tall <= height * 0.92 && lines.every((line) => line.scrollWidth <= line.clientWidth + 1)
+      );
+    };
+    const full = fits(this.#full);
+    if (full === undefined) return;
+    let best = this.#full;
+    if (!full) {
+      // The largest size that fits, to a twentieth of a pixel; at the least the smallest.
+      let low = SMALLEST;
+      let high = this.#full;
+      while (high - low > 0.05) {
+        const middle = (low + high) / 2;
+        if (fits(middle)) low = middle;
+        else high = middle;
+      }
+      best = low;
+    }
+    const size = Number.parseFloat(this.#text.style.fontSize) || 0;
+    if (Math.abs(size - best) > best * 0.005) this.#text.style.fontSize = `${best}px`;
   }
 
   /** The tooltip on hover or the keyboard's focus, unless Escape or a drag dismissed it. */

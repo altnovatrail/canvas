@@ -5,8 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
-import { FORMAT } from "../src/core/manifest.ts";
-import { MODULES_FILE } from "../src/eval/tasks.ts";
+import { MODULES_FILE, RELEASE_FORMATS } from "../src/eval/tasks.ts";
 import { temporary } from "./folders.fixture.ts";
 import { differencesOf, filesOf, packagesOf, writeCopy } from "./modules.ts";
 import { MODULE_FORMAT } from "./open-views.ts";
@@ -24,9 +23,9 @@ test("the justfile's release of modules and seeds are MODULES_FILE's, and so is 
   expect(modulesFolder(MODULES_FILE.tag)).toBe("tasks/modules-v0.2.7");
 });
 
-test("module-kit open takes of each module its newest version of the element's format, not withdrawn", () => {
+test("module-kit open takes of each module its newest version of its own format, not withdrawn", () => {
   const index = {
-    module_format_version: "0.4",
+    module_format_version: "0.5",
     modules: {
       "a/m": {
         "0.9.0": { module_format_version: "0.4", package_digest: A, release: "v0.1.0" },
@@ -43,12 +42,19 @@ test("module-kit open takes of each module its newest version of the element's f
         },
       },
       "a/o": { "0.1.0": { module_format_version: "0.3", package_digest: C, release: "v0.1.0" } },
+      "a/p": {
+        "0.1.0": { module_format_version: "0.4", package_digest: A, release: "v0.1.0" },
+        "0.2.0": { module_format_version: "0.5", package_digest: C, release: "v0.4.0" },
+      },
     },
+    courses: { "a/c": { "1.0.0": { module_format_version: "0.5", release: "v0.4.0" } } },
   };
   // 0.10.0 after 0.9.0, by numbers and not by text; 1.0.0 is of another format, 0.2.0 withdrawn,
-  // and a/o has nothing of 0.4.
+  // a/o has nothing of 0.4, a/p's 0.2.0 is of 0.5, which module-kit of 0.4 does not read, and the
+  // courses are no modules.
   expect(packagesOf(index)).toEqual([
     { release: "v0.2.0", digest: B },
+    { release: "v0.1.0", digest: A },
     { release: "v0.1.0", digest: A },
   ]);
   expect(() => packagesOf({})).toThrow("an index of modules has its modules");
@@ -144,8 +150,8 @@ test("the check names every difference from what module-kit wrote: other bytes, 
   expect(differencesOf(out, copy)).toEqual([`${MODULE}/NOTICE: not in the copy`]);
 });
 
-test("the copy's format is the element's, and a picture's path outside media/ is refused", () => {
-  expect(MODULE_FORMAT).toBe(FORMAT);
+test("the copy's format is one the samples read, and a picture's path outside media/ is refused", () => {
+  expect(RELEASE_FORMATS).toContain(MODULE_FORMAT);
   const out = temporary("modules-out");
   written(out, { [`${MODULE}/LICENSE`]: "license" });
   const views = JSON.parse(readFileSync(join(out, "open-views.json"), "utf8"));
