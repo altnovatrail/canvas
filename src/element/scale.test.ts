@@ -410,6 +410,35 @@ test("the statements read draw a fraction built up, nested as printed, a power r
   expect([...text.querySelectorAll("i")].map((i) => i.textContent)).toEqual(["x"]);
 });
 
+test("a long statement wraps within the paper, whole, at letters larger than one line would leave it", async () => {
+  const { element, root, grip } = await paper();
+  choose(grip);
+  element.reading = { state: "ready" };
+  root.querySelector<HTMLButtonElement>(".tracing-scale .mode")?.click();
+  const long =
+    "Повар в первый день израсходовал 15 г специй, а во второй – на 3 г больше. В баночке осталось специй на 2 г меньше, чем повар израсходовал в первый день. Сколько всего граммов специй было в баночке? Выбери правильный ответ.";
+  element.reading = { state: "done", statements: [long] };
+  await settle();
+  const text = root.querySelector<HTMLElement>(".statements:not(.sizer)");
+  const line = text?.querySelector<HTMLElement>(".line");
+  if (!text || !line) throw new Error("no statement");
+  await settle();
+  const size = Number.parseFloat(text.style.fontSize);
+  const paperBox = text.getBoundingClientRect();
+  const box = line.getBoundingClientRect();
+  // Whole, within the paper.
+  expect(line.textContent).toBe(long);
+  expect(box.left).toBeGreaterThanOrEqual(paperBox.left - 1);
+  expect(box.right).toBeLessThanOrEqual(paperBox.right + 1);
+  expect(box.top).toBeGreaterThanOrEqual(paperBox.top - 1);
+  expect(box.bottom).toBeLessThanOrEqual(paperBox.bottom + 1);
+  // In three rows at least, so its letters are three times as large as one row would leave them.
+  expect(box.height).toBeGreaterThan(size * 1.2 * 2.5);
+  // The copy that sizes it says nothing and is out of sight.
+  const sizer = root.querySelector<HTMLElement>(".statements.sizer");
+  expect(sizer && getComputedStyle(sizer).visibility).toBe("hidden");
+});
+
 test("statements read while the paper was hidden fit it once it is shown", async () => {
   const { element, root, grip } = await paper();
   choose(grip);

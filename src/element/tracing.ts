@@ -120,6 +120,9 @@ const OPTIONS = Object.freeze({ across: 272, font: 12.5 });
 /** The room the options take before they are laid out: one row, in their letters' size. */
 const ONE_ROW = (4 + 28 + 12) / 12.5;
 
+/** The smallest letters of the statements read, CSS pixels at the paper's own size. */
+const SMALLEST = 4;
+
 /** How long the wheel rests before a scale by it is over, ms. */
 const WHEEL_REST = 300;
 
@@ -147,6 +150,11 @@ export class TracingPaper {
    */
   readonly cover = document.createElement("div");
   readonly #text = document.createElement("div");
+  /**
+   * The statements again, out of sight, which `#fitText` sizes in its search: the shown ones change
+   * their size once, at its end.
+   */
+  readonly #sizer = document.createElement("div");
   readonly #scan = document.createElement("div");
   /** Over the ink: the frame of the paper chosen, and its corners, which scale it. */
   readonly frame = document.createElement("div");
@@ -308,10 +316,12 @@ export class TracingPaper {
     this.cover.hidden = true;
     this.#text.className = "statements";
     this.#text.hidden = true;
+    this.#sizer.className = "statements sizer";
+    this.#sizer.hidden = true;
     this.#scan.className = "scan";
     this.#scan.hidden = true;
     this.#scan.append(document.createElement("i"));
-    this.cover.append(this.#text, this.#scan);
+    this.cover.append(this.#text, this.#sizer, this.#scan);
     this.frame.className = "tracing-frame";
     this.frame.setAttribute("aria-hidden", "true");
     this.frame.hidden = true;
@@ -993,6 +1003,7 @@ export class TracingPaper {
     draw(this.#mode, text ? "original" : "recognise", false);
     write(this.#image, "display", text ? "none" : null);
     this.#text.hidden = !text;
+    this.#sizer.hidden = !text;
     this.#scan.hidden = !busy;
     if (text) this.#drawText();
     const shows = module ? "module" : busy ? "busy" : text ? "text" : "photo";
@@ -1015,9 +1026,9 @@ export class TracingPaper {
   }
 
   /**
-   * The statements in place of the crop, a line each, "□" a dashed box and a fraction built up
+   * The statements in place of the crop, each wrapped within the paper, "□" a dashed box and a fraction built up
    * (./notation.ts): their letters as large as the paper's height shares out among them, and
-   * smaller where the longest line, or the lines with their fractions, would not fit.
+   * smaller where, wrapped, they would not fit.
    */
   #drawText(): void {
     const { width, height } = this.#box;
@@ -1037,37 +1048,53 @@ export class TracingPaper {
     const count = Math.max(1, statements.length);
     this.#full = Math.min(height / (count * 1.5), height * 0.55);
     this.#text.style.fontSize = `${this.#full}px`;
+    this.#sizer.replaceChildren(...[...this.#text.children].map((line) => line.cloneNode(true)));
     this.#lines.disconnect();
     for (const line of this.#text.children) this.#lines.observe(line);
     this.#fitText();
   }
 
   /**
-   * The statements' letters at the paper's full size, or smaller by as much as the widest line, or
-   * the lines together, exceed the paper. Measured at the size they have, and only ever smaller
-   * than it: a fraction does not scale with its letters — WebKit lays it out by whole pixels —, so
-   * a size measured anew may want a little more again, and the observer of the lines, which calls
-   * this again, would swing between two sizes for good. Smaller each time by more than a rounding,
-   * it stops once they fit; `#drawText` starts again from the full size.
+   * The statements' letters at the largest size at which they fit the paper, up to its full size:
+   * each statement wraps at its spaces within the paper's width, and together they stand within its
+   * height; a piece that cannot wrap, as a long formula without a space or a fraction, makes it
+   * smaller still. The size is searched on the copy out of sight, and the shown statements take it
+   * once: a fraction does not scale with its letters — WebKit lays it out by whole pixels —, so the
+   * observer of the lines, which calls this again, would swing between two sizes were they sized in
+   * steps. The same layout gives the same size, and a size within half a percent stays.
    */
   #fitText(): void {
-    const { width, height } = this.#box;
-    // The lines as laid out, not the box's scroll: centred, they spill over both its edges.
-    const lines = [...this.#text.children] as HTMLElement[];
-    const wide = Math.max(0, ...lines.map((line) => line.offsetWidth));
+    const { height } = this.#box;
+    const lines = [...this.#sizer.children] as HTMLElement[];
     const first = lines[0];
     const last = lines.at(-1);
-    const tall =
-      first === undefined || last === undefined
-        ? 0
-        : last.offsetTop + last.offsetHeight - first.offsetTop;
-    // Not laid out: hidden, or out of the page. The observer calls again once they are.
-    if (wide === 0 || tall === 0) return;
-    const size = Number.parseFloat(this.#text.style.fontSize) || this.#full;
-    const k = Math.min((width * 0.92) / wide, (height * 0.92) / tall);
-    const fitted = Math.min(this.#full, size, size * k);
-    // Within half a percent it stays: a size that moves by a rounding feeds the observer again.
-    if (size - fitted > size * 0.005) this.#text.style.fontSize = `${fitted}px`;
+    if (first === undefined || last === undefined) return;
+    const fits = (size: number): boolean | undefined => {
+      this.#sizer.style.fontSize = `${size}px`;
+      // The lines as laid out, not the box's scroll: centred, they spill over both its edges.
+      const tall = last.offsetTop + last.offsetHeight - first.offsetTop;
+      // Not laid out: hidden, or out of the page. The observer calls again once they are.
+      if (tall === 0 || first.clientWidth === 0) return undefined;
+      return (
+        tall <= height * 0.92 && lines.every((line) => line.scrollWidth <= line.clientWidth + 1)
+      );
+    };
+    const full = fits(this.#full);
+    if (full === undefined) return;
+    let best = this.#full;
+    if (!full) {
+      // The largest size that fits, to a twentieth of a pixel; at the least the smallest.
+      let low = SMALLEST;
+      let high = this.#full;
+      while (high - low > 0.05) {
+        const middle = (low + high) / 2;
+        if (fits(middle)) low = middle;
+        else high = middle;
+      }
+      best = low;
+    }
+    const size = Number.parseFloat(this.#text.style.fontSize) || 0;
+    if (Math.abs(size - best) > best * 0.005) this.#text.style.fontSize = `${best}px`;
   }
 
   /** The tooltip on hover or the keyboard's focus, unless Escape or a drag dismissed it. */

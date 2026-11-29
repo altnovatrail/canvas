@@ -622,9 +622,12 @@ canvas {
 .statements {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 0.2em; font-weight: 500; line-height: 1.2;
-  letter-spacing: -0.02em; white-space: nowrap; direction: ltr;
+  letter-spacing: -0.02em; direction: ltr;
   color: var(--novatrail-canvas-ink, ${INK});
 }
+/* A statement wraps at its spaces within the paper, its lines from the start of a centred block. */
+.statements .line { box-sizing: border-box; max-width: 92%; text-align: start; }
+.statements.sizer { visibility: hidden; }
 .statements .slot {
   box-sizing: border-box; border-radius: 0.2em;
   border: max(2px, 0.04em) dashed var(--novatrail-canvas-accent, ${ACCENT});
