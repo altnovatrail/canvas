@@ -60,6 +60,7 @@ jobs:
         page/index.html
         page/notices/*
         scripts/page.ts
+        scripts/open-views.ts
         scripts/legal.ts
         scripts/csp.ts
         scripts/notices.ts

@@ -11,13 +11,13 @@
   "license": "Apache-2.0",
   "task": {
     "modules": {
-      "tag": "v0.2.0",
+      "tag": "v0.2.21",
       "module": "example/sheets",
       "version": "0.2.0",
-      "package_digest": "sha256:9bf5a81a0cdc9501c73ea9bd531b2dee50dfcd9b2cc34025b2e31da7905bf798"
+      "package_digest": "sha256:ac8b962dcebf3708a72daea942a505e17b4ddbff685e76ec586a65947e2f3393"
     },
-    "task": "times-tables-d1",
-    "open_view_digest": "sha256:1066cc8b8bacade5fffe671080aaeed9f2924c9b7a7fe9e2b18e8edf78d0628a"
+    "task": "album",
+    "open_view_digest": "sha256:d0423399823026717fe838d57abc296c68dbbb0a80343f1cc0d528fd3a4763ad"
   },
   "geometry": {
     "strokes": [

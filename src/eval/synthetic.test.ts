@@ -5,6 +5,7 @@ import { Unreadable } from "@altnovatrail/contracts/novatrail/observation/v1/obs
 import { equals } from "@bufbuild/protobuf";
 import { beforeAll, describe, expect, test } from "vitest";
 import { budget } from "../core/budget.fixture.js";
+import { asWorkbook, INVENTORY, repackaged, SERVER, TAG, taskIn } from "./packages.fixture.js";
 import { Purpose, readSample, type Sample, sampleText, Writer } from "./sample.js";
 import {
   type Entry,
@@ -15,7 +16,7 @@ import {
   syntheticSample,
   syntheticSet,
 } from "./synthetic.js";
-import { moduleTasksOf, type OpenTask, type OpenTasks, openTasksOf, TUTOR_FILE } from "./tasks.js";
+import { moduleTasksOf, type OpenTasks, openTasksOf, TUTOR_FILE } from "./tasks.js";
 
 // Every stroke of these samples the code draws from a seed: no hand wrote any. Whether
 // a file keeps the protocol's rules is spec's sample-check's to say, which ci-licenses runs on the
@@ -216,21 +217,17 @@ test("a scenario of the other surface, or a bank with no task, is refused", () =
 test("a module's sample is one of its eval set by an adult, of the task given, its scenario the seed's", {
   timeout: budget(4_190),
 }, () => {
-  const folder = new URL(
-    "../../tasks/modules-v0.2.0/novatrail-grade-3-math-0.2.0/",
-    import.meta.url,
-  );
-  const module = moduleTasksOf(
-    readFileSync(new URL("inventory.json", folder), "utf8"),
-    readFileSync(new URL("server.json", folder), "utf8"),
-    "v0.2.0",
+  // A sheet of the package the tree holds, and a page of it: its task made a workbook's, as no
+  // module of the release has one.
+  const named = moduleTasksOf(INVENTORY, SERVER, TAG, sha256).tasks.get("album");
+  const page = moduleTasksOf(
+    ...repackaged((view) => asWorkbook(taskIn(view))),
+    TAG,
     sha256,
-  );
-  const page = module.tasks.get("times-tables-d1");
-  const [sheet] = tasks.get("eval/bank.json") ?? [];
-  if (!page || !("reference" in page) || !sheet) throw new Error("no task to draw");
-  // A sheet of the module: tutor's task, named as a module's.
-  const named: OpenTask = { canvas: sheet.canvas, reference: page.reference };
+  ).tasks.get("album");
+  if (!page || !("reference" in page) || !named || !("reference" in named)) {
+    throw new Error("no task to draw");
+  }
   const seeds = Array.from({ length: 12 }, (_, i) => 301 + i);
   const drawn = [
     ...seeds.map((seed) => moduleSample(page, seed)),
