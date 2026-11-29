@@ -33,19 +33,21 @@ function held(sample: Sample): { strokes: number; crops: number } {
 }
 
 describe("a sample file of every composition", () => {
-  test.each(["sheet-eval-set", "module-sheet-eval-set", "workbook-child"])(
-    "%s, of the final geometry, shows its every stroke and crop, and erased none",
-    (name) => {
-      const sample = example(name);
-      const view = viewOf(sample);
-      const { strokes, crops } = held(sample);
-      expect(view.shown).toHaveLength(strokes);
-      expect(view.hidden).toEqual([]);
-      expect(view.crops.flatMap((set) => set.crops)).toHaveLength(crops);
-      expect(view.width).toBe(1000);
-      expect(view.height).toBe(1400);
-    },
-  );
+  test.each([
+    "sheet-eval-set",
+    "module-sheet-eval-set",
+    "module-workbook-eval-set",
+    "workbook-child",
+  ])("%s, of the final geometry, shows its every stroke and crop, and erased none", (name) => {
+    const sample = example(name);
+    const view = viewOf(sample);
+    const { strokes, crops } = held(sample);
+    expect(view.shown).toHaveLength(strokes);
+    expect(view.hidden).toEqual([]);
+    expect(view.crops.flatMap((set) => set.crops)).toHaveLength(crops);
+    expect(view.width).toBe(1000);
+    expect(view.height).toBe(1400);
+  });
 
   test.each([
     "sheet-measurement",

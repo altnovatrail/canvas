@@ -17,7 +17,7 @@ bin := "node_modules/.bin"
 
 # The release of tutor whose file of open tasks, in tasks/, the synthetic samples answer: the tag of
 # TUTOR_FILE in src/eval/tasks.ts, which scripts/synthetic.test.ts holds this to.
-tutor_tag := "v0.1.22"
+tutor_tag := "v0.1.70"
 
 # The release of spec whose file of the legal texts, in tasks/spec-<tag>/, the samples page takes
 # its sets of texts from: the tag spec/ stands on, and LEGAL_FILE's in scripts/legal.ts, which
@@ -25,16 +25,17 @@ tutor_tag := "v0.1.22"
 spec_tag := "v0.23.0"
 legal_file := "legal-3.tar.gz"
 
-# The release of modules whose package of grade-3-math, in tasks/modules-<tag>/, ci-licenses writes
+# The release of modules whose package of check-board, in tasks/modules-<tag>/, ci-licenses writes
 # synthetic samples of a module's eval set on: ci-licenses verifies the index, and holds the
 # package's inventory to the index's digest of it, as moduleTasksOf holds server.json to the
-# inventory. The package of english-essays 0.2.0 beside it, whose essays the tests hold to the
+# inventory. The package of english-essays beside it, whose essays the tests hold to the
 # digests module-kit gives their open views, is held to the index the same way.
-modules_tag := "v0.2.0"
-module_id := "novatrail/grade-3-math"
+modules_tag := "v0.2.21"
+module_id := "novatrail/check-board"
 module_version := "0.2.0"
-module_package := "tasks/modules-" + modules_tag + "/novatrail-grade-3-math-" + module_version
-essays_package := "tasks/modules-" + modules_tag + "/novatrail-english-essays-0.2.0"
+module_package := "tasks/modules-" + modules_tag + "/novatrail-check-board-" + module_version
+essays_version := "0.3.0"
+essays_package := "tasks/modules-" + modules_tag + "/novatrail-english-essays-" + essays_version
 
 # The release of modules whose tasks the samples page carries for an eval set, the release of
 # module-kit whose open writes their open views, and the seeds of the templates' instances it
@@ -42,8 +43,8 @@ essays_package := "tasks/modules-" + modules_tag + "/novatrail-english-essays-0.
 # the copy in tasks/modules-<tag>/ is what that module-kit wrote of that release with
 # those seeds, which just modules-open writes and ci-licenses holds it to. MODULES_FILE in
 # src/eval/tasks.ts has the tag and the seeds too, and scripts/modules.test.ts holds them to these.
-page_modules_tag := "v0.2.7"
-module_kit_tag := "v0.3.0"
+page_modules_tag := "v0.2.21"
+module_kit_tag := "v0.4.0"
 open_seeds := "1 2 3 4 5"
 
 # Run the five checks CI runs, before a pull request.
@@ -102,9 +103,10 @@ ci-vuln:
 # samples page carries, and the copy of the open views of modules the page carries is held
 # to what module-kit open writes anew of the release, every file of it verified first, by just
 # modules-open. The samples of a module's eval set too: the index of the release of modules
-# whose package of grade-3-math the tree holds is verified, a sample is written of each of its
+# whose package of check-board the tree holds is verified, a sample is written of each of its
 # tasks into build/synthetic-module by the generator's file, built as a release carries it, and
-# sample-check holds them, and the example of a module's sheet, as an eval set of their module.
+# sample-check holds them, and the examples of a module's sheet and page, each as an eval set of its
+# module: no module of the release has a workbook page.
 # sample-check runs buf from the stage toolchain-core, which CI runs ci-licenses in, on
 # the contracts of spec/. spec's recipes run under this same just.
 ci-licenses:
@@ -118,11 +120,12 @@ ci-licenses:
     {{ quote(just_executable()) }} -f spec/justfile sample-check build/synthetic/*.json
     {{ quote(just_executable()) }} -f spec/justfile release-verify modules {{ modules_tag }} tasks/modules-{{ modules_tag }}/module-index.json
     test "sha256:$(sha256sum < {{ module_package }}/inventory.json | cut -d ' ' -f 1)" = "$(node -p 'require("./tasks/modules-{{ modules_tag }}/module-index.json").modules["{{ module_id }}"]["{{ module_version }}"].package_digest')"
-    test "sha256:$(sha256sum < {{ essays_package }}/inventory.json | cut -d ' ' -f 1)" = "$(node -p 'require("./tasks/modules-{{ modules_tag }}/module-index.json").modules["novatrail/english-essays"]["0.2.0"].package_digest')"
+    test "sha256:$(sha256sum < {{ essays_package }}/inventory.json | cut -d ' ' -f 1)" = "$(node -p 'require("./tasks/modules-{{ modules_tag }}/module-index.json").modules["novatrail/english-essays"]["{{ essays_version }}"].package_digest')"
     rm -rf build/synthetic-module
-    {{ quote(just_executable()) }} synthetic-module {{ module_package }} {{ modules_tag }} build/synthetic-module comparing-fractions-d1:201 comparing-fractions-d3:202 comparing-fractions-d5:203 division-with-remainder-d1:204 division-with-remainder-d3:205 division-with-remainder-d5:206 fractions-of-a-whole-d1:207 fractions-of-a-whole-d3:208 fractions-of-a-whole-d5:209 times-tables-d1:210 times-tables-d3:211 times-tables-d5:212 > /dev/null
+    {{ quote(just_executable()) }} synthetic-module {{ module_package }} {{ modules_tag }} build/synthetic-module album:201 backwards:202 chain-1:203 chain-2:204 equation-1:205 equation-2:206 grasshopper:207 houses:208 pages:209 posts:210 stamps:211 > /dev/null
     {{ quote(just_executable()) }} -f spec/justfile sample-check --eval-set {{ module_id }} build/synthetic-module/*.json
     {{ quote(just_executable()) }} -f spec/justfile sample-check --eval-set example/sheets examples/module-sheet-eval-set.json
+    {{ quote(just_executable()) }} -f spec/justfile sample-check --eval-set example/pages examples/module-workbook-eval-set.json
 
 # Build the package into lib/: JavaScript and its declarations. lib/ is emptied first, so that no
 # file of an older build ships.

@@ -9,28 +9,27 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { budget } from "../src/core/budget.fixture.ts";
-import { PACKAGE as MODULE_PACKAGE } from "../src/eval/packages.fixture.ts";
+import { PACKAGE as MODULE_PACKAGE, TAG, VERSIONS } from "../src/eval/packages.fixture.ts";
 import { temporary } from "./folders.fixture.ts";
 import { buildGenerator, fileName, header } from "./generator.ts";
 import { moduleDigests, writeModuleSamples } from "./synthetic-module.ts";
 
-/** grade-3-math 0.2.0 of the release of modules v0.2.0, which ci-licenses verifies. */
+/** check-board 0.2.0 of the release of modules the tree holds, which ci-licenses verifies. */
 const PACKAGE = fileURLToPath(MODULE_PACKAGE);
 
-/** The calls ci-licenses makes: one sample of each task of the package, seeds 201 to 212. */
+/** The calls ci-licenses makes: one sample of each task of the package, seeds 201 to 211. */
 const CALLS = [
-  "comparing-fractions-d1:201",
-  "comparing-fractions-d3:202",
-  "comparing-fractions-d5:203",
-  "division-with-remainder-d1:204",
-  "division-with-remainder-d3:205",
-  "division-with-remainder-d5:206",
-  "fractions-of-a-whole-d1:207",
-  "fractions-of-a-whole-d3:208",
-  "fractions-of-a-whole-d5:209",
-  "times-tables-d1:210",
-  "times-tables-d3:211",
-  "times-tables-d5:212",
+  "album:201",
+  "backwards:202",
+  "chain-1:203",
+  "chain-2:204",
+  "equation-1:205",
+  "equation-2:206",
+  "grasshopper:207",
+  "houses:208",
+  "pages:209",
+  "posts:210",
+  "stamps:211",
 ];
 
 let file = "";
@@ -68,6 +67,15 @@ function run(args: readonly string[]): { out: string; err: string; status: numbe
   });
   return { out: result.stdout, err: result.stderr, status: result.status };
 }
+
+test("the package and the calls are the ones ci-licenses names in the justfile", () => {
+  const justfile = readFileSync("justfile", "utf8");
+  expect(justfile).toContain(`\nmodules_tag := "${TAG}"\n`);
+  expect(justfile).toContain('\nmodule_id := "novatrail/check-board"\n');
+  expect(justfile).toContain(`\nmodule_version := "${VERSIONS.board}"\n`);
+  expect(justfile).toContain(`\nessays_version := "${VERSIONS.essays}"\n`);
+  expect(justfile).toContain(` build/synthetic-module ${CALLS.join(" ")} > /dev/null\n`);
+});
 
 test("names the file by a version X.Y.Z, and refuses another", () => {
   expect(fileName("1.2.3")).toBe("synthetic-module_v1.2.3.mjs");
@@ -119,9 +127,9 @@ test("writes a module's samples as writeModuleSamples does, byte for byte, and p
   timeout: budget(3_995),
 }, () => {
   const ours = temporary("ours");
-  const lines = writeModuleSamples(PACKAGE, "v0.2.0", ours, CALLS);
+  const lines = writeModuleSamples(PACKAGE, TAG, ours, CALLS);
   const theirs = temporary("theirs");
-  const { out, err, status } = run(["--module", PACKAGE, "v0.2.0", theirs, ...CALLS]);
+  const { out, err, status } = run(["--module", PACKAGE, TAG, theirs, ...CALLS]);
   expect({ status, err }).toEqual({ status: 0, err: "" });
   expect(out).toBe(`${lines.join("\n")}\n`);
   const names = readdirSync(ours).sort();
@@ -133,15 +141,15 @@ test("writes a module's samples as writeModuleSamples does, byte for byte, and p
 });
 
 test("prints the digests of the tasks' open views as moduleDigests does, and exits 1 naming a task without one", () => {
-  const tasks = ["times-tables-d5", "comparing-fractions-d1"];
+  const tasks = ["stamps", "album"];
   expect(run(["--digest", PACKAGE, ...tasks])).toEqual({
     out: `${moduleDigests(PACKAGE, tasks).lines.join("\n")}\n`,
     err: "",
     status: 0,
   });
-  expect(run(["--digest", PACKAGE, "no-such-task", "times-tables-d5"])).toEqual({
-    out: `${moduleDigests(PACKAGE, ["times-tables-d5"]).lines[0]}\n`,
-    err: "no-such-task: novatrail/grade-3-math has no task no-such-task\n",
+  expect(run(["--digest", PACKAGE, "no-such-task", "stamps"])).toEqual({
+    out: `${moduleDigests(PACKAGE, ["stamps"]).lines[0]}\n`,
+    err: "no-such-task: novatrail/check-board has no task no-such-task\n",
     status: 1,
   });
 });
@@ -154,10 +162,10 @@ test("exits 2 on a call out of form and 1 on a call it refuses, writing nothing"
     "       node synthetic-module_v1.2.3.mjs --digest <package> <task>...\n";
   expect(run([])).toEqual({ out: "", err: usage, status: 2 });
   expect(run(["--digest", PACKAGE])).toEqual({ out: "", err: usage, status: 2 });
-  expect(run(["--module", PACKAGE, "v0.2.0"])).toEqual({ out: "", err: usage, status: 2 });
+  expect(run(["--module", PACKAGE, TAG])).toEqual({ out: "", err: usage, status: 2 });
   const folder = temporary("refused");
-  const refused = run(["--module", PACKAGE, "v0.2.0", folder, "no-such-task:1"]);
+  const refused = run(["--module", PACKAGE, TAG, folder, "no-such-task:1"]);
   expect(refused.status).toBe(1);
-  expect(refused.err).toContain("no-such-task:1: novatrail/grade-3-math has no task no-such-task");
+  expect(refused.err).toContain("no-such-task:1: novatrail/check-board has no task no-such-task");
   expect(readdirSync(folder)).toEqual([]);
 });
