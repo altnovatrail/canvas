@@ -280,7 +280,7 @@ describe("the builder", () => {
         {
           module: "a/m",
           version: "1.0.0",
-          manifest: { module_format_version: "0.4" },
+          manifest: { module_format_version: "0.5" },
           tasks: [
             task("s", "anywhere", "p.png"),
             task("c", "choice", "q.png"),
@@ -302,7 +302,7 @@ describe("the builder", () => {
     expect(asked).toEqual(["a/m 1.0.0 p.png"]);
     expect(modules).toEqual({
       "a/m 1.0.0": {
-        manifest: { module_format_version: "0.4" },
+        manifest: { module_format_version: "0.5" },
         media: { "p.png": { type: "image/png", data: Buffer.from("p.png").toString("base64") } },
       },
     });

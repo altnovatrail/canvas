@@ -10,8 +10,8 @@ import type { TaskKind } from "../page/texts.ts";
 /** The file module-kit open writes the open views in. */
 export const OPEN_VIEWS = "open-views.json";
 
-/** The version of the module format the element reads — FORMAT of src/core/manifest.ts, which a
- * test holds this to: the packages the copy takes are of it. */
+/** The version of the module format that module-kit at the justfile's module_kit_tag reads, which
+ * alone it opens: one of RELEASE_FORMATS of src/eval/tasks.ts, which a test holds this to. */
 export const MODULE_FORMAT = "0.4";
 
 /** A task of an open view, as its JSON holds it. */

@@ -10,7 +10,7 @@
 //   node scripts/modules.ts check <what module-kit open wrote> <copy>
 //
 // packages prints, of each module, the release and the digest of the package module-kit open takes:
-// its newest version of the module format the element reads, not withdrawn. copy writes the copy:
+// its newest version of the module format module-kit reads, not withdrawn. copy writes the copy:
 // open-views.json as it is, and of each module its LICENSE, its NOTICE if it has one, and the files
 // of media/ that the statements of the tasks the page takes name — not the media of its lessons and
 // solutions. check holds the copy to what module-kit wrote, byte for byte and file for file, and

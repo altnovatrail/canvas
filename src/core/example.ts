@@ -41,7 +41,7 @@ export type WorkedExample = open.WorkedExample;
 
 /**
  * What a worked example is shown on, as the element checked it: a handwriting sheet and its grid,
- * or a workbook, whose lines the example has (format 0.4).
+ * or a workbook, whose lines the example has (from format 0.4 on).
  */
 export type ExampleCanvas =
   | {
