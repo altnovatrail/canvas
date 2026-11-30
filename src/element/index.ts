@@ -697,40 +697,45 @@ canvas {
   flex-direction: row; gap: 2px; pointer-events: auto; overflow: visible;
 }
 .tracing-scale .line { width: 1px; height: 24px; margin: 0 4px; }
-/* A task of a module's options under its picture, as the mockup's: its numbers on a paper 272 px
-   wide, its letters 12.5 high, in their size — 4 above, pills 28 high, 10 within at each side and 6
-   apart, 8 from the paper's sides and 12 below. The element sets the letters' size and the width,
-   the paper's own, and scales them to the screen. A long option wraps within its pill. Before
-   them, in their place, the pale pill that shows them, as high as one of them. */
+/* A task of a module's options under its picture, their numbers on a paper 400 px wide, its letters
+   15 high, in their size. Shut, a round button 36 across at the paper's right, 6 under the picture,
+   12 from the paper's side and bottom, its icon 20. Open, in its place, a band across the paper's
+   bottom, light grey under a hairline, 14 within at the top and sides and 16 at the bottom, the
+   options in it white chips 40 high, 16 within at each side and 8 apart, centred in rows that wrap.
+   The element sets the letters' size and the width, the paper's own, and scales them to the
+   screen. A long option wraps within its chip. */
 .stage > .tracing-choices {
   inset: 0 auto auto 0; height: auto; box-sizing: border-box; transform-origin: 0 0;
-  display: block; padding: 0.32em 0.64em 0.96em; direction: ltr;
+  display: flex; justify-content: flex-end; padding: 0.4em 0.8em 0.8em; direction: ltr;
 }
-.stage > .tracing-choices[hidden], .tracing-choices [hidden] { display: none; }
+.stage > .tracing-choices.open { display: block; padding: 0; }
 .tracing-choices .options {
-  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0.48em;
+  display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 0.533em;
+  padding: 0.933em 0.933em 1.067em; background: #f5f5f7; border-top: 1px solid #e5e5ea;
 }
 .tracing-choices .reveal {
-  box-sizing: border-box; min-height: 2.24em; margin: 0; padding: 0.2em 0.8em 0.2em 0.64em;
-  border: none; border-radius: 1.12em; display: inline-flex; align-items: center; gap: 0.4em;
-  font: inherit; font-weight: 600; line-height: 1.2; color: #0058b8; background: #e5f0ff;
-  cursor: pointer; pointer-events: auto; touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box; width: 2.4em; height: 2.4em; margin: 0; padding: 0; border: none;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: #3a3a3c; background: #f2f2f7; cursor: pointer; pointer-events: auto;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .tracing-choices .reveal svg {
-  display: block; flex: none; width: 1.28em; height: 1.28em; fill: currentColor;
+  display: block; flex: none; width: 1.333em; height: 1.333em; fill: currentColor;
 }
+/* After the parts' own display, which would show a part hidden. */
+.stage > .tracing-choices[hidden], .stage > .tracing-choices [hidden] { display: none; }
 .tracing-choices .reveal:focus-visible {
   outline: 2px solid var(--novatrail-canvas-accent, ${ACCENT}); outline-offset: 2px;
 }
 .tracing-choices .options button {
   box-sizing: border-box; max-width: 100%; margin: 0; padding: 0; border: none;
-  border-radius: 1.12em; font: inherit; font-weight: 500; line-height: 1.2; color: #1d1d1f;
-  background: #fff; box-shadow: inset 0 0 0 1px rgba(60, 60, 67, 0.3); cursor: pointer;
-  pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  border-radius: 1.333em; font: inherit; font-weight: 500; line-height: 1.2; color: #1d1d1f;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  cursor: pointer; pointer-events: auto; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 .tracing-choices .options button > span {
-  box-sizing: border-box; min-height: 2.24em; padding: 0.2em 0.8em; border-radius: inherit;
+  box-sizing: border-box; min-height: 2.667em; padding: 0.2em 1.067em; border-radius: inherit;
   display: flex; align-items: center; justify-content: center; white-space: normal;
   overflow-wrap: anywhere; text-align: center;
 }
@@ -859,6 +864,7 @@ canvas {
   .tracing-choices .reveal {
     background: ButtonFace; color: ButtonText; border: 1px solid ButtonBorder;
   }
+  .tracing-choices .options { background: Canvas; border-top-color: CanvasText; }
   .tracing-choices .options button {
     background: Canvas; color: ButtonText; border: 1px solid ButtonBorder;
   }
@@ -4711,6 +4717,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#request();
       return;
     }
+    if (this.#tracingPaper.takeOpening() && this.#fitOpened()) {
+      this.#request();
+      return;
+    }
     const state = this.#tracing;
     const size = this.#tracingPaper.size;
     const scale = state === undefined ? 1 : scaleIn(state);
@@ -4739,16 +4749,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const state = this.#tracing;
     const screen = this.#view();
     if (state === undefined || screen === undefined) return;
-    const { k, shown } = screen;
+    const { k } = screen;
     const { width, height } = this.#tracingPaper.size;
-    const page = document.documentElement;
-    const tools = this.#tools.rail.hidden ? undefined : this.#tools.element.getBoundingClientRect();
-    const bar = tools === undefined || tools.width === 0 ? 0 : tools.right;
-    const left = Math.max(shown.left, 0, bar) + START_GAP;
-    const right = Math.min(shown.right, page.clientWidth) - START_GAP;
-    const top = Math.max(shown.top, 0, this.#band(this.#viewport)) + ABOVE;
-    const foot = Number.parseFloat(getComputedStyle(this.#column).paddingBottom);
-    const bottom = Math.min(shown.bottom - (Number.isFinite(foot) ? foot : 0), page.clientHeight);
+    const { left, right, top, bottom } = this.#room(screen);
     const fits = Math.min(1, (right - left) / (width * k), (bottom - top) / (height * k));
     // Down to the hundredth a scale is kept in, so that the paper fits rather than overflows by one.
     const scale = tracingScaleOf(Math.floor(fits * 100) / 100);
@@ -4763,6 +4766,59 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#replace();
     this.#regrow();
     this.#tellTracing();
+  }
+
+  /**
+   * The room for the tracing paper on the screen, client pixels: the sheet in sight, in the
+   * element's container and in the window both, right of the bar of tools and a gap in from the
+   * sides, below the consumer's band over the top by the room of the grip and the sign, and above
+   * the consumer's bars at the bottom.
+   */
+  #room(screen: Pick<Screen, "shown">): {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+  } {
+    const { shown } = screen;
+    const page = document.documentElement;
+    const tools = this.#tools.rail.hidden ? undefined : this.#tools.element.getBoundingClientRect();
+    const bar = tools === undefined || tools.width === 0 ? 0 : tools.right;
+    const foot = Number.parseFloat(getComputedStyle(this.#column).paddingBottom);
+    return {
+      left: Math.max(shown.left, 0, bar) + START_GAP,
+      right: Math.min(shown.right, page.clientWidth) - START_GAP,
+      top: Math.max(shown.top, 0, this.#band(this.#viewport)) + ABOVE,
+      bottom: Math.min(shown.bottom - (Number.isFinite(foot) ? foot : 0), page.clientHeight),
+    };
+  }
+
+  /**
+   * The options just opened grew the tracing paper down past the room's bottom: it scales down
+   * about its top right corner, as much as brings its bottom back into the room, down to the least
+   * scale, so that the options the learner asked for are in sight above the consumer's bars. A
+   * paper whose top is already out of the room stays. Whoever listens hears of it. Whether it
+   * moved.
+   */
+  #fitOpened(): boolean {
+    const state = this.#tracing;
+    const screen = this.#view();
+    if (state === undefined || state.hidden || screen === undefined) return false;
+    const { k } = screen;
+    const { top, bottom } = this.#room(screen);
+    const scale = scaleIn(state);
+    const { width, height } = this.#tracingPaper.size;
+    const from = screen.top + (state.at[1] - screen.vy) * k;
+    if (from < top - 1 || from >= bottom || from + height * scale * k <= bottom) return false;
+    const smaller = tracingScaleOf(Math.floor(((bottom - from) / (height * k)) * 100) / 100);
+    if (smaller >= scale) return false;
+    const at: [number, number] = [state.at[0] + width * (scale - smaller), state.at[1]];
+    const next = tracingState(at, state.hidden, smaller, state.opaque === true);
+    this.#tracing = next;
+    this.#replace();
+    this.#regrow();
+    this.#tellTracing();
+    return true;
   }
 
   /** Whoever listens hears of the tracing paper's new state, which the learner chose. */

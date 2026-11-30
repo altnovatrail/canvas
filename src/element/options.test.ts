@@ -244,13 +244,13 @@ test("the options are one stop of Tab, the arrows move among them round, choosin
 
 test("a press on the paper beside the options writes on the paper, and the options take only their own presses", async () => {
   const { element, root, canvas, view, buttons, edge } = await module();
-  // Right of the row of options, under the picture, on the paper.
-  const beside: [number, number] = [650, 300];
+  // Left of the options, centred on their band, under the picture, on the paper.
+  const beside: [number, number] = [300, 300];
   const point = at(canvas, view(), ...beside);
   expect(root.elementFromPoint(point.clientX, point.clientY)).toBe(canvas);
   const paper = edge.getBoundingClientRect();
   expect(point.clientY).toBeLessThan(paper.bottom);
-  write(canvas, view, beside, [690, 320]);
+  write(canvas, view, beside, [340, 320]);
   expect(layers(element)).toEqual(["tracing"]);
   const [onPaper] = element.history;
   if (onPaper?.kind !== "write") throw new Error("no stroke");
@@ -272,7 +272,7 @@ test("lays long options out in rows that wrap within the paper, a long one withi
     "February",
     "September",
     "November",
-    "A month whose name is far too long to stand in one line of the paper's width at all",
+    "A month whose name is far too long to stand in one line of the paper's width at all, however wide the paper is laid out and however small its letters are",
   ];
   const short = await module();
   const { element, band: strip, edge, image, buttons } = await module(long);
@@ -315,33 +315,48 @@ test("hides the options with the paper, and shows them with it again", async () 
   expect(group.hidden).toBe(false);
 });
 
-test("keeps the options behind one button under the picture, as high as an option, which shows them in its place and tells nothing; a new task shuts them again", async () => {
+test("keeps the options behind one round button with an icon alone at the paper's bottom right, which shows them in its place, a band across the paper's bottom, and tells nothing; a new task shuts them again", async () => {
   const { element, root, band, group, reveal, edge, image, taps } = await module(THREE, true);
   expect(band.hidden).toBe(false);
   expect(group.hidden).toBe(true);
+  expect(getComputedStyle(group).display).toBe("none");
   expect(reveal.hidden).toBe(false);
   expect(reveal.getAttribute("role")).toBeNull();
   expect(reveal.type).toBe("button");
-  expect(reveal.textContent).toBe("Answer options");
+  expect(reveal.textContent).toBe("");
+  expect(reveal.getAttribute("aria-label")).toBe("Answer options");
   expect(reveal.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-  // Under the picture, within the paper, which holds the one row of its height.
+  // Under the picture, at the paper's right, within it; round.
   const picture = image.getBoundingClientRect();
   const shut = reveal.getBoundingClientRect();
+  const paper = edge.getBoundingClientRect();
   expect(shut.top).toBeGreaterThan(picture.bottom);
-  expect(shut.bottom).toBeLessThan(edge.getBoundingClientRect().bottom);
+  expect(shut.bottom).toBeLessThan(paper.bottom);
+  expect(shut.right).toBeLessThan(paper.right);
+  expect(shut.left).toBeGreaterThan(paper.left + paper.width * 0.8);
+  expect(Math.abs(shut.width - shut.height)).toBeLessThan(0.5);
   const style = getComputedStyle(reveal);
-  expect([style.backgroundColor, style.color]).toEqual(["rgb(229, 240, 255)", "rgb(0, 88, 184)"]);
-  const before = edge.getBoundingClientRect().height;
+  expect([style.backgroundColor, style.color]).toEqual(["rgb(242, 242, 247)", "rgb(58, 58, 60)"]);
+  const before = paper.height;
   await userEvent.click(reveal);
   await settle();
   await settle();
   expect(taps).toEqual([]);
   expect(reveal.hidden).toBe(true);
+  expect(getComputedStyle(reveal).display).toBe("none");
   expect(group.hidden).toBe(false);
-  const option = group.querySelector("button")?.getBoundingClientRect();
-  if (!option) throw new Error("no option");
-  expect(Math.abs(option.height - shut.height)).toBeLessThan(1);
-  expect(Math.abs(edge.getBoundingClientRect().height - before)).toBeLessThan(1);
+  // The band from the picture's bottom to the paper's, grey, the options in it centred.
+  const opened = edge.getBoundingClientRect();
+  const strip = group.getBoundingClientRect();
+  expect(opened.height).toBeGreaterThan(before);
+  expect(near(strip.top, picture.bottom) && near(strip.bottom, opened.bottom)).toBe(true);
+  expect(getComputedStyle(group).backgroundColor).toBe("rgb(245, 245, 247)");
+  const chips = [...group.querySelectorAll("button")].map((button) =>
+    button.getBoundingClientRect(),
+  );
+  const left = Math.min(...chips.map((chip) => chip.left));
+  const right = Math.max(...chips.map((chip) => chip.right));
+  expect(Math.abs(left - strip.left - (strip.right - right))).toBeLessThan(1.5);
   // The same crop anew keeps them shown; another crop shuts them, the same texts too.
   const statement = element.paper?.statement as Blob;
   element.paper = { statement, source: "module", options: [...THREE] };
@@ -351,7 +366,7 @@ test("keeps the options behind one button under the picture, as high as an optio
   expect(group.hidden).toBe(true);
   element.lang = "ru";
   await settle();
-  expect(reveal.textContent).toBe("Варианты ответа");
+  expect(reveal.getAttribute("aria-label")).toBe("Варианты ответа");
   expect(root.activeElement).not.toBe(reveal);
 });
 

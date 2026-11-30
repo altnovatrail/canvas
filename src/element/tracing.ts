@@ -23,11 +23,12 @@
 // picture is the module's text, the module's book, with no button to read it.
 //
 // A task of a module whose answer is a choice has its options on the paper, under the picture, as
-// the interface mockup draws them: first one pale pill, "Answer options", and once the learner
-// presses it, in its place, the options as pills in a row that wraps, the one the consumer chose
-// filled with the accent, each the consumer judged green with a tick or orange and struck out, and
-// the rest faded once one is correct. The options stay behind the pill till a learner asks, so that
-// a guess among them is no shortcut past the work; a new task shuts them again. A judged option
+// the interface mockup draws them: first one small round button at the paper's bottom right, its
+// icon a list and no words, and once the learner presses it, in its place, a band across the
+// paper's bottom with the options as white chips, centred in rows that wrap, the one the consumer
+// chose filled with the accent, each the consumer judged green with a tick or orange and struck
+// out, and the rest faded once one is correct. The options stay behind the button till a learner
+// asks, so that a guess among them is no shortcut past the work; a new task shuts them again. A judged option
 // tells nothing more, nor does any once one is correct. They are a part of the paper, which grows down to hold them: they move, scale and
 // hide with it, and a press on the paper beside them writes on it. They are laid out at the paper's
 // own size, a CSS pixel a unit, and scaled with it to the screen, so that how they wrap, and how far
@@ -115,14 +116,14 @@ const SIGN = Object.freeze({ over: 34 });
 export const ABOVE = Math.max(GRIP.over, SIGN.over);
 
 /**
- * The options under the picture, as the mockup lays them out on a paper 272 of its pixels wide: in
- * 272ths of the paper's width, their letters `font` high and the rest in their letters' size, so
- * that the options grow with the statement the consumer drew to the paper's width. The style holds
- * the rest of the mockup's numbers in `em`.
+ * The options under the picture, laid out on a paper 400 of its pixels wide: in 400ths of the
+ * paper's width, their letters `font` high, those of the statement the consumer drew to the
+ * paper's width, and the rest in their letters' size, so that the options grow with the statement.
+ * The style holds the rest of the numbers in `em`.
  */
-const OPTIONS = Object.freeze({ across: 272, font: 12.5 });
-/** The room the options take before they are laid out: one row, in their letters' size. */
-const ONE_ROW = (4 + 28 + 12) / 12.5;
+const OPTIONS = Object.freeze({ across: 400, font: 15 });
+/** The room the options take before they are laid out: the button's row, in their letters' size. */
+const ONE_ROW = (6 + 36 + 12) / 15;
 
 /** The smallest letters of the statements read, CSS pixels at the paper's own size. */
 const SMALLEST = 4;
@@ -188,9 +189,11 @@ export class TracingPaper {
   #verdicts: readonly (OptionVerdict | null)[] = [];
   /** The learner pressed the button that shows the options. */
   #open = false;
+  /** The options were just opened, and the element has not yet fitted the grown paper. */
+  #opening = false;
   /**
    * How far the options reach below the picture, in their letters' size: the same at any width of
-   * the paper, whose 272ths their letters are, and at any zoom, which only scales them.
+   * the paper, whose 400ths their letters are, and at any zoom, which only scales them.
    */
   #band = 0;
   /** The options laid out anew, by their texts, their font or the paper's width. */
@@ -379,6 +382,8 @@ export class TracingPaper {
     this.choices.className = "tracing-choices";
     this.choices.hidden = true;
     this.#reveal.classList.add("reveal");
+    // An icon alone: its name is its label, which takes no row of the paper.
+    this.#reveal.querySelector(".label")?.remove();
     this.#reveal.addEventListener("click", () => this.#openOptions());
     this.#group.className = "options";
     this.#group.setAttribute("role", "radiogroup");
@@ -480,8 +485,10 @@ export class TracingPaper {
   shut(): void {
     if (!this.#open) return;
     this.#open = false;
+    this.#opening = false;
     this.#reveal.hidden = false;
     this.#group.hidden = true;
+    this.choices.classList.remove("open");
   }
 
   /**
@@ -527,6 +534,13 @@ export class TracingPaper {
    */
   get ready(): boolean {
     return this.#ready;
+  }
+
+  /** Whether the options were opened since this was last asked: the paper grew with them. */
+  takeOpening(): boolean {
+    const opening = this.#opening;
+    this.#opening = false;
+    return opening;
   }
 
   /** Whether the learner opened the options: shut again as a new task from paper comes. */
@@ -579,10 +593,7 @@ export class TracingPaper {
     write(this.bar, "aria-label", labels.scaleButtons);
     write(this.#group, "aria-label", labels.options);
     write(this.choices, "lang", lang);
-    const shows = this.#reveal.querySelector(".label");
-    if (shows !== null && shows.textContent !== labels.showOptions) {
-      shows.textContent = labels.showOptions;
-    }
+    write(this.#reveal, "aria-label", labels.showOptions);
     this.#showVerdicts();
     for (const [button, words] of [
       [this.#smaller, labels.smaller],
@@ -748,14 +759,16 @@ export class TracingPaper {
   }
 
   /**
-   * The options in place of their button: the focus, if the button had it, goes to the option Tab
-   * comes to, which leaves it nowhere else as the button goes.
+   * The options in place of their button, the paper grown to hold their band: the focus, if the
+   * button had it, goes to the option Tab comes to, which leaves it nowhere else as the button goes.
    */
   #openOptions(): void {
     const focused = this.#reveal.matches(":focus");
     this.#open = true;
+    this.#opening = true;
     this.#reveal.hidden = true;
     this.#group.hidden = false;
+    this.choices.classList.add("open");
     if (!focused) return;
     for (const button of this.#group.children) {
       if ((button as HTMLElement).tabIndex === 0) (button as HTMLElement).focus();

@@ -244,6 +244,55 @@ test("lays a module's paper whole with its options' button, the place it told gi
   );
 });
 
+/** The options' button of a module's paper pressed, and the paper as it then lies. */
+async function opened(root: ShadowRoot, edge: SVGRectElement) {
+  const reveal = root.querySelector<HTMLButtonElement>(".tracing-choices .reveal");
+  if (!reveal) throw new Error("no options' button");
+  reveal.click();
+  await settle();
+  await settle();
+  await settle();
+  return edge.getBoundingClientRect();
+}
+
+const FIVE = ["December", "January", "February", "September", "November"];
+
+test("scales a module's paper down about its top right as its options open past the bars at the bottom, so that their band is in sight, and tells of it", async () => {
+  const style = { "--novatrail-canvas-pad-bottom": "30px" };
+  const task = { source: "module", options: FIVE };
+  const { element, root, edge, changes, room, box } = await started(
+    600,
+    320,
+    await paperCrop(50, 200),
+    { style, task },
+  );
+  const shut = edge.getBoundingClientRect();
+  const before = element.tracing?.scale ?? 1;
+  const told = changes.length;
+  const paper = await opened(root, edge);
+  expect(element.tracing?.scale).toBeLessThan(before);
+  expect(paper.bottom).toBeLessThanOrEqual(Math.min(room.bottom, box.bottom - 30) + 1);
+  nearEdge(paper.right, shut.right);
+  nearEdge(paper.top, shut.top);
+  expect(changes.length).toBeGreaterThan(told);
+  expect(changes.at(-1)).toBe(element.tracing);
+});
+
+test("keeps a module's paper as it lies when its options open within the room", async () => {
+  const task = { source: "module", options: FIVE };
+  const { element, root, edge, changes } = await started(400, 800, await paperCrop(200, 50), {
+    task,
+  });
+  const shut = edge.getBoundingClientRect();
+  const state = element.tracing;
+  const told = changes.length;
+  const paper = await opened(root, edge);
+  expect(element.tracing).toBe(state);
+  expect(paper.height).toBeGreaterThan(shut.height);
+  nearEdge(paper.top, shut.top);
+  expect(changes.length).toBe(told);
+});
+
 test("has no violation axe finds, the tracing paper shown and hidden", async () => {
   const { element } = await paper();
   await axeOf(element);
