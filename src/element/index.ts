@@ -698,8 +698,8 @@ canvas {
 }
 .tracing-scale .line { width: 1px; height: 24px; margin: 0 4px; }
 /* A task of a module's options under its picture, their numbers on a paper 400 px wide, its letters
-   15 high, in their size. Shut, a round button 36 across at the paper's right, 6 under the picture,
-   12 from the paper's side and bottom, its icon 20. Open, in its place, a band across the paper's
+   15 high, in their size. Shut, a round button 36 across, white on the accent, at the paper's
+   right, 6 under the picture, 12 from the paper's side and bottom, its icon 20. Open, in its place, a band across the paper's
    bottom, light grey under a hairline, 14 within at the top and sides and 16 at the bottom, the
    options in it white chips 40 high, 16 within at each side and 8 apart, centred in rows that wrap.
    The element sets the letters' size and the width, the paper's own, and scales them to the
@@ -716,7 +716,8 @@ canvas {
 .tracing-choices .reveal {
   box-sizing: border-box; width: 2.4em; height: 2.4em; margin: 0; padding: 0; border: none;
   border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  color: #3a3a3c; background: #f2f2f7; cursor: pointer; pointer-events: auto;
+  color: #fff; background: var(--novatrail-canvas-accent, ${ACCENT}); cursor: pointer;
+  pointer-events: auto;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .tracing-choices .reveal svg {
@@ -1692,12 +1693,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#hover,
       this.#marksLayer,
       this.#selection.layer,
+      // Under the paper's frame, whose edge and corners stay in sight over the options' band.
+      this.#tracingPaper.choices,
       this.#tracingPaper.frame,
       this.#tracingPaper.sign,
       this.#tracingPaper.grip,
       this.#tracingPaper.tip,
       this.#tracingPaper.bar,
-      this.#tracingPaper.choices,
       this.#selection.grips,
       this.#selection.bar,
     );

@@ -304,6 +304,28 @@ test("lays long options out in rows that wrap within the paper, a long one withi
   ).toBe(rows.size);
 });
 
+test("keeps the chosen paper's frame and its corners over the options' band", async () => {
+  const { root, band } = await module();
+  const grip = root.querySelector<HTMLButtonElement>(".grip");
+  const frame = root.querySelector<HTMLElement>(".tracing-frame");
+  if (!grip || !frame) throw new Error("no grip or frame");
+  const { left, top } = grip.getBoundingClientRect();
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true };
+  const where = { clientX: left + 10, clientY: top + 10 };
+  grip.dispatchEvent(
+    new PointerEvent("pointerdown", { ...mouse, ...where, button: 0, buttons: 1 }),
+  );
+  grip.dispatchEvent(new PointerEvent("pointerup", { ...mouse, ...where, button: 0, buttons: 0 }));
+  await settle();
+  expect(frame.hidden).toBe(false);
+  expect(band.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const box = frame.getBoundingClientRect();
+  // The bottom left corner, over the band's corner, takes a press.
+  expect(root.elementFromPoint(box.left + 2, box.bottom - 2)?.closest(".corner")).toBe(
+    frame.querySelector(".corner.bl"),
+  );
+});
+
 test("hides the options with the paper, and shows them with it again", async () => {
   const { element, band, group } = await module();
   element.tracing = { at: [180, 60], hidden: true };
@@ -336,7 +358,7 @@ test("keeps the options behind one round button with an icon alone at the paper'
   expect(shut.left).toBeGreaterThan(paper.left + paper.width * 0.8);
   expect(Math.abs(shut.width - shut.height)).toBeLessThan(0.5);
   const style = getComputedStyle(reveal);
-  expect([style.backgroundColor, style.color]).toEqual(["rgb(242, 242, 247)", "rgb(58, 58, 60)"]);
+  expect([style.backgroundColor, style.color]).toEqual(["rgb(0, 113, 227)", "rgb(255, 255, 255)"]);
   const before = paper.height;
   await userEvent.click(reveal);
   await settle();
