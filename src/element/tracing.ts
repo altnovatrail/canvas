@@ -111,6 +111,9 @@ const GRIP = Object.freeze({ width: 68, height: 44, over: 29 });
 const BAR = Object.freeze({ gap: 18, height: 52, margin: 8 });
 const SIGN = Object.freeze({ over: 34 });
 
+/** How far above the paper's top its grip and its sign reach, CSS pixels. */
+export const ABOVE = Math.max(GRIP.over, SIGN.over);
+
 /**
  * The options under the picture, as the mockup lays them out on a paper 272 of its pixels wide: in
  * 272ths of the paper's width, their letters `font` high and the rest in their letters' size, so
@@ -524,6 +527,11 @@ export class TracingPaper {
    */
   get ready(): boolean {
     return this.#ready;
+  }
+
+  /** Whether the learner opened the options: shut again as a new task from paper comes. */
+  get opened(): boolean {
+    return this.#open;
   }
 
   /** The crop's picture as read: its size and its grey pixels, or none if it could not be read. */

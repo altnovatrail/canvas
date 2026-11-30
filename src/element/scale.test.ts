@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import type { View } from "../core/screen.js";
 import { NovatrailCanvas, type TracingState } from "./index.js";
-import { at, buttonOf, iconOf, paperCrop, press, settle } from "./pointer.fixture.js";
+import { at, buttonOf, iconOf, paperCrop, pin, press, settle } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
 
 // The tracing paper's scale and the reading of its statement, as the mockup's
@@ -21,6 +21,7 @@ async function paper(width = 500) {
   document.body.append(element);
   made.push(element);
   element.paper = { statement: await paperCrop() };
+  pin(element);
   await settle();
   const root = element.shadowRoot;
   const canvas = root?.querySelector("canvas");

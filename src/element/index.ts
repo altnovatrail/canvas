@@ -211,7 +211,7 @@ import { type Corner, Selection } from "./selection.js";
 import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
 import { type DemoControls, type RowKind, Tools } from "./tools.js";
-import { TracingPaper } from "./tracing.js";
+import { ABOVE, TracingPaper } from "./tracing.js";
 
 /**
  * The types of the contract of canvas and app are spec's: the element as
@@ -297,11 +297,19 @@ const HISTORY_CHANGE = "historychange";
 const TOOL_CHANGE = "toolchange";
 /** The event the element sends when the learner opens a part of the demo, or hides or shows it. */
 const DEMO_CHANGE = "demochange";
-/** The event the element sends when the learner moves the tracing paper, or hides or shows it. */
+/**
+ * The event the element sends when the learner moves the tracing paper, or hides or shows it, and
+ * when it lays a new task's tracing paper where it starts.
+ */
 const TRACING_CHANGE = "tracingchange";
 const TRACING_READ = "tracingread";
 /** The event the element sends when the learner presses an option on the tracing paper. */
 const OPTION_TAP = "optiontap";
+/**
+ * How far a new task's tracing paper stands off the right edge of the sheet in sight and off the
+ * bar of tools, CSS pixels: as far as the bar stands off the left edge.
+ */
+const START_GAP = 16;
 /** The verdicts on a task from paper's options as it comes: none. */
 const NO_VERDICTS: readonly (OptionVerdict | null)[] = Object.freeze([]);
 /** The event the element sends when the learner turns a task from paper's grid with its button. */
@@ -1397,6 +1405,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** The task from paper as the consumer gave it, and where its tracing paper lies. */
   #paper: PaperTask | undefined;
   #tracing: TracingState | undefined;
+  /**
+   * The tracing paper lies where the element put it as the task came, which hangs on its size and
+   * the window's: laid anew as either changes, till the consumer gives a place, the learner changes
+   * it or the work, or the options open.
+   */
+  #placing = false;
   /** The options of a task of a module, as checked, the one the consumer chose, and the verdicts. */
   #options: readonly string[] | undefined;
   #chosen: number | undefined;
@@ -1588,6 +1602,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#layout();
     this.#fit();
     this.#tools.pens.place();
+    // The paper may have been read before the element was laid out, or the window changed since.
+    if (this.#placing && this.#tracingPaper.ready) {
+      this.#placeAtStart();
+      this.#request();
+    }
   });
   /** The size of the container's visible part, in CSS pixels as laid out, before any transform. */
   #area: { readonly width: number; readonly height: number } | undefined;
@@ -1997,7 +2016,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     // A new task from paper comes on dots; another crop in its place keeps the learner's grid.
     if (this.#paper === undefined) this.#paperGrid = PAPER_GRIDS[0] as PaperGrid;
     this.#paper = paper;
-    this.#tracing = TRACING_START;
+    // An object of its own: a state given back is the element's own only if it is this very one.
+    this.#tracing = tracingState(TRACING_START.at, TRACING_START.hidden, 1, false);
+    this.#placing = true;
     this.#reading = undefined;
     this.#tracingPaper.reading = undefined;
     this.#tracingPaper.show(statement, () => this.#sized());
@@ -2078,6 +2099,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     }
     const checked = tracingStateOf(state, this.#tracingPaper.size);
     const shown = this.#tracing;
+    // The state the element told, given back as it came, is still the element's place.
+    if (state !== shown) this.#placing = false;
     if (shown !== undefined && sameTracing(shown, checked)) return;
     this.#tracing = checked;
     this.#replace();
@@ -4485,6 +4508,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * in its order. A history given meanwhile is no action, and what it replaced is told of no more.
    */
   #changed(): void {
+    // The work lies where the paper lay as it was written: the paper keeps its place from now on.
+    this.#placing = false;
     this.#regrow();
     this.#request();
     // The boxes and the row before the event, and for an action a listener takes as well.
@@ -4573,6 +4598,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #moveTracing(to: readonly [number, number]): readonly [number, number] {
     const state = this.#tracing;
     if (state === undefined) return to;
+    this.#placing = false;
     this.#moveFrom ??= state;
     const scale = scaleIn(state);
     const at = keptOn(to, scaled(this.#tracingPaper.size, scale));
@@ -4608,6 +4634,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   ): { readonly at: readonly [number, number]; readonly scale: number } {
     const state = this.#tracing;
     if (state === undefined) return { at: to, scale: by };
+    this.#placing = false;
     this.#moveFrom ??= state;
     const scale = tracingScaleOf(by);
     const at = keptOn(to, scaled(this.#tracingPaper.size, scale));
@@ -4678,6 +4705,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * state given did not.
    */
   #sized(): void {
+    if (this.#placing && this.#tracingPaper.opened) this.#placing = false;
+    if (this.#placing) {
+      this.#placeAtStart();
+      this.#request();
+      return;
+    }
     const state = this.#tracing;
     const size = this.#tracingPaper.size;
     const scale = state === undefined ? 1 : scaleIn(state);
@@ -4693,8 +4726,53 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#request();
   }
 
+  /**
+   * A new task's tracing paper where the element puts it: at the top right of the sheet in sight —
+   * in the element's container and in the window both —, below the consumer's band over the top, so
+   * that its grip and sign stand clear of it, right of the bar of tools and above the consumer's bars
+   * at the bottom; at its own size, or as much smaller as fits it whole there, down to the least
+   * scale. With no view yet it keeps the rule's place. Whoever listens hears of it: the place hangs
+   * on the window, and a task opened again on another must lie where its sheet's strokes were
+   * written beside it.
+   */
+  #placeAtStart(): void {
+    const state = this.#tracing;
+    const screen = this.#view();
+    if (state === undefined || screen === undefined) return;
+    const { k, shown } = screen;
+    const { width, height } = this.#tracingPaper.size;
+    const page = document.documentElement;
+    const tools = this.#tools.rail.hidden ? undefined : this.#tools.element.getBoundingClientRect();
+    const bar = tools === undefined || tools.width === 0 ? 0 : tools.right;
+    const left = Math.max(shown.left, 0, bar) + START_GAP;
+    const right = Math.min(shown.right, page.clientWidth) - START_GAP;
+    const top = Math.max(shown.top, 0, this.#band(this.#viewport)) + ABOVE;
+    const foot = Number.parseFloat(getComputedStyle(this.#column).paddingBottom);
+    const bottom = Math.min(shown.bottom - (Number.isFinite(foot) ? foot : 0), page.clientHeight);
+    const fits = Math.min(1, (right - left) / (width * k), (bottom - top) / (height * k));
+    // Down to the hundredth a scale is kept in, so that the paper fits rather than overflows by one.
+    const scale = tracingScaleOf(Math.floor(fits * 100) / 100);
+    const size = scaled(this.#tracingPaper.size, scale);
+    const at = keptOn(
+      [screen.vx + (right - screen.left) / k - size.width, screen.vy + (top - screen.top) / k],
+      size,
+    );
+    const next = tracingState(at, state.hidden, scale, state.opaque === true);
+    if (sameTracing(state, next)) return;
+    this.#tracing = next;
+    this.#replace();
+    this.#regrow();
+    this.#tellTracing();
+  }
+
   /** Whoever listens hears of the tracing paper's new state, which the learner chose. */
   #tracingChanged(): void {
+    this.#placing = false;
+    this.#tellTracing();
+  }
+
+  /** Whoever listens hears of the tracing paper's state as it is now. */
+  #tellTracing(): void {
     const detail = this.#tracing;
     this.dispatchEvent(new CustomEvent(TRACING_CHANGE, { bubbles: true, composed: true, detail }));
   }

@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import type { View } from "../core/screen.js";
 import { sheetTask } from "../core/tasks.fixture.js";
 import type { ExportedPaper, NovatrailCanvas } from "./index.js";
-import { at, GRIP_MS, paperCrop, placed, settle } from "./pointer.fixture.js";
+import { at, GRIP_MS, paperCrop, pin, placed, settle } from "./pointer.fixture.js";
 
 // A task of a module whose answer is a choice: its options are radio buttons on the tracing
 // paper under its picture, behind one button till the learner presses it, a part of the paper that
@@ -28,6 +28,7 @@ async function module(options: readonly string[] | null = THREE, shut = false) {
   const { element, root, canvas, view } = await placed(made, 500);
   const statement = await paperCrop();
   element.paper = { statement, source: "module", ...(options === null ? {} : { options }) };
+  pin(element);
   const grip = root.querySelector<HTMLElement>(".grip");
   const band = root.querySelector<HTMLElement>(".tracing-choices");
   const group = root.querySelector<HTMLElement>(".tracing-choices .options");

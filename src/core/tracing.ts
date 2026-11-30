@@ -21,9 +21,10 @@ export type { TracingState };
 
 /**
  * The tracing paper's rule, in sheet units: the crop is drawn as large as fits within
- * `width` × `height`, in its own proportions; it starts at `at`, right of the bar of buttons, which
- * stands over the sheet's left edge; the keyboard moves it by `step`, or by `leap` with Shift. The
- * dots of its sheet stand `dots` apart.
+ * `width` × `height`, in its own proportions; it lies at `at`, right of the bar of buttons, which
+ * stands over the sheet's left edge, till the element lays a new task's paper by the window, and
+ * Fit counts from it; the keyboard moves it by `step`, or by `leap` with Shift. The dots of its
+ * sheet stand `dots` apart.
  */
 export const TRACING = Object.freeze({
   width: 800,
@@ -109,7 +110,7 @@ export function sizeOf(width: number, height: number): Size {
   return Object.freeze({ width: width * scale, height: height * scale });
 }
 
-/** Where a task from paper starts its tracing paper: at the rule's place, shown. */
+/** A task from paper's tracing paper before the element lays it by the window: at the rule's place, shown. */
 export const TRACING_START: TracingState = Object.freeze({
   at: Object.freeze([TRACING.at[0], TRACING.at[1]] as const),
   hidden: false,
