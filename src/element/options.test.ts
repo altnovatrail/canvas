@@ -392,6 +392,20 @@ test("keeps the options behind one round button with an icon alone at the paper'
   expect(root.activeElement).not.toBe(reveal);
 });
 
+test("keeps the options' button a finger's size on the screen on a paper shown small, the paper's size the same", async () => {
+  const { element, reveal, edge } = await module(THREE, true);
+  const whole = edge.getBoundingClientRect().height;
+  element.tracing = { at: [180, 60], hidden: false, scale: 0.4 };
+  await settle();
+  await settle();
+  const small = reveal.getBoundingClientRect();
+  expect(small.width).toBeGreaterThan(31.5);
+  expect(Math.abs(small.width - small.height)).toBeLessThan(0.5);
+  expect(Math.abs(edge.getBoundingClientRect().height - whole * 0.4)).toBeLessThan(1);
+  expect(small.right).toBeLessThan(edge.getBoundingClientRect().right);
+  expect(small.bottom).toBeLessThan(edge.getBoundingClientRect().bottom);
+});
+
 test("the button that shows the options is a stop of Tab, and Enter on it takes the focus to the option Tab comes to", async () => {
   const { element, root, reveal, buttons, taps } = await module(THREE, true);
   element.chosen = 2;

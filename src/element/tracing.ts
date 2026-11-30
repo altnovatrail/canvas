@@ -85,7 +85,12 @@ export interface StageView {
   readonly vy: number;
   readonly width: number;
   readonly height: number;
+  /** Where the consumer's bars at the bottom begin on the stage, CSS px; the stage's height if none. */
+  readonly floor?: number;
 }
+
+/** The least size of the options' button on the screen, CSS px, however small the paper is shown. */
+const LEAST_BUTTON = 32;
 
 /** Where the paper lies and how large, as the element kept it to the sheet. */
 interface Placed {
@@ -684,10 +689,20 @@ export class TracingPaper {
       part.style.height = `${tall}px`;
     }
     this.sign.style.transform = `translate(${box.left}px, ${box.top - SIGN.over}px)`;
-    // Under the paper, but kept within the stage: a paper as tall as the window keeps its bar.
-    const under = Math.min(box.top + box.height + BAR.gap, view.height - BAR.height - BAR.margin);
+    // Under the paper, above the consumer's bars at the bottom; with no room there, above the paper's
+    // grip and sign; with none there either, kept within the stage: a paper as tall as the window
+    // keeps its bar.
+    const floor = Math.min(view.floor ?? view.height, view.height) - BAR.margin;
+    const below = box.top + box.height + BAR.gap;
+    const above = box.top - ABOVE - BAR.gap - BAR.height;
+    const barY =
+      below + BAR.height <= floor
+        ? below
+        : above >= BAR.margin
+          ? above
+          : Math.max(BAR.margin, Math.min(below, floor - BAR.height));
     this.bar.style.setProperty("--bar-x", `${box.left + box.width / 2}px`);
-    this.bar.style.setProperty("--bar-y", `${Math.max(BAR.margin, under)}px`);
+    this.bar.style.setProperty("--bar-y", `${barY}px`);
     // The paper's corners round with its scale, as the mockup's: 6 px at its own size, 12 at most.
     this.frame.style.setProperty("--round", `${Math.round(6 * Math.min(scale, 2))}px`);
     this.#box = { width: box.width, height: pictured * k };
@@ -756,6 +771,13 @@ export class TracingPaper {
       this.choices.style.fontSize = `${fontOf(width)}px`;
     }
     this.choices.style.transform = `translate(${left}px, ${top}px) scale(${by})`;
+    // The button no smaller than a finger takes on the screen: in the paper's units, larger as the
+    // paper is shown smaller. It grows up and left from its corner, and lays out nothing else, so the
+    // paper's size stays the same at every zoom.
+    const least = `${LEAST_BUTTON / by}px`;
+    if (this.choices.style.getPropertyValue("--least") !== least) {
+      this.choices.style.setProperty("--least", least);
+    }
   }
 
   /**

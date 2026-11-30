@@ -705,23 +705,25 @@ canvas {
    The element sets the letters' size and the width, the paper's own, and scales them to the
    screen. A long option wraps within its chip. */
 .stage > .tracing-choices {
-  inset: 0 auto auto 0; height: auto; box-sizing: border-box; transform-origin: 0 0;
-  display: flex; justify-content: flex-end; padding: 0.4em 0.8em 0.8em; direction: ltr;
+  inset: 0 auto auto 0; height: 3.6em; box-sizing: border-box; transform-origin: 0 0;
+  display: block; direction: ltr;
 }
-.stage > .tracing-choices.open { display: block; padding: 0; }
+.stage > .tracing-choices.open { height: auto; }
 .tracing-choices .options {
   display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 0.533em;
   padding: 0.933em 0.933em 1.067em; background: #f5f5f7; border-top: 1px solid #e5e5ea;
 }
 .tracing-choices .reveal {
-  box-sizing: border-box; width: 2.4em; height: 2.4em; margin: 0; padding: 0; border: none;
+  position: absolute; right: 0.8em; bottom: 0.8em; box-sizing: border-box;
+  width: max(2.4em, var(--least, 0px)); height: max(2.4em, var(--least, 0px)); margin: 0;
+  padding: 0; border: none;
   border-radius: 50%; display: flex; align-items: center; justify-content: center;
   color: #fff; background: var(--novatrail-canvas-accent, ${ACCENT}); cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .tracing-choices .reveal svg {
-  display: block; flex: none; width: 1.333em; height: 1.333em; fill: currentColor;
+  display: block; flex: none; width: 55%; height: 55%; fill: currentColor;
 }
 /* After the parts' own display, which would show a part hidden. */
 .stage > .tracing-choices[hidden], .stage > .tracing-choices [hidden] { display: none; }
@@ -4786,13 +4788,19 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const page = document.documentElement;
     const tools = this.#tools.rail.hidden ? undefined : this.#tools.element.getBoundingClientRect();
     const bar = tools === undefined || tools.width === 0 ? 0 : tools.right;
-    const foot = Number.parseFloat(getComputedStyle(this.#column).paddingBottom);
     return {
       left: Math.max(shown.left, 0, bar) + START_GAP,
       right: Math.min(shown.right, page.clientWidth) - START_GAP,
       top: Math.max(shown.top, 0, this.#band(this.#viewport)) + ABOVE,
-      bottom: Math.min(shown.bottom - (Number.isFinite(foot) ? foot : 0), page.clientHeight),
+      bottom: this.#floor(screen),
     };
+  }
+
+  /** Where the consumer's bars at the bottom begin, client pixels: the sheet in sight's bottom else. */
+  #floor(screen: Pick<Screen, "shown">): number {
+    const foot = Number.parseFloat(getComputedStyle(this.#column).paddingBottom);
+    const bottom = screen.shown.bottom - (Number.isFinite(foot) ? foot : 0);
+    return Math.min(bottom, document.documentElement.clientHeight);
   }
 
   /**
@@ -5086,7 +5094,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (!(height > 0)) return;
     const viewBox = `${screen.vx} ${screen.vy} ${width} ${height}`;
     // The tracing paper and its grip follow the sheet, and the paper's place and state.
-    this.#tracingPaper.place(this.#tracing, screen);
+    this.#tracingPaper.place(this.#tracing, { ...screen, floor: this.#floor(screen) - screen.top });
     if (viewBox === this.#viewBox) return;
     this.#viewBox = viewBox;
     for (const layer of [

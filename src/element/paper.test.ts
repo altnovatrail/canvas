@@ -199,6 +199,34 @@ test("lays the paper anew as the element's size changes, till the learner writes
   expect(changes.length).toBe(told);
 });
 
+test("lays the chosen paper's bar of scale above the consumer's bars at the bottom, over the paper when it reaches them", async () => {
+  const style = { "--novatrail-canvas-pad-bottom": "60px" };
+  const { element, root, edge, box } = await started(600, 420, await paperCrop(50, 200), { style });
+  const grip = root.querySelector<HTMLButtonElement>("button.grip");
+  const bar = root.querySelector<HTMLElement>(".tracing-scale");
+  if (!grip || !bar) throw new Error("no grip or bar");
+  const { left, top } = grip.getBoundingClientRect();
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true };
+  const where = { clientX: left + 10, clientY: top + 10 };
+  grip.dispatchEvent(
+    new PointerEvent("pointerdown", { ...mouse, ...where, button: 0, buttons: 1 }),
+  );
+  grip.dispatchEvent(new PointerEvent("pointerup", { ...mouse, ...where, button: 0, buttons: 0 }));
+  await settle();
+  expect(bar.hidden).toBe(false);
+  const shown = bar.getBoundingClientRect();
+  const paper = edge.getBoundingClientRect();
+  expect(shown.bottom).toBeLessThanOrEqual(
+    Math.min(box.bottom, document.documentElement.clientHeight) - 60,
+  );
+  expect(shown.top).toBeGreaterThan(paper.top);
+  // Smaller, with room under it: the bar under the paper.
+  const at = element.tracing?.at ?? [180, 60];
+  element.tracing = { at, hidden: false, scale: 0.4 };
+  await settle();
+  expect(bar.getBoundingClientRect().top).toBeGreaterThan(edge.getBoundingClientRect().bottom);
+});
+
 test("keeps a place the consumer gives, and tells nothing of it", async () => {
   const element = document.createElement("novatrail-canvas");
   element.style.width = "400px";
