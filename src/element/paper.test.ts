@@ -442,8 +442,11 @@ test("hides a mark on the tracing paper's strokes with the paper", async () => {
   expect(frame?.getAttribute("display")).toBeNull();
 });
 
-test("moves the tracing paper by its grip's keys, kept to the sheet", async () => {
-  const { element, grip } = await paper();
+/** Where the paper's top edge stops at the stage's top: its grip, 29 CSS px above it, on the stage. */
+const topmost = (view: () => View) => 29 / view().k;
+
+test("moves the tracing paper by its grip's keys, kept to the sheet and its grip to the stage", async () => {
+  const { element, grip, view } = await paper();
   const told: TracingState[] = [];
   element.addEventListener("tracingchange", (event) => told.push(event.detail));
   grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
@@ -451,8 +454,21 @@ test("moves the tracing paper by its grip's keys, kept to the sheet", async () =
   grip.dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true }),
   );
-  expect(element.tracing?.at).toEqual([160, 0]);
+  expect(element.tracing?.at).toEqual([160, topmost(view)]);
   expect(told).toHaveLength(2);
+});
+
+test("moves a paper given with its grip past the stage's edge no further out, and does not leap it in", async () => {
+  const { element, grip } = await paper();
+  // From 600 the paper's middle, where its grip is, is right of the stage of 500 CSS px.
+  element.tracing = { at: [600, 60], hidden: false };
+  await settle();
+  const press = (key: string) =>
+    grip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  press("ArrowRight");
+  expect(element.tracing?.at).toEqual([600, 60]);
+  press("ArrowLeft");
+  expect(element.tracing?.at).toEqual([580, 60]);
 });
 
 test("moves the tracing paper past the page by its grip's keys, and the sheet goes on past it by one view more", async () => {
@@ -624,8 +640,8 @@ test("takes no worked example while it shows a paper, nor a paper while it shows
   }).toThrow(/shows a worked example: a task from paper/);
 });
 
-test("moves the tracing paper by a drag of its grip, kept to the sheet, and tells once the drag is let go", async () => {
-  const { element, grip, view } = await paper();
+test("moves the tracing paper by a drag of its grip, kept to the sheet and its grip to the stage, and tells once the drag is let go", async () => {
+  const { element, root, grip, view } = await paper();
   const told: TracingState[] = [];
   element.addEventListener("tracingchange", (event) => told.push(event.detail));
   const { k } = view();
@@ -650,12 +666,16 @@ test("moves the tracing paper by a drag of its grip, kept to the sheet, and tell
   expect(grip.classList.contains("dragging")).toBe(false);
   expect(told).toHaveLength(1);
   expect(told[0]?.at[0]).toBeCloseTo(140, 6);
-  // A drag far beyond the sheet's edge leaves the paper at it; a cancelled one ends there too.
+  // A drag far beyond the sheet's edge leaves the paper at its left edge, and at the top where its
+  // grip meets the stage's, there still to be taken; a cancelled one ends there too.
   send("pointerdown", { button: 0, buttons: 1, clientX: 100, clientY: 50 });
   send("pointermove", { buttons: 1, clientX: 100 - 2000 * k, clientY: 50 - 2000 * k });
   send("pointercancel", { buttons: 0, clientX: 100 - 2000 * k, clientY: 50 - 2000 * k });
-  expect(element.tracing?.at).toEqual([0, 0]);
+  expect(element.tracing?.at).toEqual([0, topmost(view)]);
   expect(told).toHaveLength(2);
+  await settle();
+  const stage = root.querySelector(".stage")?.getBoundingClientRect();
+  expect(grip.getBoundingClientRect().top).toBeCloseTo(stage?.top ?? Number.NaN, 0);
   // A drag that leaves the paper where it was tells nothing.
   send("pointerdown", { button: 0, buttons: 1, clientX: 100, clientY: 50 });
   send("pointermove", { buttons: 1, clientX: 100 - 50 * k, clientY: 50 });
@@ -664,7 +684,7 @@ test("moves the tracing paper by a drag of its grip, kept to the sheet, and tell
 });
 
 test("moves the tracing paper by every arrow, and takes no other key nor an arrow with Ctrl, Alt or Meta", async () => {
-  const { element, grip } = await paper();
+  const { element, grip, view } = await paper();
   const told: TracingState[] = [];
   element.addEventListener("tracingchange", (event) => told.push(event.detail));
   const press = (key: string, init: KeyboardEventInit = {}) => {
@@ -681,10 +701,10 @@ test("moves the tracing paper by every arrow, and takes no other key nor an arro
   }
   expect(element.tracing?.at).toEqual([200, 160]);
   expect(told).toHaveLength(2);
-  // At the sheet's edge an arrow toward it moves nothing, and tells nothing.
+  // Where the grip meets the stage's edge an arrow toward it moves nothing, and tells nothing.
   press("ArrowUp", { shiftKey: true });
   press("ArrowUp", { shiftKey: true });
-  expect(element.tracing?.at).toEqual([200, 0]);
+  expect(element.tracing?.at).toEqual([200, topmost(view)]);
   press("ArrowUp");
   expect(told).toHaveLength(4);
 });

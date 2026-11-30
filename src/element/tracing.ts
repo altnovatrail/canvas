@@ -4,7 +4,8 @@
 // lets the dots and the strokes under it show, and its print stays dark. Its grip "Move the task",
 // a bar above its top edge, moves it by the pointer — a drag, kept to the sheet — and by the arrow
 // keys, a step at a time, Shift a leap (WCAG 2.1.1); a drag is the pointer's one way, as the sheet
-// moves under the hand. The grip's tooltip says its name on the hover of a pointer that
+// moves under the hand. Either stops where the grip meets the stage's edge: a grip past it could
+// never be taken again. The grip's tooltip says its name on the hover of a pointer that
 // hovers and on the keyboard's focus, and Escape dismisses it, as the bar's do (WCAG 1.4.13). The
 // crop's picture is read once, to its grey pixels, for the crop of the work. A task of a module's
 // paper is opaque instead, white over the grid: its picture is the module's text on white, and the
@@ -250,6 +251,8 @@ export class TracingPaper {
     | undefined;
   #at: readonly [number, number] = [0, 0];
   #k = 1;
+  /** The sheet's view on the stage as the last place() had it, which keeps the grip on the stage. */
+  #view: StageView | undefined;
   #hovered = false;
   #focused = false;
   #dismissed = false;
@@ -603,6 +606,7 @@ export class TracingPaper {
   ): void {
     this.#at = state?.at ?? [0, 0];
     this.#k = view.k;
+    this.#view = view;
     const scale = state?.scale ?? 1;
     if (scale !== this.#scale) {
       this.#scale = scale;
@@ -835,10 +839,44 @@ export class TracingPaper {
   #move(event: PointerEvent): void {
     const drag = this.#drag;
     if (drag === undefined || event.pointerId !== drag.pointerId) return;
-    this.#at = this.#moves.move([
-      drag.at[0] + (event.clientX - drag.x) / drag.k,
-      drag.at[1] + (event.clientY - drag.y) / drag.k,
-    ]);
+    this.#at = this.#moves.move(
+      this.#gripOnStage(
+        [
+          drag.at[0] + (event.clientX - drag.x) / drag.k,
+          drag.at[1] + (event.clientY - drag.y) / drag.k,
+        ],
+        drag.at,
+      ),
+    );
+  }
+
+  /**
+   * The place nearest `at` where the paper's grip lies wholly on the stage, as the sheet's view now
+   * puts it: the grip is the one way to move the paper, and one past the stage's edge is out of reach.
+   * A paper whose grip the consumer or a scale put past the edge, from `from`, goes no further out,
+   * and does not leap in.
+   */
+  #gripOnStage(
+    at: readonly [number, number],
+    from: readonly [number, number],
+  ): readonly [number, number] {
+    const view = this.#view;
+    if (view === undefined) return at;
+    const { k } = view;
+    const half = this.#size.width * this.#scale * 0.5;
+    const centre = within(
+      at[0] + half,
+      view.vx + GRIP.width / 2 / k,
+      view.vx + (view.width - GRIP.width / 2) / k,
+      from[0] + half,
+    );
+    const top = within(
+      at[1],
+      view.vy + GRIP.over / k,
+      view.vy + (view.height - GRIP.height + GRIP.over) / k,
+      from[1],
+    );
+    return [centre - half, top];
   }
 
   #up(event: PointerEvent): void {
@@ -863,7 +901,7 @@ export class TracingPaper {
     else return;
     event.preventDefault();
     // Where it lies now, not at the next frame's place(): keys pressed within one frame add up.
-    this.#at = this.#moves.move(to);
+    this.#at = this.#moves.move(this.#gripOnStage(to, this.#at));
     this.#moves.moved();
   }
 
@@ -1170,4 +1208,12 @@ function iconOf(name: IconName): SVGSVGElement {
     icon.append(path);
   }
   return icon;
+}
+
+/**
+ * `value` kept from `low` to `high`, widened to take `was` where it lay beyond them; `low` where
+ * the two cross, as on a stage too small for the grip.
+ */
+function within(value: number, low: number, high: number, was: number): number {
+  return Math.max(Math.min(low, was), Math.min(value, Math.max(high, was)));
 }
