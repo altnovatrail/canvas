@@ -43,6 +43,9 @@ function viewOf(element: HTMLElement): View {
 
 const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true };
 
+/** Where the paper's top edge stops at the stage's top: its grip, 29 CSS px above it, on the stage. */
+const topmost = (view: () => View) => 29 / view().k;
+
 /** The grip's press and release: the paper is chosen, and stays where it lies. */
 function choose(grip: HTMLButtonElement) {
   const { left, top } = grip.getBoundingClientRect();
@@ -90,14 +93,16 @@ test("the grip chooses the paper: its frame, its corners and its bar; a press on
 });
 
 test("Larger, Smaller and the percentage scale it about its centre, each telling of itself", async () => {
-  const { element, grip, changes } = await paper();
+  const { element, grip, changes, view } = await paper();
   choose(grip);
   await settle();
   expect(buttonOf(element, "100%").getAttribute("aria-label")).toBe("100%: back to 100%");
   buttonOf(element, "Larger").click();
   expect(element.tracing?.scale).toBe(1.2);
   expect(element.tracing?.at[0]).toBeCloseTo(100, 6);
-  expect(element.tracing?.at[1]).toBeCloseTo(40, 6);
+  // About its centre its top would be at 40, its grip past the stage's top: it stops where the grip
+  // meets it.
+  expect(element.tracing?.at[1]).toBeCloseTo(topmost(view), 6);
   expect(changes.at(-1)).toBe(element.tracing);
   await settle();
   buttonOf(element, "120%").click();
@@ -128,7 +133,7 @@ test("hiding the paper and showing it again keeps its scale and its place", asyn
 
 test("a corner's drag scales it from the corner across, and tells once it is let go", async () => {
   const { element, grip, frame, changes, view } = await paper();
-  element.tracing = { at: [600, 400], hidden: false };
+  element.tracing = { at: [300, 400], hidden: false };
   choose(grip);
   await settle();
   const corner = frame.querySelector<HTMLElement>(".corner.br");
@@ -148,7 +153,7 @@ test("a corner's drag scales it from the corner across, and tells once it is let
       buttons: 1,
     }),
   );
-  expect(element.tracing).toEqual({ at: [600, 400], hidden: false, scale: 1.5 });
+  expect(element.tracing).toEqual({ at: [300, 400], hidden: false, scale: 1.5 });
   expect(changes.length).toBe(0);
   corner.dispatchEvent(
     new PointerEvent("pointerup", {
@@ -169,12 +174,45 @@ test("a corner's drag scales it from the corner across, and tells once it is let
   tl.dispatchEvent(
     new PointerEvent("pointerup", {
       ...mouse,
-      clientX: start.clientX - 400 * view().k,
+      clientX: start.clientX - 200 * view().k,
       clientY: start.clientY,
       button: 0,
     }),
   );
-  expect(element.tracing).toEqual({ at: [200, 300], hidden: false, scale: 2 });
+  expect(element.tracing).toEqual({ at: [100, 350], hidden: false, scale: 1.75 });
+});
+
+test("a scale keeps the grip on the stage: by a corner the paper gives way, and Fit brings a grip past the edge back", async () => {
+  const { element, root, grip, frame, view } = await paper();
+  const { k } = view();
+  element.tracing = { at: [300, topmost(view)], hidden: false };
+  choose(grip);
+  await settle();
+  // The top left corner drawn up and out: the paper grows, its top where its grip meets the stage's.
+  const tl = frame.querySelector<HTMLElement>(".corner.tl");
+  if (tl === null) throw new Error("no corner");
+  const box = tl.getBoundingClientRect();
+  const start = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+  tl.dispatchEvent(new PointerEvent("pointerdown", { ...mouse, ...start, button: 0, buttons: 1 }));
+  tl.dispatchEvent(
+    new PointerEvent("pointerup", {
+      ...mouse,
+      clientX: start.clientX - 200 * k,
+      clientY: start.clientY - 50 * k,
+      button: 0,
+    }),
+  );
+  expect(element.tracing?.scale).toBe(1.25);
+  expect(element.tracing?.at[0]).toBeCloseTo(100, 6);
+  expect(element.tracing?.at[1]).toBeCloseTo(topmost(view), 6);
+  await settle();
+  const stage = root.querySelector(".stage")?.getBoundingClientRect();
+  expect(grip.getBoundingClientRect().top).toBeCloseTo(stage?.top ?? Number.NaN, 0);
+  // A paper given with its grip past the top: Fit brings it back.
+  element.tracing = { at: [180, 0], hidden: false };
+  await settle();
+  buttonOf(element, "Fit").click();
+  expect(element.tracing?.at[1]).toBeGreaterThanOrEqual(topmost(view) - 1e-9);
 });
 
 test("Ctrl with the wheel over the paper scales it by a notch, and tells once the wheel rests", async () => {

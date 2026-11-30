@@ -4621,7 +4621,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * "Fit": the tracing paper as wide as the window shows the sheet right of the bar of tools,
-   * at the rule's place there, kept to the rule; down the window, centred, below the rule's top.
+   * at the rule's place there, kept to the rule; down the window, centred, below the rule's top, and
+   * its grip on the stage.
    */
   #fitTracing(): void {
     const screen = this.#view();
@@ -4631,7 +4632,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const down = screen.height / screen.k;
     const scale = tracingScaleOf((across - TRACING.at[0] - TRACING.at[1]) / width);
     this.#resizeTracing(
-      [screen.vx + TRACING.at[0], screen.vy + Math.max(TRACING.at[1], (down - height * scale) / 2)],
+      this.#tracingPaper.gripOnStage(
+        [
+          screen.vx + TRACING.at[0],
+          screen.vy + Math.max(TRACING.at[1], (down - height * scale) / 2),
+        ],
+        scale,
+      ),
       scale,
     );
   }
