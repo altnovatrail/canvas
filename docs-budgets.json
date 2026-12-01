@@ -27,11 +27,12 @@
     "R42": 33,
     "R44": 13,
     "R54": 30,
-    "R57": 13
+    "R57": 13,
+    "R89": 13
   },
   "sections": {
     "architecture 3.1": 27,
-    "architecture 3.3": 52,
+    "architecture 3.3": 53,
     "architecture 3.7": 46
   }
 }

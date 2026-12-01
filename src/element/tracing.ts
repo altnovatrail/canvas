@@ -192,6 +192,8 @@ export class TracingPaper {
   #options: readonly string[] = [];
   #picked: number | undefined;
   #verdicts: readonly (OptionVerdict | null)[] = [];
+  /** The consumer checks the option it chose: till its verdict, no option tells a press. */
+  #checking = false;
   /** The learner pressed the button that shows the options. */
   #open = false;
   /** The options were just opened, and the element has not yet fitted the grown paper. */
@@ -452,6 +454,7 @@ export class TracingPaper {
     this.#options = texts;
     this.#picked = undefined;
     this.#verdicts = [];
+    this.#checking = false;
     this.#group.replaceChildren(
       ...texts.map((text, n) => {
         const button = asRadio(document.createElement("button"));
@@ -466,7 +469,7 @@ export class TracingPaper {
         button.append(words);
         button.tabIndex = n === 0 ? 0 : -1;
         button.addEventListener("click", () => {
-          if (!this.#settled(n)) this.#moves.tap(n);
+          if (!this.#settled(n) && !this.#waiting()) this.#moves.tap(n);
         });
         button.addEventListener("focus", () => this.#stopAt(n));
         return button;
@@ -483,6 +486,15 @@ export class TracingPaper {
    */
   set verdicts(verdicts: readonly (OptionVerdict | null)[]) {
     this.#verdicts = verdicts;
+    this.#showVerdicts();
+  }
+
+  /**
+   * Whether the consumer checks the option it chose: while that option has no verdict it shows the
+   * wait, and no option tells a press, though none looks disabled.
+   */
+  set checking(checking: boolean) {
+    this.#checking = checking;
     this.#showVerdicts();
   }
 
@@ -508,6 +520,7 @@ export class TracingPaper {
       write(buttons[n] as Element, "aria-checked", String(n === option));
     }
     if (option !== undefined) this.#stopAt(option);
+    this.#showVerdicts();
   }
 
   /** The press on the sheet lets the paper go: its frame, corners and bar go out of sight. */
@@ -802,19 +815,27 @@ export class TracingPaper {
     return (this.#verdicts[n] ?? null) !== null || this.#verdicts.includes("correct");
   }
 
+  /** Whether the option chosen waits for its verdict, which no other press may overtake. */
+  #waiting(): boolean {
+    return this.#checking && this.#picked !== undefined && !this.#settled(this.#picked);
+  }
+
   /**
    * Each option as what it came to: its verdict, on the button and in its name, in the element's
-   * language; and on the group whether one is correct, which fades the rest.
+   * language; on the group whether one is correct, which fades the rest; and on the option chosen
+   * whether it waits for its verdict.
    */
   #showVerdicts(): void {
     const solved = this.#verdicts.includes("correct");
     write(this.#group, "data-solved", solved ? "" : null);
+    const waiting = this.#waiting();
     const buttons = this.#group.children;
     for (let n = 0; n < buttons.length; n++) {
       const button = buttons[n] as Element;
       const verdict = this.#verdicts[n] ?? null;
       write(button, "data-verdict", verdict);
       write(button, "aria-disabled", this.#settled(n) ? "true" : null);
+      write(button, "aria-busy", waiting && n === this.#picked ? "true" : null);
       const labels = this.#labels;
       const name =
         verdict === null || labels === undefined

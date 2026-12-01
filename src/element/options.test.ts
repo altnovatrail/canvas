@@ -505,6 +505,117 @@ test("an option judged tells no optiontap, by a tap or the keyboard, nor does an
   expect(element.history).toEqual([]);
 });
 
+test("while the consumer checks the option chosen, it pulses and is busy, and no option tells an optiontap, by a tap or the keyboard, though none looks disabled", async () => {
+  expect(matchMedia("(prefers-reduced-motion: no-preference)").matches).toBe(true);
+  const { element, root, buttons, taps } = await module();
+  const look = () =>
+    buttons().map((button) => {
+      const style = getComputedStyle(button);
+      return {
+        busy: button.getAttribute("aria-busy"),
+        disabled: button.getAttribute("aria-disabled"),
+        background: style.backgroundColor,
+        color: style.color,
+        animation: [
+          style.animationName,
+          style.animationDuration,
+          style.animationTimingFunction,
+          style.animationIterationCount,
+        ].join(" "),
+      };
+    });
+  element.chosen = 1;
+  const chosen = look();
+  expect(element.optionChecking).toBe(false);
+  element.optionChecking = true;
+  expect(element.optionChecking).toBe(true);
+  const [first, second, third] = look();
+  expect(second).toEqual({
+    ...chosen[1],
+    busy: "true",
+    animation: "novatrail-checking 1.2s ease-in-out infinite",
+  });
+  expect([first, third]).toEqual([chosen[0], chosen[2]]);
+  expect(first?.animation.startsWith("none ")).toBe(true);
+  const [one, two, three] = buttons();
+  if (!one || !two || !three) throw new Error("no options");
+  // Its opacity runs from 1 down to 0.72 and back.
+  const pulse = two.getAnimations()[0];
+  if (pulse === undefined) throw new Error("the option chosen does not pulse");
+  pulse.pause();
+  pulse.currentTime = 600;
+  expect(Number(getComputedStyle(two).opacity)).toBeCloseTo(0.72, 2);
+  pulse.currentTime = 0;
+  expect(getComputedStyle(two).opacity).toBe("1");
+  pulse.play();
+  await userEvent.click(one);
+  await userEvent.click(two);
+  await userEvent.click(three);
+  three.focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(root.activeElement).toBe(two);
+  await userEvent.keyboard(" ");
+  expect(taps).toEqual([]);
+  expect(element.history).toEqual([]);
+  // Done, as it was: each tells again.
+  element.optionChecking = false;
+  expect(look()).toEqual(chosen);
+  await userEvent.click(three);
+  expect(taps).toEqual([2]);
+  // A wait with none chosen shows nothing and holds no press.
+  element.chosen = undefined;
+  element.optionChecking = true;
+  expect(buttons().map((button) => button.getAttribute("aria-busy"))).toEqual([null, null, null]);
+  await userEvent.click(one);
+  expect(taps).toEqual([2, 0]);
+});
+
+test("the verdict on the option chosen, or a correct one, ends its wait though the consumer leaves it checking, and a new option or task comes not checking", async () => {
+  const { element, buttons, taps } = await module();
+  const busy = () => buttons().map((button) => button.getAttribute("aria-busy"));
+  element.chosen = 0;
+  element.optionChecking = true;
+  // Another option's verdict leaves the wait.
+  element.optionVerdicts = [null, "not_yet", null];
+  expect([element.optionChecking, busy()]).toEqual([true, ["true", null, null]]);
+  element.optionVerdicts = ["not_yet", "not_yet", null];
+  expect([element.optionChecking, busy()]).toEqual([false, [null, null, null]]);
+  await userEvent.click(buttons()[2] as HTMLElement);
+  expect(taps).toEqual([2]);
+  // The next option chosen waits; a correct one ends it.
+  element.chosen = 2;
+  element.optionChecking = true;
+  expect(busy()).toEqual([null, null, "true"]);
+  element.optionVerdicts = ["not_yet", "not_yet", "correct"];
+  expect([element.optionChecking, busy()]).toEqual([false, [null, null, null]]);
+  // Left checking on a judged option, nothing waits.
+  element.optionChecking = true;
+  expect(busy()).toEqual([null, null, null]);
+  // Other options, or another task, come not checking.
+  const statement = element.paper?.statement as Blob;
+  element.paper = { statement, source: "module", options: ["7", "8"] };
+  expect(element.optionChecking).toBe(false);
+  element.chosen = 0;
+  element.optionChecking = true;
+  element.paper = { statement: await paperCrop(100, 50), source: "module", options: ["7", "8"] };
+  expect(element.optionChecking).toBe(false);
+  element.optionChecking = true;
+  element.paper = undefined;
+  expect(element.optionChecking).toBe(false);
+  // So does a paper of another crop with no options.
+  element.paper = { statement, source: "photo" };
+  element.optionChecking = true;
+  element.paper = { statement: await paperCrop(100, 50), source: "photo" };
+  expect(element.optionChecking).toBe(false);
+  for (const value of ["true", 1, null, undefined]) {
+    expect(() => {
+      element.optionChecking = value as never;
+    }, String(value)).toThrow(TypeError);
+  }
+  expect(element.optionChecking).toBe(false);
+});
+
 test("takes the verdicts as a list of the options' length alone, each correct, not yet or none, and drops them with another task or other options", async () => {
   const { element } = await module();
   for (const verdicts of [

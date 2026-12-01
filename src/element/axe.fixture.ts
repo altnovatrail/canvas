@@ -221,15 +221,20 @@ async function fromPaper(made: HTMLElement[]) {
 
 /**
  * A task of a module on a new element, its options under its picture, shown by their button
- * unless `shut`, the second chosen and judged by `verdicts` if any, and a stroke on the paper
- * over its picture.
+ * unless `shut`, the second chosen, judged by `verdicts` if any, and checked if `checking`, its
+ * pulse held at its faintest, and a stroke on the paper over its picture.
  */
 async function fromModule(
   made: HTMLElement[],
   {
     shut = false,
     verdicts,
-  }: { shut?: boolean; verdicts?: readonly ("correct" | "not_yet" | null)[] } = {},
+    checking = false,
+  }: {
+    shut?: boolean;
+    verdicts?: readonly ("correct" | "not_yet" | null)[];
+    checking?: boolean;
+  } = {},
 ) {
   const { element, root, canvas, view } = await placed(made, 400);
   element.paper = {
@@ -243,6 +248,12 @@ async function fromModule(
   if (!shut) root.querySelector<HTMLButtonElement>(".tracing-choices .reveal")?.click();
   element.chosen = 1;
   if (verdicts !== undefined) element.optionVerdicts = verdicts;
+  element.optionChecking = checking;
+  // The wait's pulse held at its faintest.
+  for (const pulse of root.getAnimations()) {
+    pulse.pause();
+    pulse.currentTime = 600;
+  }
   await settle();
   level(canvas, view(), 230, 700, 900);
   await settle();
@@ -323,6 +334,11 @@ export const KINDS: readonly Kind[] = [
   {
     name: "a task of a module with its options behind their button",
     put: (made) => fromModule(made, { shut: true }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module with the option chosen checked, at its faintest",
+    put: (made) => fromModule(made, { checking: true }),
     incomplete: [],
   },
   {

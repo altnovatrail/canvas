@@ -662,6 +662,7 @@ canvas {
 }
 @keyframes novatrail-scan { from { left: -30%; } to { left: 100%; } }
 @keyframes novatrail-spin { to { transform: rotate(360deg); } }
+@keyframes novatrail-checking { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
 .tracing-frame {
   border: 1.5px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: var(--round, 6px);
 }
@@ -765,6 +766,8 @@ canvas {
 .tracing-choices .options button[data-verdict="not_yet"] > span { text-decoration: line-through; }
 .tracing-choices .options[data-solved] button:not([data-verdict="correct"]) { opacity: 0.4; }
 .tracing-choices .options button[aria-disabled="true"] { cursor: default; }
+/* The option chosen while the consumer checks it: faded, and pulsing to whom motion is no harm. */
+.tracing-choices .options button[aria-busy="true"] { opacity: 0.72; }
 /* Select's marks, dashed in the accent over a light wash of it, as thin at any zoom; and its bar of
    glass over them, which the element places. */
 .selection .shape, .selection .box {
@@ -798,11 +801,15 @@ canvas {
   border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor;
 }
 .tracing-scale .mode.back { background: #f2f2f7; color: var(--novatrail-canvas-ink, ${INK}); }
-/* The motions: a wait for the reading the learner asked for, and the pop-in of a popover of the
-   pen or the eraser (pens.ts), only to whom they are no harm. */
+/* The motions: a wait for the reading the learner asked for, the pulse of an option the consumer
+   checks, and the pop-in of a popover of the pen or the eraser (pens.ts), only to whom they are no
+   harm. */
 @media (prefers-reduced-motion: no-preference) {
   .scan i { animation: novatrail-scan 1s ease-in-out infinite; }
   .spinner, .tracing-scale .mode.busy::before { animation: novatrail-spin 0.8s linear infinite; }
+  .tracing-choices .options button[aria-busy="true"] {
+    animation: novatrail-checking 1.2s ease-in-out infinite;
+  }
 }
 .marks rect {
   fill: none; stroke: var(--novatrail-canvas-mark, ${MARK}); stroke-width: 2px;
@@ -890,6 +897,8 @@ canvas {
   .tracing-choices .options[data-solved] button:not([data-verdict="correct"]) > span {
     background: Canvas; color: GrayText;
   }
+  /* The system's colours are not faded: the option checked stands as chosen, still. */
+  .tracing-choices .options button[aria-busy="true"] { opacity: 1; animation: none; }
   .tracing-choices :is(.reveal, .options button):focus-visible { outline-color: Highlight; }
   :is(.tools, .tracing-scale, .selection-bar) [aria-disabled="true"] { color: GrayText; border-color: GrayText; }
   .tip { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
@@ -1424,6 +1433,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #options: readonly string[] | undefined;
   #chosen: number | undefined;
   #verdicts: readonly (OptionVerdict | null)[] = NO_VERDICTS;
+  #optionChecking = false;
   /** The tracing paper's state the learner's move began at: the move tells only if it changed it. */
   #moveFrom: TracingState | undefined;
   /** The layer the stroke under way is written on, and the erasing under way erases. */
@@ -1796,6 +1806,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#adopt("grid");
     this.#adopt("chosen");
     this.#adopt("optionVerdicts");
+    this.#adopt("optionChecking");
     this.#adopt("manifest");
     this.#adopt("media");
     // The history before the marks: they hold on to its strokes.
@@ -2069,14 +2080,45 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   set optionVerdicts(verdicts: readonly (OptionVerdict | null)[]) {
     this.#verdicts = verdictsOf(verdicts, this.#options?.length ?? 0);
     this.#tracingPaper.verdicts = this.#verdicts;
+    if (this.#optionChecking && this.#judged()) this.optionChecking = false;
+  }
+
+  /**
+   * Whether the consumer checks the option chosen, `chosen`: while it does and that option has no
+   * verdict, the option pulses quietly — faded and still to whom asks for less motion — and is
+   * busy, and no option tells an `optiontap`, though none looks disabled. `false` as a task from
+   * paper or other options come, and the verdict on the option chosen, or a correct one, sets it
+   * `false` again, whether the consumer does or not. It sends no event, and what is not a boolean
+   * is a TypeError.
+   */
+  get optionChecking(): boolean {
+    return this.#optionChecking;
+  }
+
+  set optionChecking(checking: boolean) {
+    if (typeof checking !== "boolean") {
+      throw new TypeError(`optionChecking: true or false, not ${String(checking)}`);
+    }
+    this.#optionChecking = checking;
+    this.#tracingPaper.checking = checking;
+  }
+
+  /** Whether the option chosen has its verdict, or another is correct: no check waits then. */
+  #judged(): boolean {
+    const chosen = this.#chosen === undefined ? null : (this.#verdicts[this.#chosen] ?? null);
+    return chosen !== null || this.#verdicts.includes("correct");
   }
 
   /**
    * The options on the tracing paper, or none: other texts than those shown drop the choice and the
-   * verdicts, and the same keep them.
+   * verdicts, and the same keep them. Other options, or none, end a check of the one chosen.
    */
   #offer(options: readonly string[] | undefined): void {
     const shown = this.#options ?? [];
+    if (options === undefined || !sameItems(options, shown)) {
+      this.#optionChecking = false;
+      this.#tracingPaper.checking = false;
+    }
     if (sameItems(options ?? [], shown)) return;
     this.#options = options;
     this.#chosen = undefined;
@@ -3490,6 +3532,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       | "grid"
       | "chosen"
       | "optionVerdicts"
+      | "optionChecking"
       | "manifest"
       | "media"
       | "history"
