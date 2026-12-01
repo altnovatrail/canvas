@@ -662,7 +662,7 @@ canvas {
 }
 @keyframes novatrail-scan { from { left: -30%; } to { left: 100%; } }
 @keyframes novatrail-spin { to { transform: rotate(360deg); } }
-@keyframes novatrail-checking { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
+@keyframes novatrail-checking { 0%, 100% { opacity: 0; } 50% { opacity: 0.6; } }
 .tracing-frame {
   border: 1.5px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: var(--round, 6px);
 }
@@ -766,8 +766,15 @@ canvas {
 .tracing-choices .options button[data-verdict="not_yet"] > span { text-decoration: line-through; }
 .tracing-choices .options[data-solved] button:not([data-verdict="correct"]) { opacity: 0.4; }
 .tracing-choices .options button[aria-disabled="true"] { cursor: default; }
-/* The option chosen while the consumer checks it: faded, and pulsing to whom motion is no harm. */
-.tracing-choices .options button[aria-busy="true"] { opacity: 0.72; }
+/* The option chosen while the consumer checks it, as chosen still: a ring of the accent round it,
+   3 wide and 3 off its edge, which pulses to whom motion is no harm and stands half seen otherwise.
+   The ring alone fades, so the option's words keep their contrast. */
+.tracing-choices .options button[aria-busy="true"] { position: relative; }
+.tracing-choices .options button[aria-busy="true"]::after {
+  content: ""; position: absolute; inset: -6px; box-sizing: border-box;
+  border: 3px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: calc(1.333em + 6px);
+  opacity: 0.6; pointer-events: none;
+}
 /* Select's marks, dashed in the accent over a light wash of it, as thin at any zoom; and its bar of
    glass over them, which the element places. */
 .selection .shape, .selection .box {
@@ -807,7 +814,7 @@ canvas {
 @media (prefers-reduced-motion: no-preference) {
   .scan i { animation: novatrail-scan 1s ease-in-out infinite; }
   .spinner, .tracing-scale .mode.busy::before { animation: novatrail-spin 0.8s linear infinite; }
-  .tracing-choices .options button[aria-busy="true"] {
+  .tracing-choices .options button[aria-busy="true"]::after {
     animation: novatrail-checking 1.2s ease-in-out infinite;
   }
 }
@@ -897,8 +904,12 @@ canvas {
   .tracing-choices .options[data-solved] button:not([data-verdict="correct"]) > span {
     background: Canvas; color: GrayText;
   }
-  /* The system's colours are not faded: the option checked stands as chosen, still. */
-  .tracing-choices .options button[aria-busy="true"] { opacity: 1; animation: none; }
+  /* The ring of the option checked in the system's colour, whole and still, as far off the option's
+     border as it is off its edge without one. */
+  .tracing-choices .options button[aria-busy="true"]::after {
+    inset: -7px; border-color: Highlight; border-radius: calc(1.333em + 7px); opacity: 1;
+    animation: none;
+  }
   .tracing-choices :is(.reveal, .options button):focus-visible { outline-color: Highlight; }
   :is(.tools, .tracing-scale, .selection-bar) [aria-disabled="true"] { color: GrayText; border-color: GrayText; }
   .tip { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
@@ -2085,11 +2096,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * Whether the consumer checks the option chosen, `chosen`: while it does and that option has no
-   * verdict, the option pulses quietly — faded and still to whom asks for less motion — and is
-   * busy, and no option tells an `optiontap`, though none looks disabled. `false` as a task from
-   * paper or other options come, and the verdict on the option chosen, or a correct one, sets it
-   * `false` again, whether the consumer does or not. It sends no event, and what is not a boolean
-   * is a TypeError.
+   * verdict, a ring round it pulses quietly — still and half seen to whom asks for less motion —,
+   * the option itself as chosen, busy, and no option tells an `optiontap`, though none looks
+   * disabled. `false` as a task from paper or other options come, and the verdict on the option
+   * chosen, or a correct one, sets it `false` again, whether the consumer does or not. It sends no
+   * event, and what is not a boolean is a TypeError.
    */
   get optionChecking(): boolean {
     return this.#optionChecking;

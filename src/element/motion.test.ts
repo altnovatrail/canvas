@@ -92,7 +92,7 @@ test.runIf(devtools)(
     ).toEqual([
       ".scan i",
       ".spinner, .tracing-scale .mode.busy::before",
-      '.tracing-choices .options button[aria-busy="true"]',
+      '.tracing-choices .options button[aria-busy="true"]::after',
       ".pop:not([hidden])",
     ]);
     const rules = sheets.flatMap((sheet) => rulesOf(sheet.cssRules));
@@ -138,7 +138,7 @@ test.runIf(devtools)(
 );
 
 test.runIf(devtools)(
-  "an option the consumer checks stands faded and still to whom asks for less motion, and busy",
+  "the ring round an option the consumer checks stands still and half seen to whom asks for less motion, the option whole and busy",
   async () => {
     const { element, root } = await placed(made, 500);
     element.paper = { statement: await paperCrop(), source: "module", options: ["7", "8", "9"] };
@@ -150,9 +150,9 @@ test.runIf(devtools)(
     const buttons = [...root.querySelectorAll<HTMLElement>(".tracing-choices .options button")];
     const busy = buttons[1] as HTMLElement;
     expect(busy.getAttribute("aria-busy")).toBe("true");
-    expect(busy.getAnimations()).toEqual([]);
-    expect(getComputedStyle(busy).animationName).toBe("none");
-    expect(getComputedStyle(busy).opacity).toBe("0.72");
-    expect(buttons.map((button) => getComputedStyle(button).opacity)).toEqual(["1", "0.72", "1"]);
+    expect(busy.getAnimations({ subtree: true })).toEqual([]);
+    const ring = getComputedStyle(busy, "::after");
+    expect([ring.animationName, ring.opacity, ring.borderTopWidth]).toEqual(["none", "0.6", "3px"]);
+    expect(buttons.map((button) => getComputedStyle(button).opacity)).toEqual(["1", "1", "1"]);
   },
 );

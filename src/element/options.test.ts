@@ -505,27 +505,40 @@ test("an option judged tells no optiontap, by a tap or the keyboard, nor does an
   expect(element.history).toEqual([]);
 });
 
-test("while the consumer checks the option chosen, it pulses and is busy, and no option tells an optiontap, by a tap or the keyboard, though none looks disabled", async () => {
+test("while the consumer checks the option chosen, a ring round it pulses, the option itself as chosen and busy, and no option tells an optiontap, by a tap or the keyboard, though none looks disabled", async () => {
   expect(matchMedia("(prefers-reduced-motion: no-preference)").matches).toBe(true);
   const { element, root, buttons, taps } = await module();
   const look = () =>
     buttons().map((button) => {
       const style = getComputedStyle(button);
+      const ring = getComputedStyle(button, "::after");
       return {
         busy: button.getAttribute("aria-busy"),
         disabled: button.getAttribute("aria-disabled"),
         background: style.backgroundColor,
         color: style.color,
-        animation: [
-          style.animationName,
-          style.animationDuration,
-          style.animationTimingFunction,
-          style.animationIterationCount,
-        ].join(" "),
+        opacity: style.opacity,
+        animation: style.animationName,
+        ring:
+          ring.content === "none" || ring.content === "normal"
+            ? null
+            : [
+                ring.position,
+                ring.top,
+                ring.left,
+                ring.borderTopWidth,
+                ring.borderTopStyle,
+                ring.borderTopColor,
+                ring.animationName,
+                ring.animationDuration,
+                ring.animationTimingFunction,
+                ring.animationIterationCount,
+              ].join(" "),
       };
     });
   element.chosen = 1;
   const chosen = look();
+  expect(chosen.map((option) => option.ring)).toEqual([null, null, null]);
   expect(element.optionChecking).toBe(false);
   element.optionChecking = true;
   expect(element.optionChecking).toBe(true);
@@ -533,19 +546,19 @@ test("while the consumer checks the option chosen, it pulses and is busy, and no
   expect(second).toEqual({
     ...chosen[1],
     busy: "true",
-    animation: "novatrail-checking 1.2s ease-in-out infinite",
+    ring: "absolute -6px -6px 3px solid rgb(0, 113, 227) novatrail-checking 1.2s ease-in-out infinite",
   });
   expect([first, third]).toEqual([chosen[0], chosen[2]]);
-  expect(first?.animation.startsWith("none ")).toBe(true);
   const [one, two, three] = buttons();
   if (!one || !two || !three) throw new Error("no options");
-  // Its opacity runs from 1 down to 0.72 and back.
-  const pulse = two.getAnimations()[0];
-  if (pulse === undefined) throw new Error("the option chosen does not pulse");
+  // The ring's opacity runs from nothing up to 0.6 and back; the option's own stays whole.
+  const pulse = two.getAnimations({ subtree: true })[0];
+  if (pulse === undefined) throw new Error("the ring does not pulse");
   pulse.pause();
   pulse.currentTime = 600;
-  expect(Number(getComputedStyle(two).opacity)).toBeCloseTo(0.72, 2);
+  expect(Number(getComputedStyle(two, "::after").opacity)).toBeCloseTo(0.6, 2);
   pulse.currentTime = 0;
+  expect(getComputedStyle(two, "::after").opacity).toBe("0");
   expect(getComputedStyle(two).opacity).toBe("1");
   pulse.play();
   await userEvent.click(one);

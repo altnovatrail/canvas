@@ -221,19 +221,19 @@ async function fromPaper(made: HTMLElement[]) {
 
 /**
  * A task of a module on a new element, its options under its picture, shown by their button
- * unless `shut`, the second chosen, judged by `verdicts` if any, and checked if `checking`, its
- * pulse held at its faintest, and a stroke on the paper over its picture.
+ * unless `shut`, the second chosen, judged by `verdicts` if any, and checked if `checking`, the
+ * pulse of its ring held at that time, and a stroke on the paper over its picture.
  */
 async function fromModule(
   made: HTMLElement[],
   {
     shut = false,
     verdicts,
-    checking = false,
+    checking,
   }: {
     shut?: boolean;
     verdicts?: readonly ("correct" | "not_yet" | null)[];
-    checking?: boolean;
+    checking?: number;
   } = {},
 ) {
   const { element, root, canvas, view } = await placed(made, 400);
@@ -248,11 +248,12 @@ async function fromModule(
   if (!shut) root.querySelector<HTMLButtonElement>(".tracing-choices .reveal")?.click();
   element.chosen = 1;
   if (verdicts !== undefined) element.optionVerdicts = verdicts;
-  element.optionChecking = checking;
-  // The wait's pulse held at its faintest.
-  for (const pulse of root.getAnimations()) {
-    pulse.pause();
-    pulse.currentTime = 600;
+  element.optionChecking = checking !== undefined;
+  if (checking !== undefined) {
+    for (const pulse of root.getAnimations()) {
+      pulse.pause();
+      pulse.currentTime = checking;
+    }
   }
   await settle();
   level(canvas, view(), 230, 700, 900);
@@ -337,8 +338,13 @@ export const KINDS: readonly Kind[] = [
     incomplete: [],
   },
   {
-    name: "a task of a module with the option chosen checked, at its faintest",
-    put: (made) => fromModule(made, { checking: true }),
+    name: "a task of a module with the option chosen checked, its ring unseen",
+    put: (made) => fromModule(made, { checking: 0 }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module with the option chosen checked, its ring at its fullest",
+    put: (made) => fromModule(made, { checking: 600 }),
     incomplete: [],
   },
   {
