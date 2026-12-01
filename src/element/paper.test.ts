@@ -347,13 +347,88 @@ async function opened(root: ShadowRoot, edge: SVGRectElement) {
 
 const FIVE = ["December", "January", "February", "September", "November"];
 
+/** The options' chips of a module's paper on the screen. */
+function chipsOf(root: ShadowRoot): DOMRect[] {
+  const chips = root.querySelectorAll(".tracing-choices .options button");
+  return [...chips].map((chip) => chip.getBoundingClientRect());
+}
+
+/** Whether each of `count` chips is as large as a finger takes on the screen, 44 × 44 CSS px. */
+function fingerSized(chips: readonly DOMRect[], count: number): boolean {
+  return (
+    chips.length === count && chips.every((chip) => chip.width > 43.999 && chip.height > 43.999)
+  );
+}
+
+test("opens a module's options on a phone no smaller than a finger takes, in the consumer's letters, a chip of one letter too, and scales them with the paper after", async () => {
+  const style = { "--novatrail-canvas-paper-letters": "22.06" };
+  const task = { source: "module", options: ["A", "B", "C", "D", "E"] };
+  const { element, root, edge, room } = await started(390, 844, await paperCrop(798, 1150), {
+    style,
+    task,
+  });
+  const scale = element.tracing?.scale ?? 1;
+  const paper = await opened(root, edge);
+  expect(element.tracing?.scale).toBe(scale);
+  expect(fingerSized(chipsOf(root), 5)).toBe(true);
+  for (const chip of chipsOf(root)) expect(chip.bottom).toBeLessThan(paper.bottom);
+  expect(paper.bottom).toBeLessThanOrEqual(room.bottom);
+  // The learner's own scale makes them smaller, as the paper.
+  const first = chipsOf(root)[0];
+  element.tracing = { ...(element.tracing ?? { at: [0, 0], hidden: false }), scale: scale / 2 };
+  await settle();
+  const half = chipsOf(root)[0];
+  if (first === undefined || half === undefined) throw new Error("no chips");
+  expect(Math.abs(half.height - first.height / 2)).toBeLessThan(0.5);
+});
+
+test("keeps a module's chips within a paper narrower than a finger's size of them", async () => {
+  const task = { source: "module", options: ["A", "B"] };
+  const { root, edge } = await started(600, 900, await paperCrop(10, 200), { task });
+  const paper = await opened(root, edge);
+  const chips = chipsOf(root);
+  expect(chips).toHaveLength(2);
+  for (const chip of chips) {
+    expect(chip.left).toBeGreaterThanOrEqual(paper.left - 1);
+    expect(chip.right).toBeLessThanOrEqual(paper.right + 1);
+  }
+  const span = root.querySelector(".tracing-choices .options button > span");
+  expect(span?.getBoundingClientRect().right).toBeLessThanOrEqual(paper.right + 1);
+});
+
+test("opens a module's chips as large in the paper's units on a sheet the learner zoomed out", async () => {
+  const task = { source: "module", options: ["A", "B"] };
+  const units = async (zoomed: boolean) => {
+    const { element, root, edge } = await started(390, 844, await paperCrop(798, 1150), { task });
+    if (zoomed) {
+      buttonOf(element, "Zoom out").click();
+      await settle();
+      await settle();
+    }
+    await opened(root, edge);
+    const chip = root.querySelector<HTMLElement>(".tracing-choices .options button");
+    if (chip === null) throw new Error("no chips");
+    const size = [chip.offsetHeight, chip.getBoundingClientRect().height] as const;
+    // The zoom is the page's: the next test starts at its own.
+    if (zoomed) buttonOf(element, "Zoom in").click();
+    await settle();
+    element.remove();
+    return size;
+  };
+  const [plain, shown] = await units(false);
+  const [zoomed, smaller] = await units(true);
+  expect(plain).toBeGreaterThan(0);
+  expect(zoomed).toBe(plain);
+  expect(smaller).toBeLessThan(shown);
+});
+
 test("scales a module's paper down about its top right as its options open past the bars at the bottom, so that their band is in sight, and tells of it", async () => {
   const style = { "--novatrail-canvas-pad-bottom": "30px" };
   const task = { source: "module", options: FIVE };
   const { element, root, edge, changes, room, box } = await started(
     600,
     320,
-    await paperCrop(50, 200),
+    await paperCrop(100, 100),
     { style, task },
   );
   const shut = edge.getBoundingClientRect();
@@ -362,6 +437,9 @@ test("scales a module's paper down about its top right as its options open past 
   const paper = await opened(root, edge);
   expect(element.tracing?.scale).toBeLessThan(before);
   expect(paper.bottom).toBeLessThanOrEqual(Math.min(room.bottom, box.bottom - 30) + 1);
+  // Its chips a finger's size as they opened, and smaller with the paper.
+  expect(chipsOf(root)).toHaveLength(FIVE.length);
+  for (const chip of chipsOf(root)) expect(chip.height).toBeLessThan(44);
   nearEdge(paper.right, shut.right);
   nearEdge(paper.top, shut.top);
   expect(changes.length).toBeGreaterThan(told);

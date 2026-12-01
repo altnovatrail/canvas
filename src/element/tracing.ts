@@ -87,10 +87,18 @@ export interface StageView {
   readonly height: number;
   /** Where the consumer's bars at the bottom begin on the stage, CSS px; the stage's height if none. */
   readonly floor?: number;
+  /** The CSS pixels a unit the sheet is laid out at, before the learner's zoom; `k` if none. */
+  readonly fit?: number;
 }
 
 /** The least size of the options' button on the screen, CSS px, however small the paper is shown. */
 const LEAST_BUTTON = 32;
+
+/**
+ * The least size of an option's chip on the screen, CSS px, across and high, as the options open: a
+ * target a finger takes (WCAG 2.5.5) whatever letters the consumer drew the statement in.
+ */
+const LEAST_CHIP = 44;
 
 /** Where the paper lies and how large, as the element kept it to the sheet. */
 interface Placed {
@@ -210,6 +218,8 @@ export class TracingPaper {
   #band = 0;
   /** The options' letters, in 400ths of the paper's width, as the consumer set them for this picture. */
   #letters: number = OPTIONS.font;
+  /** The scale the paper came at: the element's at the start, or the consumer's. */
+  #came = 1;
   /** The options laid out anew, by their texts, their font or the paper's width. */
   readonly #laid = new ResizeObserver((entries) => this.#measure(entries));
   /**
@@ -571,6 +581,11 @@ export class TracingPaper {
     return opening;
   }
 
+  /** The paper came at `scale`: laid by the element at the start, or given by the consumer. */
+  came(scale: number): void {
+    this.#came = scale;
+  }
+
   /** Whether a pointer holds the grip or a corner: the paper is the learner's till it lets go. */
   get held(): boolean {
     return this.#drag !== undefined || this.#corner !== undefined;
@@ -822,6 +837,14 @@ export class TracingPaper {
    */
   #openOptions(): void {
     const focused = this.#reveal.matches(":focus");
+    // The chips no smaller than a finger takes as they open on the paper as it came, at the sheet's
+    // own zoom: a least size in the paper's units, the same whatever the learner zoomed or scaled,
+    // so that they scale with the paper as its letters do. Up to the sixty-fourth of a pixel layout
+    // keeps, so that a chip is never a hair under it.
+    const view = this.#view;
+    const by = ((view?.fit ?? view?.k) || 1) * this.#came;
+    const chip = Math.ceil((LEAST_CHIP / by) * 64) / 64;
+    this.choices.style.setProperty("--chip", `${chip}px`);
     this.#open = true;
     this.#opening = true;
     this.#reveal.hidden = true;

@@ -456,7 +456,7 @@ test("opened, the options' band stays above the room the consumer keeps over its
   document.body.append(element);
   made.push(element);
   const options = ["December", "January", "February", "September", "November"];
-  element.paper = { statement: await paperCrop(50, 200), source: "module", options };
+  element.paper = { statement: await paperCrop(100, 100), source: "module", options };
   const root = element.shadowRoot;
   const grip = root?.querySelector<HTMLElement>(".grip");
   const group = root?.querySelector<HTMLElement>(".tracing-choices .options");

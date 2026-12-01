@@ -710,7 +710,8 @@ canvas {
    15 high, in their size. Shut, a round button 36 across, white on the accent, at the paper's
    right, 6 under the picture, 12 from the paper's side and bottom, its icon 20. Open, in its place, a band across the paper's
    bottom, light grey under a hairline, 14 within at the top and sides and 16 at the bottom, the
-   options in it white chips 40 high, 16 within at each side and 8 apart, centred in rows that wrap.
+   options in it white chips 40 high, 16 within at each side and 8 apart, centred in rows that wrap,
+   each no smaller on the screen than a finger takes as they open, by a least size the element sets.
    The element sets the letters' size, the consumer's where it sets one, and the width, the paper's
    own, and scales them to the screen: all of it grows with the letters. A long option wraps within
    its chip. */
@@ -741,14 +742,16 @@ canvas {
   outline: 2px solid var(--novatrail-canvas-accent, ${ACCENT}); outline-offset: 2px;
 }
 .tracing-choices .options button {
-  box-sizing: border-box; max-width: 100%; margin: 0; padding: 0; border: none;
-  border-radius: 1.333em; font: inherit; font-weight: 500; line-height: 1.2; color: #1d1d1f;
+  box-sizing: border-box; min-width: min(var(--chip, 0px), 100%); max-width: 100%; margin: 0;
+  padding: 0; border: none;
+  border-radius: max(1.333em, var(--chip, 0px) / 2); font: inherit; font-weight: 500; line-height: 1.2; color: #1d1d1f;
   background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   cursor: pointer; pointer-events: auto; touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 .tracing-choices .options button > span {
-  box-sizing: border-box; min-height: 2.667em; padding: 0.2em 1.067em; border-radius: inherit;
+  box-sizing: border-box; min-height: max(2.667em, var(--chip, 0px));
+  padding: 0.2em 1.067em; border-radius: inherit;
   display: flex; align-items: center; justify-content: center; white-space: normal;
   overflow-wrap: anywhere; text-align: center;
 }
@@ -781,7 +784,7 @@ canvas {
 .tracing-choices .options button[aria-busy="true"] { position: relative; }
 .tracing-choices .options button[aria-busy="true"]::after {
   content: ""; position: absolute; inset: -6px; box-sizing: border-box;
-  border: 3px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: calc(1.333em + 6px);
+  border: 3px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: calc(max(1.333em, var(--chip, 0px) / 2) + 6px);
   pointer-events: none;
 }
 /* Select's marks, dashed in the accent over a light wash of it, as thin at any zoom; and its bar of
@@ -2196,7 +2199,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const checked = tracingStateOf(state, this.#tracingPaper.size);
     const shown = this.#tracing;
     // The state the element told, given back as it came, is still the element's place.
-    if (state !== shown) this.#placing = false;
+    if (state !== shown) {
+      this.#placing = false;
+      this.#tracingPaper.came(scaleIn(checked));
+    }
     if (shown !== undefined && sameTracing(shown, checked)) return;
     this.#tracing = checked;
     this.#replace();
@@ -4862,6 +4868,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       size,
     );
     const next = tracingState(at, state.hidden, scale, state.opaque === true);
+    this.#tracingPaper.came(scale);
     if (sameTracing(state, next)) return;
     this.#tracing = next;
     this.#replace();
@@ -5291,7 +5298,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (!(height > 0)) return;
     const viewBox = `${screen.vx} ${screen.vy} ${width} ${height}`;
     // The tracing paper and its grip follow the sheet, and the paper's place and state.
-    this.#tracingPaper.place(this.#tracing, { ...screen, floor: this.#floor(screen) - screen.top });
+    this.#tracingPaper.place(this.#tracing, {
+      ...screen,
+      floor: this.#floor(screen) - screen.top,
+      fit: screen.k / this.#zoom,
+    });
     if (viewBox === this.#viewBox) return;
     this.#viewBox = viewBox;
     for (const layer of [
