@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.5, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.6, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // The workbook's lines, laid out on its page, stand on the template in place of the grid —
@@ -1831,7 +1831,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.5: its ID, its statement, which the
+   * The open view of the task, of the module format 0.6: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows — and its
    * items. A workbook's items are its lines, which the template shows, laid out on the page. The
@@ -1869,7 +1869,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.5 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.6 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
    * on a workbook fill the lines' boxes with their values. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
@@ -2141,7 +2141,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.5", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.6", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
    * and the lines are in the element's own `lang`. The rest of it the element passes over, but for

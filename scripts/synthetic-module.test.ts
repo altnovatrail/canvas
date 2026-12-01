@@ -12,6 +12,7 @@ import {
   ESSAYS,
   type Json,
   PACKAGE as MODULE_PACKAGE,
+  movedToSix,
   repackaged,
   TAG,
   taskIn,
@@ -26,7 +27,11 @@ const PACKAGE = fileURLToPath(MODULE_PACKAGE);
 
 /** A package written into a folder of its own: check-board with its view changed, named anew. */
 function packageWith(change: (view: Json) => void, module?: string): string {
-  const [inventory, server] = repackaged(change, module);
+  return packageOf(repackaged(change, module));
+}
+
+/** A package's inventory.json and server.json, written into a folder of their own. */
+function packageOf([inventory, server]: [string, string]): string {
   const folder = temporary("package");
   writeFileSync(join(folder, "inventory.json"), inventory);
   writeFileSync(join(folder, "server.json"), server);
@@ -178,6 +183,18 @@ test("a module's workbook page is drawn as a page, and its digest is the one its
   const sample = readSample(readFileSync(join(folder, "synthetic-601.json"), "utf8"));
   expect(sample.surface.case).toBe("workbook");
   expect(moduleDigests(pages, ["album"]).lines).toEqual([`album\t${sample.task?.openViewDigest}`]);
+});
+
+test("a package of module format 0.6 is drawn as before, the areas of its skills and its reading list passed over", {
+  timeout: budget(661),
+}, () => {
+  const six = packageOf(movedToSix());
+  const folder = temporary("eval");
+  writeModuleSamples(six, TAG, folder, ["album:701"]);
+  const sample = readSample(readFileSync(join(folder, "synthetic-701.json"), "utf8"));
+  const [line] = moduleDigests(PACKAGE, ["album"]).lines;
+  expect(`album\t${sample.task?.openViewDigest}`).toBe(line);
+  expect(moduleDigests(six, ["album"]).lines).toEqual([line]);
 });
 
 test("a task the generator draws none of has a digest, but a template or a task not there is named", () => {
