@@ -400,13 +400,15 @@ const ERASER_RADIUS_PX = 10;
 // unless it is given a height: then the statement and the sheet scroll in it, under the bar. A
 // consumer whose own bars float over the element's top and bottom says how far by
 // --novatrail-canvas-pad-top and -bottom: the statement starts below the first, and the sheet
-// scrolls up past the second. A worked example's open parts stand between the statement and
-// the sheet, and the region that tells of them is out of sight, but not out of the tree a screen
-// reader reads, where a hidden region would tell nothing. A picture's frame there stands in
-// its item's line, from its top, so that the item's number stands at the top too, as a paragraph's
-// does, and not at the picture's bottom. A picture on an area of the sheet stands on the layer of
-// the author's demo, and the sheet scrolls to a hidden box of the area in its own flow, which
-// neither paints nor takes a pointer. On the canvas the browser neither scrolls nor zooms:
+// scrolls up past the second; and by --novatrail-canvas-card-room how far above the second its
+// cards may reach, which a tracing paper the element lays keeps clear of. A worked example's
+// open parts stand between the statement and the sheet, and the region that tells of them is out
+// of sight, but not out of the tree a screen reader reads, where a hidden region would tell
+// nothing. A picture's frame there stands in its item's line, from its top, so that the item's
+// number stands at the top too, as a paragraph's does, and not at the picture's bottom. A picture
+// on an area of the sheet stands on the layer of the author's demo, and the sheet scrolls to a
+// hidden box of the area in its own flow, which neither paints nor takes a pointer. On the canvas
+// the browser neither scrolls nor zooms:
 // the pointer writes, or with the hand moves the sheet, and two fingers scroll by the element's own
 // code, and in pen mode one finger too. The canvas and the buttons take pointer
 // events only as the element does: a consumer's pointer-events: none on the element stops the
@@ -550,6 +552,10 @@ const STYLE = `
   bottom: 0; height: var(--pad); clip-path: inset(calc(-1 * min(2px, var(--pad))) 0 0 0);
 }
 .statement:empty ~ .band.above, .band.below { display: block; }
+.card-room {
+  position: absolute; top: 0; left: 0; width: 0; visibility: hidden; pointer-events: none;
+  height: var(--novatrail-canvas-card-room, 0px);
+}
 .statement p { margin: 0 0 8px; }
 .picture {
   box-sizing: border-box; max-width: 100%; margin: 0 0 8px; padding: 8px;
@@ -1322,6 +1328,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** The grid going on above the sheet and below it, under the consumer's floating bars. */
   readonly #above = document.createElementNS(SVG, "svg");
   readonly #below = document.createElementNS(SVG, "svg");
+  /**
+   * As tall as --novatrail-canvas-card-room says, and nowhere in sight: the browser turns any
+   * length the consumer gives into pixels here, as it does the column's padding.
+   */
+  readonly #cardRoom = document.createElement("div");
   readonly #print = document.createElementNS(SVG, "g");
   readonly #lines = document.createElementNS(SVG, "g");
   /** The module's widget, from stage 4: empty till then. */
@@ -1666,6 +1677,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#viewport.className = "viewport";
     this.#ring.className = "ring";
     this.#column.className = "column";
+    this.#cardRoom.className = "card-room";
     this.#sheet.className = "sheet";
     this.#stage.className = "stage";
     this.#grid.setAttribute("class", "grid");
@@ -1735,6 +1747,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#sheet,
       this.#above,
       this.#below,
+      this.#cardRoom,
     );
     this.#viewport.append(this.#column);
     // The bar comes first, as the row of buttons before it did: Tab reaches it before the sheet.
@@ -4830,7 +4843,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * The room for the tracing paper on the screen, client pixels: the sheet in sight, in the
    * element's container and in the window both, right of the bar of tools and a gap in from the
    * sides, below the consumer's band over the top by the room of the grip and the sign, and above
-   * the consumer's bars at the bottom.
+   * the consumer's bars at the bottom by the room it keeps there for its cards over them, read as
+   * the paper is laid: a card that comes then lies between the paper and the bars, and the paper
+   * does not move for it, so that nothing slides from under a finger.
    */
   #room(screen: Pick<Screen, "shown">): {
     left: number;
@@ -4846,8 +4861,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       left: Math.max(shown.left, 0, bar) + START_GAP,
       right: Math.min(shown.right, page.clientWidth) - START_GAP,
       top: Math.max(shown.top, 0, this.#band(this.#viewport)) + ABOVE,
-      bottom: this.#floor(screen),
+      bottom: this.#floor(screen) - this.#cardRoomOf(),
     };
+  }
+
+  /** The room the consumer keeps above its bars at the bottom for its cards, CSS px: none else. */
+  #cardRoomOf(): number {
+    const room = Number.parseFloat(getComputedStyle(this.#cardRoom).height);
+    return Number.isFinite(room) && room > 0 ? room : 0;
   }
 
   /** Where the consumer's bars at the bottom begin, client pixels: the sheet in sight's bottom else. */

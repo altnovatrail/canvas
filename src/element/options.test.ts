@@ -406,6 +406,38 @@ test("keeps the options' button a finger's size on the screen on a paper shown s
   expect(small.bottom).toBeLessThan(edge.getBoundingClientRect().bottom);
 });
 
+test("opened, the options' band stays above the room the consumer keeps over its bars for its cards", async () => {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = "600px";
+  element.style.height = "500px";
+  element.style.setProperty("--novatrail-canvas-pad-bottom", "80px");
+  element.style.setProperty("--novatrail-canvas-card-room", "120px");
+  document.body.append(element);
+  made.push(element);
+  const options = ["December", "January", "February", "September", "November"];
+  element.paper = { statement: await paperCrop(50, 200), source: "module", options };
+  const root = element.shadowRoot;
+  const grip = root?.querySelector<HTMLElement>(".grip");
+  const group = root?.querySelector<HTMLElement>(".tracing-choices .options");
+  const reveal = root?.querySelector<HTMLButtonElement>(".tracing-choices .reveal");
+  if (!grip || !group || !reveal) throw new Error("the element has no tracing paper");
+  await expect.poll(() => grip.hidden, { timeout: GRIP_MS }).toBe(false);
+  await settle();
+  await settle();
+  const floor = Math.min(
+    element.getBoundingClientRect().bottom - 80,
+    document.documentElement.clientHeight,
+  );
+  const shut = element.tracing?.scale ?? 1;
+  reveal.click();
+  await settle();
+  await settle();
+  await settle();
+  expect(element.tracing?.scale).toBeLessThan(shut);
+  expect(group.hidden).toBe(false);
+  expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(floor - 120 + 1);
+});
+
 test("the button that shows the options is a stop of Tab, and Enter on it takes the focus to the option Tab comes to", async () => {
   const { element, root, reveal, buttons, taps } = await module(THREE, true);
   element.chosen = 2;

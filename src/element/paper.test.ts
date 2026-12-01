@@ -178,6 +178,42 @@ test("lays a paper too tall smaller, below the consumer's band and above its bar
   nearEdge(paper.right, room.right);
 });
 
+test("lays a paper too tall above the room the consumer keeps over its bars for its cards, read as it lays it, the rail by the bars alone", async () => {
+  const pad = { "--novatrail-canvas-pad-bottom": "80px" };
+  const crop = await paperCrop(50, 200);
+  const rail = (root: ShadowRoot) => root.querySelector(".rail")?.getBoundingClientRect().height;
+  // Without the room, as low as the bars.
+  const bare = await started(600, 440, crop, { style: pad });
+  const floor = Math.min(bare.room.bottom, bare.box.bottom - 80);
+  expect(bare.edge.getBoundingClientRect().bottom).toBeGreaterThan(floor - 120);
+  const height = rail(bare.root);
+  bare.element.remove();
+  // A length of any unit: 7.5rem is 120 CSS px.
+  const style = { ...pad, "--novatrail-canvas-card-room": "7.5rem" };
+  const { element, root, edge, changes, room, box } = await started(600, 440, crop, { style });
+  const below = Math.min(room.bottom, box.bottom - 80) - 120;
+  expect(element.tracing?.scale).toBeLessThan(1);
+  expect(element.tracing?.scale).toBeGreaterThan(0.4);
+  expect(edge.getBoundingClientRect().bottom).toBeLessThanOrEqual(below + 1);
+  // As large as fits: a hundredth more would reach into the room.
+  const scale = element.tracing?.scale ?? 1;
+  const { top, height: tall } = edge.getBoundingClientRect();
+  expect(top + (tall / scale) * (scale + 0.01)).toBeGreaterThan(below);
+  expect(rail(root)).toBe(height);
+  // A room changed after the paper is laid moves nothing.
+  const told = changes.length;
+  const laid = element.tracing;
+  element.style.setProperty("--novatrail-canvas-card-room", "0px");
+  await settle();
+  await settle();
+  expect(element.tracing).toBe(laid);
+  expect(changes.length).toBe(told);
+  // The next laying, by a new size, reads it anew: the paper reaches down to the bars.
+  element.style.width = "580px";
+  await expect.poll(() => edge.getBoundingClientRect().bottom).toBeGreaterThan(below + 1);
+  expect(changes.length).toBeGreaterThan(told);
+});
+
 test("lays the paper anew as the element's size changes, till the learner writes", async () => {
   const { element, root, edge, changes } = await started(380, 500, await paperCrop(50, 200));
   element.style.width = "300px";
