@@ -353,15 +353,15 @@ describe("the builder", () => {
       "mathtrail-standalone",
     );
     // A LICENSE other than canvas's goes in whole, under the name its manifest gives.
-    const board = { "novatrail/check-board 0.2.0": { manifest: { license: "CC-BY-4.0" } } };
+    const board = { "novatrail/check-board 0.3.0": { manifest: { license: "CC-BY-4.0" } } };
     const [other] = moduleNotices(board, "another license", copy);
     expect(other?.split("\n")[0]).toBe(
-      "novatrail/check-board 0.2.0, the tasks and pictures of the module — CC-BY-4.0",
+      "novatrail/check-board 0.3.0, the tasks and pictures of the module — CC-BY-4.0",
     );
     expect(other).toContain("Apache License");
     expect(() =>
-      moduleNotices({ "novatrail/check-board 0.2.0": { manifest: {} } }, own, copy),
-    ).toThrow("novatrail/check-board 0.2.0 names no license");
+      moduleNotices({ "novatrail/check-board 0.3.0": { manifest: {} } }, own, copy),
+    ).toThrow("novatrail/check-board 0.3.0 names no license");
   });
 
   test("takes the release file's sets in force, and the part for tests into no version but 0.0.0", {
@@ -453,7 +453,7 @@ describe("the file", () => {
     expect(page).toContain("Redistribution and use in source and binary forms");
     expect(page).toContain("Material Symbols");
     expect(page).toContain("NovaTrail canvas — Apache-2.0");
-    expect(page).toContain("novatrail/olympiad-math 0.5.0, the tasks and pictures of the module");
+    expect(page).toContain("novatrail/olympiad-math 0.6.0, the tasks and pictures of the module");
     expect(page).toContain("mathtrail-standalone");
   });
 });
@@ -489,7 +489,7 @@ describe("opened from a file", () => {
         ...MODULES.map(({ id, version, tasks }) => [`Модуль ${id} ${version}`, tasks.length]),
       ]);
       const titles = await page.locator("#task option").allTextContents();
-      expect(titles).toHaveLength(56 + 757);
+      expect(titles).toHaveLength(56 + 1014);
       const at = (id: string) => titles[IDS.indexOf(id)];
       expect([at("equation-1"), at("grasshopper"), at("workbook-01"), at("essay-01")]).toEqual([
         "Лист: equation-1",

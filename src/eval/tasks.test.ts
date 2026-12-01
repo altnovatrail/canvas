@@ -7,7 +7,6 @@ import {
   ESSAYS,
   INVENTORY,
   type Json,
-  movedToSix,
   RELEASE,
   repackaged,
   SERVER,
@@ -51,7 +50,7 @@ test("a task's reference names the release, the file, the bank and the digest of
     source: {
       case: "tutor",
       value: {
-        tag: "v0.1.70",
+        tag: "v0.1.71",
         fileDigest: `sha256:${TUTOR_FILE.sha256}`,
         bank: "eval/bank.json",
         bankDigest: "sha256:c6f25b486faa79aa344eeb1dee6bd2aae8c069fd670a0d20c3fe929aeb9fdf13",
@@ -79,15 +78,13 @@ test("a file of another format, a bank or a task short of what it needs, is refu
     banks: [{ bank: "b.json", digest: "sha256:0", tasks }],
   });
   expect(open({ format: "tutor-open-tasks", version: 1, banks: [] })).toThrow(TypeError);
-  // Of a version of the module format the samples read, and no other.
-  for (const other of ["0.4", "0.7", undefined, 0.6, ["0.6"]]) {
+  // Of the element's version of the module format, and no other: 0.5 before it too.
+  for (const other of ["0.4", "0.5", "0.7", undefined, 0.6, ["0.6"]]) {
     expect(open({ ...bank([]), module_format_version: other })).toThrow(
-      "module format 0.5 or 0.6, the versions the samples read",
+      "module format 0.6, the element's",
     );
   }
-  for (const read of ["0.5", "0.6"]) {
-    expect(open({ ...bank([]), module_format_version: read })()).toEqual(new Map([["b.json", []]]));
-  }
+  expect(open(bank([]))()).toEqual(new Map([["b.json", []]]));
   expect(open({ ...bank([]), banks: [{ bank: "b.json" }] })).toThrow(TypeError);
   const twice = { bank: "b.json", digest: "sha256:0", tasks: [] };
   expect(open({ ...bank([]), banks: [twice, twice] })).toThrow("b.json is in the file twice");
@@ -165,7 +162,7 @@ test("the canonical text orders members by their names' code units, with no whit
   expect(() => canonicalText(0.5)).toThrow(RangeError);
 });
 
-/** The digests of the open views of the package's tasks, as module-kit open v0.4.0 gave them. */
+/** The digests of the open views of the package's tasks, as module-kit open v0.5.0 gave them. */
 const MODULE_KIT: Record<string, string> = {
   album: "ba7c27a522fc72921c87924d8a4db497b8d6495a7552fc83d6e3404770ce74c1",
   backwards: "ec131684cb7991559b446d17bd6d3cc378fbd10b8ab13cb36861e5480d802959",
@@ -182,12 +179,12 @@ const MODULE_KIT: Record<string, string> = {
 
 test("a module's package gives each task the open view module-kit gives, by the chain from its release's index", () => {
   const index = JSON.parse(readFileSync(new URL("module-index.json", RELEASE), "utf8"));
-  const entry = index.modules["novatrail/check-board"]["0.2.0"];
+  const entry = index.modules["novatrail/check-board"]["0.3.0"];
   expect(entry.package_digest).toBe(`sha256:${sha256(INVENTORY)}`);
   const module = moduleTasksOf(INVENTORY, SERVER, TAG, sha256);
   expect([module.module, module.version, module.packageDigest]).toEqual([
     "novatrail/check-board",
-    "0.2.0",
+    "0.3.0",
     entry.package_digest,
   ]);
   const digests = Object.fromEntries(
@@ -203,7 +200,7 @@ test("a module's package gives each task the open view module-kit gives, by the 
     value: {
       tag: TAG,
       module: "novatrail/check-board",
-      version: "0.2.0",
+      version: "0.3.0",
       packageDigest: entry.package_digest,
     },
   });
@@ -214,8 +211,8 @@ test("a module's package gives each task the open view module-kit gives, by the 
   expect(page && "canvas" in page && page.canvas).toMatchObject({ workbook: { length: 4 } });
 });
 
-/** The digests of the open views of english-essays 0.3.0's tasks — five essays and three choices of
- * a first sentence, none of which the generator draws —, as module-kit open v0.4.0 gave them. */
+/** The digests of the open views of english-essays 0.4.0's tasks — five essays and three choices of
+ * a first sentence, none of which the generator draws —, as module-kit open v0.5.0 gave them. */
 const MODULE_KIT_ESSAYS: Record<string, string> = {
   "a-day-you-remember-1": "dc0a30faa03d13ad1c75d888037c5f9d5e2c8263d73c1a68219538722b54cc0a",
   "best-first-sentence-1": "cc5418e741d51c3120837474b1393b8018752e68acc08e4c91a02fc650d89553",
@@ -227,12 +224,12 @@ const MODULE_KIT_ESSAYS: Record<string, string> = {
   "weather-shop-1": "627510b403956275a3e1e9315d153e6a69d7117a9d290d9a664a78fdb470e6d4",
 };
 
-test("the essays and choices of english-essays 0.3.0 are refused with the digests module-kit gives their open views", () => {
+test("the essays and choices of english-essays 0.4.0 are refused with the digests module-kit gives their open views", () => {
   const index = JSON.parse(readFileSync(new URL("module-index.json", RELEASE), "utf8"));
   const inventory = readFileSync(new URL("inventory.json", ESSAYS), "utf8");
   const server = readFileSync(new URL("server.json", ESSAYS), "utf8");
   expect(`sha256:${sha256(inventory)}`).toBe(
-    index.modules["novatrail/english-essays"]["0.3.0"].package_digest,
+    index.modules["novatrail/english-essays"]["0.4.0"].package_digest,
   );
   const module = moduleTasksOf(inventory, server, TAG, sha256);
   const digests = Object.fromEntries(
@@ -318,23 +315,17 @@ test("a sheet of one answer slot anywhere drops its closed fields, and a package
   expect(of([INVENTORY, `${SERVER} `])).toThrow("not the server part its inventory names");
   const moved = (change: Record<string, unknown>) =>
     of([canonicalText({ ...JSON.parse(INVENTORY), ...change }), SERVER]);
-  for (const other of ["0.4", "0.7"]) {
-    expect(moved({ module_format_version: other })).toThrow("module format 0.5 or 0.6");
+  // Of the element's version of the module format, and no other: 0.5 before it too.
+  for (const other of ["0.4", "0.5", "0.7"]) {
+    expect(moved({ module_format_version: other })).toThrow("module format 0.6, the element's");
+    // module-kit builds a package of one version: a manifest of another than its inventory's is
+    // refused too.
+    const manifest = (view: Json) => ((view.manifest as Json).module_format_version = other);
+    expect(of(repackaged(manifest))).toThrow("the package's manifest is not of the module format");
   }
-  // A module moved to 0.6 keeps the open views of its tasks, and so their digests, beside the
-  // members its canonical view gains: the area of every skill, and a reading list.
-  const kept = [...moduleTasksOf(...movedToSix(), TAG, sha256).tasks].map(([id, task]) => [
-    id,
-    "reference" in task ? task.reference.openViewDigest?.replace("sha256:", "") : task.refused,
-  ]);
-  expect(Object.fromEntries(kept)).toEqual(MODULE_KIT);
-  // module-kit builds a package of one version: an inventory of another than its manifest's is
-  // refused, either way.
-  expect(moved({ module_format_version: "0.6" })).toThrow("not of its inventory's module format");
-  const [six, sixServer] = movedToSix();
-  expect(
-    of([canonicalText({ ...JSON.parse(six), module_format_version: "0.5" }), sixServer]),
-  ).toThrow("not of its inventory's module format");
+  expect(of(repackaged((view) => delete view.manifest))).toThrow(
+    "the package's manifest is not of the module format 0.6",
+  );
   expect(moved({ id: "check-board" })).toThrow("<publisher>/<name>");
   expect(moved({ version: "0.2" })).toThrow("MAJOR.MINOR.PATCH");
   expect(of(repackaged((view) => ((view.tasks as Json).other = taskIn(view))))).toThrow(
@@ -355,10 +346,11 @@ test("the copy of the open views is the one module-kit wrote: its sum, its modul
   expect(createHash("sha256").update(views).digest("hex")).toBe(MODULES_FILE.sha256);
   const modules = openViewsOf(views.toString("utf8"), sha256);
   expect(modules.map(({ module, version, tasks }) => [module, version, tasks.length])).toEqual([
-    ["novatrail/check-board", "0.2.0", 11],
-    ["novatrail/english-essays", "0.3.0", 8],
-    ["novatrail/olympiad-math", "0.5.0", 863],
-    ...[1, 2, 3, 4, 5, 6].map((grade) => [`novatrail/olympiad-tasks-${grade}`, "1.0.0", 1]),
+    ["novatrail/check-board", "0.3.0", 11],
+    ["novatrail/english-essays", "0.4.0", 8],
+    ["novatrail/olympiad-math", "0.6.0", 863],
+    ["novatrail/olympiad-tasks-1", "3.0.0", 420],
+    ...[2, 3, 4, 5, 6].map((grade) => [`novatrail/olympiad-tasks-${grade}`, "2.0.0", 1]),
   ]);
   // The board module of tutor's check board: eleven sheets, each with its one place anywhere,
   // published by the release the page takes.
@@ -375,8 +367,8 @@ test("the copy of the open views is the one module-kit wrote: its sum, its modul
       value: {
         tag: MODULES_FILE.tag,
         module: "novatrail/check-board",
-        version: "0.2.0",
-        packageDigest: "sha256:ceedfde05e2d6d4df03d47dd36c7505c23961b1a8a90dd5c2caa4a8221736297",
+        version: "0.3.0",
+        packageDigest: "sha256:56d67f512dfbfb31e6fe38d9418456146cd424324d1717e6c60dcd9aed06ed7b",
       },
     },
     task: "album",
@@ -396,17 +388,16 @@ test("the copy of the open views is the one module-kit wrote: its sum, its modul
       value: {
         tag: MODULES_FILE.tag,
         module: "novatrail/olympiad-math",
-        version: "0.5.0",
-        packageDigest: "sha256:f8577b6c7708a5e47a0a0ceb9a8b6bd26bfeed484a2af8879e5d48d133e34c96",
+        version: "0.6.0",
+        packageDigest: "sha256:832bf9f1299b90fc52e77383945839adce31ecd2826ce373259f45c96a846094",
       },
     },
     task: "ages",
     seed: "1",
     openViewDigest: "sha256:5e8b8e08ed7ffc780db304fd062bed09c7805e9ef1b421a370c82def7d269080",
   });
-  // The copy is of 0.5, and the element reads 0.6 alone: the page gives it each manifest as moved,
-  // which the element takes.
-  expect(parsed(views).module_format_version).toBe("0.5");
+  // The copy is of the element's version of the format, and so is each manifest the page gives it.
+  expect(parsed(views).module_format_version).toBe(FORMAT);
   for (const { manifest } of modules) {
     expect(manifest.module_format_version).toBe(FORMAT);
     expect(() => settingsOf(manifest)).not.toThrow();
@@ -436,34 +427,21 @@ test("open views of another format, a closed field, another digest or a seed out
   expect(refused((copy) => Object.assign(copy, { format: "tutor-open-tasks" }))).toThrow(
     "module-kit-open-views of the version 0",
   );
-  for (const other of ["0.4", "0.7"]) {
+  // Of the element's version of the module format, and no other: 0.5 before it too.
+  for (const other of ["0.4", "0.5", "0.7"]) {
     expect(refused((copy) => Object.assign(copy, { module_format_version: other }))).toThrow(
-      "of the module format 0.5 or 0.6",
+      "of the module format 0.6, the element's",
     );
   }
-  // module-kit writes one version of the format: a module of another than the file's, or a
-  // manifest of another than its module's, is refused.
-  expect(module({ module_format_version: "0.6" })).toThrow("is not of the file's module format");
+  // A module, or its manifest, of another version than the element's is refused too.
+  expect(module({ module_format_version: "0.5" })).toThrow("is not of the module format 0.6");
   expect(
     refused((copy) =>
       Object.assign((copy.modules[0] as unknown as { manifest: Json }).manifest, {
-        module_format_version: "0.6",
+        module_format_version: "0.5",
       }),
     ),
   ).toThrow("its manifest is not of its module format");
-  // A module moved to 0.6 keeps its open views and their digests.
-  const moved = refused((copy) => {
-    copy.module_format_version = "0.6";
-    for (const each of copy.modules) {
-      Object.assign(each, { module_format_version: "0.6" });
-      Object.assign((each as unknown as { manifest: Json }).manifest, {
-        module_format_version: "0.6",
-      });
-    }
-  })();
-  expect(moved.map(({ module, tasks }) => [module, tasks.length])).toEqual(
-    openViewsOf(views.toString("utf8"), sha256).map(({ module, tasks }) => [module, tasks.length]),
-  );
   expect(refused((copy) => Object.assign(copy.modules[0] ?? {}, { release: "main" }))).toThrow(
     "has no release of modules",
   );

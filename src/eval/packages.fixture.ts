@@ -1,8 +1,8 @@
-// A module's package for the tests: check-board 0.2.0, a copy from the release of modules whose
+// A module's package for the tests: check-board 0.3.0, a copy from the release of modules whose
 // index ci-licenses verifies by release-verify, eleven sheets of one answer slot anywhere; and the
 // same package with its canonical view changed, its inventory naming the view anew, as module-kit
 // build would write it — a workbook page among them, which no module of the release has.
-// english-essays 0.3.0 of the same release too, whose essays and choices the generator draws none
+// english-essays 0.4.0 of the same release too, whose essays and choices the generator draws none
 // of.
 
 import { createHash } from "node:crypto";
@@ -12,8 +12,8 @@ import { canonicalText } from "./tasks.js";
 /** The release of modules the tree holds, its tag, the versions of its two packages, as the
  * justfile's modules_tag, module_version and essays_version name them, and the package of
  * check-board. */
-export const TAG = "v0.2.21";
-export const VERSIONS = Object.freeze({ board: "0.2.0", essays: "0.3.0" });
+export const TAG = "v0.2.23";
+export const VERSIONS = Object.freeze({ board: "0.3.0", essays: "0.4.0" });
 export const RELEASE = new URL(`../../tasks/modules-${TAG}/`, import.meta.url);
 export const PACKAGE = new URL(`novatrail-check-board-${VERSIONS.board}/`, RELEASE);
 export const INVENTORY = readFileSync(new URL("inventory.json", PACKAGE), "utf8");
@@ -53,19 +53,4 @@ export function repackaged(change: (view: Json) => void, module?: string): [stri
   inventory.server_part = { digest: `sha256:${sha256(server)}`, size: Buffer.byteLength(server) };
   if (module) inventory.id = module;
   return [canonicalText(inventory), server];
-}
-
-/** The texts of inventory.json and server.json of the package moved to module format 0.6, as
- * module-kit of 0.6 would build it: its inventory and manifest name 0.6, and its canonical view
- * gains the area of every skill and a reading list. */
-export function movedToSix(): [string, string] {
-  const [inventory, server] = repackaged((view) => {
-    (view.manifest as Json).module_format_version = "0.6";
-    const skills = Object.keys((view.skill_graph as { skills: Json }).skills);
-    view.skill_areas = Object.fromEntries(skills.map((skill) => [skill, "numbers"]));
-    view.reading_list = {
-      books: [{ title: "A book", author: "A. Example", helps: "Why.", areas: ["numbers"] }],
-    };
-  });
-  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.6" }), server];
 }

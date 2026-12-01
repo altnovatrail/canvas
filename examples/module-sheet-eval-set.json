@@ -11,10 +11,10 @@
   "license": "Apache-2.0",
   "task": {
     "modules": {
-      "tag": "v0.2.21",
+      "tag": "v0.2.23",
       "module": "example/sheets",
-      "version": "0.2.0",
-      "package_digest": "sha256:ac8b962dcebf3708a72daea942a505e17b4ddbff685e76ec586a65947e2f3393"
+      "version": "0.3.0",
+      "package_digest": "sha256:130b5c0ecaeeb261d6da17a4743441428f9189909e77d877c89e8d12069245ef"
     },
     "task": "album",
     "open_view_digest": "sha256:d0423399823026717fe838d57abc296c68dbbb0a80343f1cc0d528fd3a4763ad"

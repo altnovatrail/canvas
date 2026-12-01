@@ -2,8 +2,8 @@
 // of open tasks of a release of tutor, which the tree holds as it came and ci-licenses verifies by
 // spec's release-verify. A sample names its task without its key: the
 // release's tag, the file's digest, the bank, the bank's digest as the file gives it, the task's
-// ID, and the digest of its open view, as the module format takes a digest. The file is of a
-// version of the module format the samples read, or it is refused. A task holds the fields of the
+// ID, and the digest of its open view, as the module format takes a digest. The file is of the
+// version of the module format the element reads, or it is refused. A task holds the fields of the
 // open view alone, at every depth, or the file is refused: what a sample or the samples page
 // takes of it is open. Of a task, the samples take only its ID, its kind of canvas and a
 // workbook's items, which have the shape the layout of a page reads.
@@ -15,26 +15,14 @@ import { FORMAT } from "../core/manifest.js";
 import type { WorkbookItem } from "../core/task.js";
 
 /**
- * The versions of the module format of the release files the samples read — tutor's file of open
- * tasks, module-kit's open views and a module's package: the element's, and 0.5 before it while the
- * copies in tasks/ are of releases of 0.5 (Д27 in run/DEBT.md). A module of 0.5 moved to 0.6 keeps
- * its open view, by the format's rule on moving a module, so its tasks' digests are the same in
- * either; the element itself reads its own version alone.
- */
-export const RELEASE_FORMATS: readonly string[] = Object.freeze(["0.5", FORMAT]);
-
-/** The versions of RELEASE_FORMATS, as a refusal names them. */
-const FORMATS_SAID = `${RELEASE_FORMATS.join(" or ")}, the versions the samples read`;
-
-/**
  * The file of open tasks the synthetic samples answer: tutor's release, the file's name in it and
  * in tasks/, and the SHA-256 of its bytes, which release-verify accepted. A new release of tutor
  * comes in by raising the three and the file together.
  */
 export const TUTOR_FILE = Object.freeze({
-  tag: "v0.1.70",
-  name: "tutor_v0.1.70_open-tasks.json",
-  sha256: "1e27eda746cb81fd1ea9b9ee685e47e939932b2c577ee09c04fe1c79711d784d",
+  tag: "v0.1.71",
+  name: "tutor_v0.1.71_open-tasks.json",
+  sha256: "95349934999387a2dcaf5e348f26c2c81a97ea46d3048aa2f02a68e20328000e",
 });
 
 /** A task of the file, as a sample takes it. */
@@ -52,8 +40,8 @@ export type OpenTasks = ReadonlyMap<string, readonly OpenTask[]>;
  * The tasks of a file of open tasks of tutor, given as its parsed JSON, of the release `tag`, with
  * the SHA-256 of its bytes in hexadecimal. `sha256` gives that of a text's UTF-8 bytes: the
  * caller's, as the DOM-free part has no hash of its own. A file of another format, of tasks of a
- * version of the module format the samples do not read, RELEASE_FORMATS, or a task with neither a
- * sheet nor a workbook, is a TypeError.
+ * version of the module format other than the element's (FORMAT), or a task with neither a sheet
+ * nor a workbook, is a TypeError.
  */
 export function openTasksOf(
   file: unknown,
@@ -70,8 +58,9 @@ export function openTasksOf(
   if (format !== "tutor-open-tasks" || version !== 0 || !Array.isArray(banks)) {
     throw new TypeError("a file of open tasks is tutor-open-tasks of the version 0, with banks");
   }
-  if (!RELEASE_FORMATS.includes(module_format_version as string)) {
-    throw new TypeError(`a file of open tasks is of the module format ${FORMATS_SAID}`);
+  // The platform reads the current version of the module format alone.
+  if (module_format_version !== FORMAT) {
+    throw new TypeError(`a file of open tasks is of the module format ${FORMAT}, the element's`);
   }
   const tasks = new Map<string, readonly OpenTask[]>();
   for (const { bank, digest, tasks: given } of banks) {
@@ -110,16 +99,16 @@ export function openTasksOf(
  * justfile's and the copy together.
  */
 export const MODULES_FILE = Object.freeze({
-  tag: "v0.2.21",
+  tag: "v0.2.23",
   seeds: Object.freeze(["1", "2", "3", "4", "5"]),
-  sha256: "0eb95ac57142c5b015c62c83c3973c13f9fcca25c32d6c5cae1218bf9fc39112",
+  sha256: "05a78967b4cf80bed67c1c70bd850ac376b93026e90752ce0345fe1aaf91c8c7",
 });
 
 /** A module of the open views: its ID, version and manifest's open view, and its tasks. */
 export interface ModuleViews {
   readonly module: string;
   readonly version: string;
-  /** The open view of its manifest, moved to the element's version, which reads its digits. */
+  /** The open view of its manifest, which the element reads the height of a digit of. */
   readonly manifest: Readonly<Record<string, unknown>>;
   /** Its tasks and their instances, in module-kit's order: each open view, and a sample's view. */
   readonly tasks: readonly {
@@ -138,7 +127,7 @@ const SEED = /^(0|[1-9]\d*)$/;
  * a sample's digest is module-kit's, which modules' eval-match holds it to. The
  * source of a sample is the release of modules that published the package, whose index holds it
  * (ModuleSource of the contracts), and a template's instance names its seed. A file of another
- * format, of a version of the module format the samples do not read, or a task of another digest
+ * format, of another version of the module format than the element's, or a task of another digest
  * is a TypeError.
  */
 export function openViewsOf(text: string, sha256: (text: string) => string): ModuleViews[] {
@@ -157,8 +146,8 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
       "a file of open views is module-kit-open-views of the version 0, with modules",
     );
   }
-  if (!RELEASE_FORMATS.includes(file.module_format_version as string)) {
-    throw new TypeError(`a file of open views is of the module format ${FORMATS_SAID}`);
+  if (file.module_format_version !== FORMAT) {
+    throw new TypeError(`a file of open views is of the module format ${FORMAT}, the element's`);
   }
   return file.modules.map((given: Record<string, unknown>) => {
     const { id: module, version, release, package_digest: packageDigest, manifest, tasks } = given;
@@ -174,9 +163,8 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
     if (typeof packageDigest !== "string" || !DIGEST.test(packageDigest)) {
       throw new TypeError(`${module} ${version} has no digest of its package`);
     }
-    // module-kit writes the open views of one version of the format, its own.
-    if (given.module_format_version !== file.module_format_version) {
-      throw new TypeError(`${module} ${version} is not of the file's module format`);
+    if (given.module_format_version !== FORMAT) {
+      throw new TypeError(`${module} ${version} is not of the module format ${FORMAT}`);
     }
     if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
       throw new TypeError(`${module} ${version} has no manifest`);
@@ -191,9 +179,7 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
     return {
       module,
       version,
-      // The element reads its own version of the format alone, and a module of 0.5 moved to it
-      // changes nothing but the version: the page gives it the manifest as moved.
-      manifest: { ...(manifest as Record<string, unknown>), module_format_version: FORMAT },
+      manifest: manifest as Record<string, unknown>,
       tasks: tasks.map((entry: Record<string, unknown>) => {
         const { task, open_view_digest: digest, seed } = entry;
         const id = (task as { readonly id?: unknown } | undefined)?.id;
@@ -251,14 +237,14 @@ export interface RefusedTask {
 /**
  * The tasks of a module's package as `module-kit build` writes it, given the texts of its
  * inventory.json and server.json, for samples that name the release of modules `tag`.
- * The inventory is of a version of the module format the samples read, and names server.json by
- * its digest and size; the package's digest is that of the inventory's text. Of the canonical view the
+ * The inventory is of the module format the element reads, and names server.json by its digest
+ * and size; the package's digest is that of the inventory's text. Of the canonical view the
  * samples take each task's open view alone, which the walk of the open view projects from it, as
  * the server does. The generator draws a sheet whose one answer slot is anywhere on it and a page
  * of a workbook: a template, whose instance by a seed is module-kit's, and a choice, an essay or a
  * zone are refused, each with why. `sha256` gives the SHA-256 of a text's UTF-8 bytes in
- * hexadecimal. A package out of shape, or whose manifest names another version of the format than
- * its inventory, is a TypeError.
+ * hexadecimal. A package out of shape, or whose manifest names another version of the format, is a
+ * TypeError.
  */
 export function moduleTasksOf(
   inventoryText: string,
@@ -274,8 +260,8 @@ export function moduleTasksOf(
     readonly server_part?: { readonly digest?: unknown; readonly size?: unknown };
   };
   const { id: module, version } = inventory;
-  if (!RELEASE_FORMATS.includes(inventory.module_format_version as string)) {
-    throw new TypeError(`a package is of the module format ${FORMATS_SAID}`);
+  if (inventory.module_format_version !== FORMAT) {
+    throw new TypeError(`a package is of the module format ${FORMAT}, the element's`);
   }
   if (typeof module !== "string" || !MODULE_ID.test(module)) {
     throw new TypeError("a package's inventory names a module's ID, <publisher>/<name>");
@@ -295,8 +281,8 @@ export function moduleTasksOf(
     readonly manifest?: { readonly module_format_version?: unknown };
   };
   // module-kit builds a package of one version of the format, its manifest's.
-  if (manifest?.module_format_version !== inventory.module_format_version) {
-    throw new TypeError("the package's manifest is not of its inventory's module format");
+  if (manifest?.module_format_version !== FORMAT) {
+    throw new TypeError(`the package's manifest is not of the module format ${FORMAT}`);
   }
   if (given === null || typeof given !== "object" || Array.isArray(given)) {
     throw new TypeError("the package's canonical view has no tasks");
