@@ -561,6 +561,11 @@ export class TracingPaper {
     return opening;
   }
 
+  /** Whether a pointer holds the grip or a corner: the paper is the learner's till it lets go. */
+  get held(): boolean {
+    return this.#drag !== undefined || this.#corner !== undefined;
+  }
+
   /** Whether the learner opened the options: shut again as a new task from paper comes. */
   get opened(): boolean {
     return this.#open;

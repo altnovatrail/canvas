@@ -1543,8 +1543,20 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#tools.pens.place();
   };
   readonly #page = new ResizeObserver(this.#resized);
-  /** A window of another size has another view: the sheet goes as far past the ink by it. */
-  readonly #rewindowed = (): void => this.#regrow();
+  /**
+   * A window of another size has another view: the sheet goes as far past the ink by it, and the
+   * tracing paper is looked at once the container's observer, which the same frame may bring, has
+   * laid the sheet out by it.
+   */
+  readonly #rewindowed = (): void => {
+    this.#regrow();
+    clearTimeout(this.#sightLater);
+    this.#sightLater = setTimeout(() => {
+      this.#sightLater = undefined;
+      this.#resighted();
+    });
+  };
+  #sightLater: ReturnType<typeof setTimeout> | undefined;
   /** What the bar's rail sticks in, when a scroller of the page's: its height is the rail's room. */
   #port: Element | null = null;
   readonly #ported = new ResizeObserver(() => this.#fit());
@@ -1644,11 +1656,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#fit();
     this.#tools.pens.place();
     // The paper may have been read before the element was laid out, or the window changed since.
-    if (this.#placing && this.#tracingPaper.ready) {
-      this.#placeAtStart();
-      this.#request();
-    }
+    if (this.#placing) this.#behind = true;
+    this.#resighted();
   });
+  /** The window's size and the container's width as last seen, which the paper is kept in sight by. */
+  #sight: string | undefined;
+  /**
+   * The tracing paper is to be laid by the sight it has not been laid by yet: put off while a
+   * pointer holds it or writes on it, or it is hidden, till the first frame after.
+   */
+  #behind = false;
   /** The size of the container's visible part, in CSS pixels as laid out, before any transform. */
   #area: { readonly width: number; readonly height: number } | undefined;
   /**
@@ -3519,6 +3536,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#tools.disconnect();
     window.removeEventListener("resize", this.#resized);
     window.removeEventListener("resize", this.#rewindowed);
+    clearTimeout(this.#sightLater);
+    this.#sightLater = undefined;
+    this.#sight = undefined;
+    this.#behind = false;
     // A stroke that ended here may be the one the other rows of the page waited for.
     PEN_MODE.settle();
     this.#pictures.disconnect();
@@ -4747,10 +4768,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     );
   }
 
-  /** The learner's move of the tracing paper is over: whoever listens hears of it, if it moved. */
+  /**
+   * The learner's move of the tracing paper is over: whoever listens hears of it, if it moved, and
+   * the paper is laid by a window that changed under the move at the next frame.
+   */
   #tracingMoved(): void {
     const from = this.#moveFrom;
     this.#moveFrom = undefined;
+    if (this.#behind) this.#request();
     const state = this.#tracing;
     if (from === undefined || state === undefined || sameTracing(from, state)) return;
     // The marks were placed by the strokes where they lay: a submission of the paper elsewhere is
@@ -4904,6 +4929,97 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#regrow();
     this.#tellTracing();
     return true;
+  }
+
+  /**
+   * The window's size or the container's width changed since last seen: the tracing paper is laid
+   * by the new sight — at the start's place while the element lays it, else back into its room if
+   * it left it. The first sight is only taken, so that a place the consumer gave stays as given; and
+   * a height of the container alone counts for none, for one as tall as its sheet grows with the
+   * paper's own place.
+   */
+  #resighted(): void {
+    const sight = `${innerWidth}×${innerHeight}×${this.#area?.width ?? 0}`;
+    const seen = this.#sight;
+    this.#sight = sight;
+    if (seen !== undefined && seen !== sight) this.#behind = true;
+    this.#catchUp();
+  }
+
+  /**
+   * The tracing paper laid by the sight it has not been laid by, once its picture is read, it is
+   * shown and nothing holds it: nothing moves under a finger, and a paper hidden through a change
+   * of the window comes back into sight as it is shown again.
+   */
+  #catchUp(): void {
+    const state = this.#tracing;
+    if (!this.#behind || state === undefined || state.hidden) return;
+    if (!this.#tracingPaper.ready || this.#touched()) return;
+    this.#behind = false;
+    if (this.#placing) this.#placeAtStart();
+    else this.#keepInSight();
+    this.#request();
+  }
+
+  /** Whether a pointer holds the tracing paper, or moves, scales, writes or erases on it now. */
+  #touched(): boolean {
+    return (
+      this.#tracingPaper.held ||
+      this.#moveFrom !== undefined ||
+      (this.#writeOn === "tracing" && this.#recorder.pointer !== undefined) ||
+      (this.#eraseOn === "tracing" && this.#eraser.pointer !== undefined)
+    );
+  }
+
+  /**
+   * The tracing paper past its room comes back in by the least move, at its scale; smaller about
+   * its top right corner only if it does not fit so, as much as fits, down to the least scale; and
+   * one larger than the room even then lies at the room's top and left, where its grip and its
+   * statement's first words are. A paper wholly in the room stays, and so does one wholly above or
+   * below the sheet in sight: the learner scrolled away from it, to write, and it would come over
+   * the strokes there. Whoever listens hears of it, as of any place the element gives the paper.
+   */
+  #keepInSight(): void {
+    const state = this.#tracing;
+    const screen = this.#view();
+    if (state === undefined || screen === undefined) return;
+    const { k, shown } = screen;
+    const room = this.#room(screen);
+    const { width, height } = this.#tracingPaper.size;
+    const scale = scaleIn(state);
+    const left = screen.left + (state.at[0] - screen.vx) * k;
+    const top = screen.top + (state.at[1] - screen.vy) * k;
+    const bottom = top + height * scale * k;
+    if (bottom <= Math.max(shown.top, 0) || top >= this.#floor(screen)) return;
+    // Within a pixel: Firefox's box of an SVG rect takes half its stroke more.
+    if (
+      left >= room.left - 1 &&
+      top >= room.top - 1 &&
+      left + width * scale * k <= room.right + 1 &&
+      bottom <= room.bottom + 1
+    ) {
+      return;
+    }
+    const fits = Math.min(
+      (room.right - room.left) / (width * k),
+      (room.bottom - room.top) / (height * k),
+    );
+    const smaller = Math.min(scale, tracingScaleOf(Math.floor(fits * 100) / 100));
+    const across = width * smaller * k;
+    const down = height * smaller * k;
+    const right = left + width * scale * k;
+    const x = Math.max(room.left, Math.min(right - across, room.right - across));
+    const y = Math.max(room.top, Math.min(top, room.bottom - down));
+    const at = keptOn(
+      [screen.vx + (x - screen.left) / k, screen.vy + (y - screen.top) / k],
+      scaled(this.#tracingPaper.size, smaller),
+    );
+    const next = tracingState(at, state.hidden, smaller, state.opaque === true);
+    if (sameTracing(state, next)) return;
+    this.#tracing = next;
+    this.#replace();
+    this.#regrow();
+    this.#tellTracing();
   }
 
   /** Whoever listens hears of the tracing paper's new state, which the learner chose. */
@@ -5154,6 +5270,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (this.#frame !== 0 || !this.isConnected) return;
     this.#frame = requestAnimationFrame(() => {
       this.#frame = 0;
+      this.#catchUp();
       this.#draw();
     });
   }
