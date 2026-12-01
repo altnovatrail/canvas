@@ -139,21 +139,47 @@ function nearEdge(edge: number, expected: number) {
   expect(Math.abs(edge - expected)).toBeLessThan(1);
 }
 
+/** A paper's size on the screen within its stroke, which Firefox's box takes on both sides. */
+function nearSize(size: number, expected: number) {
+  expect(Math.abs(size - expected)).toBeLessThan(1.5);
+}
+
 /** The right edge of the room `started` gives a paper on an element, as it is laid out now. */
 function rightOf(element: HTMLElement): number {
   return Math.min(element.getBoundingClientRect().right, document.documentElement.clientWidth) - 16;
 }
 
-test("lays a new task's paper at the top right of the sheet in sight, at its own size, and tells of it", async () => {
-  const { element, edge, changes, room, box } = await started(400, 600, await paperCrop(50, 200));
+test("lays a new task's paper at the top right of the sheet in sight, at its own size on the screen, and tells of it", async () => {
+  // A paper of 175 × 700 units on a sheet shown at 0.4 of its units: at 2.5, a CSS pixel a unit.
+  const { element, edge, changes, room, box } = await started(400, 900, await paperCrop(50, 200));
   const paper = edge.getBoundingClientRect();
-  expect(element.tracing?.scale).toBe(1);
+  expect(element.tracing?.scale).toBe(2.5);
+  nearSize(paper.width, 175);
+  nearSize(paper.height, 700);
   nearEdge(paper.right, room.right);
   // Its grip and its sign stand above it, within the element.
   nearEdge(paper.top, Math.max(box.top, 0) + 34);
   expect(paper.left).toBeGreaterThanOrEqual(room.left - 1);
   expect(changes.at(-1)).toBe(element.tracing);
   expect(changes.at(-1)?.at).not.toEqual([180, 60]);
+});
+
+test("lays a paper at scale 1 at most where the sheet is shown at its own size", async () => {
+  const { element, edge } = await started(1000, 900, await paperCrop(50, 200));
+  expect(element.tracing?.scale).toBe(1);
+  nearSize(edge.getBoundingClientRect().height, 700);
+});
+
+test("lays a task's paper on a phone as wide as the room right of the bar, larger than its scale 1 there", async () => {
+  // A module's picture as a consumer draws it for a phone, on a sheet shown at 0.39 of its units.
+  const { element, edge, room } = await started(390, 844, await paperCrop(798, 1150));
+  const paper = edge.getBoundingClientRect();
+  const scale = element.tracing?.scale ?? 1;
+  expect(scale).toBeGreaterThan(1);
+  nearEdge(paper.right, room.right);
+  expect(paper.left).toBeGreaterThanOrEqual(room.left - 1);
+  // As large as fits: a hundredth more would cross the bar's room.
+  expect((paper.width / scale) * (scale + 0.01)).toBeGreaterThan(room.right - room.left);
 });
 
 test("lays a paper too wide for the sheet in sight smaller, between the bar and the right edge", async () => {
@@ -215,7 +241,7 @@ test("lays a paper too tall above the room the consumer keeps over its bars for 
 });
 
 test("lays the paper anew as the element's size changes, till the learner writes", async () => {
-  const { element, root, edge, changes } = await started(380, 500, await paperCrop(50, 200));
+  const { element, root, edge, changes } = await started(380, 500, await paperCrop());
   element.style.width = "300px";
   await expect
     .poll(() => Math.abs(edge.getBoundingClientRect().right - rightOf(element)))

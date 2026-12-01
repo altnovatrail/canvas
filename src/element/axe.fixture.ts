@@ -243,7 +243,8 @@ async function fromPaper(made: HTMLElement[]) {
 /**
  * A task of a module on a new element, its options under its picture, shown by their button
  * unless `shut`, the second chosen, judged by `verdicts` if any, and checked if `checking`, the
- * pulse of its ring held at that time, and a stroke on the paper over its picture.
+ * pulse of its ring held at that time, its options' letters the consumer's `letters` if any, and a
+ * stroke on the paper over its picture.
  */
 async function fromModule(
   made: HTMLElement[],
@@ -251,13 +252,16 @@ async function fromModule(
     shut = false,
     verdicts,
     checking,
+    letters,
   }: {
     shut?: boolean;
     verdicts?: readonly ("correct" | "not_yet" | null)[];
     checking?: number;
+    letters?: string;
   } = {},
 ) {
   const { element, root, canvas, view } = await placed(made, 400);
+  if (letters !== undefined) element.style.setProperty("--novatrail-canvas-paper-letters", letters);
   element.paper = {
     statement: await paperCrop(),
     source: "module",
@@ -366,6 +370,11 @@ export const KINDS: readonly Kind[] = [
   {
     name: "a task of a module with the option chosen checked, its ring at its fullest",
     put: (made) => fromModule(made, { checking: 600 }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module in the consumer's large letters, the option chosen checked, its ring at its fullest",
+    put: (made) => fromModule(made, { checking: 600, letters: "22" }),
     incomplete: [],
   },
   {

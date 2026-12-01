@@ -22,10 +22,15 @@ const THREE = ["7", "8", "9"];
 /**
  * A task of a module on an element 500 CSS px wide: its picture a crop of 200 × 50 px, a paper of
  * 800 × 200 units at its own size where it starts, at (180, 60), and its options under it, laid out,
- * shown by their button unless `shut`.
+ * shown by their button unless `shut`, the element styled by `style`.
  */
-async function module(options: readonly string[] | null = THREE, shut = false) {
+async function module(
+  options: readonly string[] | null = THREE,
+  shut = false,
+  style: Record<string, string> = {},
+) {
   const { element, root, canvas, view } = await placed(made, 500);
+  for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
   const statement = await paperCrop();
   element.paper = { statement, source: "module", ...(options === null ? {} : { options }) };
   pin(element);
@@ -404,6 +409,42 @@ test("keeps the options' button a finger's size on the screen on a paper shown s
   expect(Math.abs(edge.getBoundingClientRect().height - whole * 0.4)).toBeLessThan(1);
   expect(small.right).toBeLessThan(edge.getBoundingClientRect().right);
   expect(small.bottom).toBeLessThan(edge.getBoundingClientRect().bottom);
+});
+
+/** The options' letters on the screen in 400ths of the paper's width there, and the band's height. */
+function lettersOn(band: HTMLElement, chip: HTMLElement) {
+  const { width, height } = band.getBoundingClientRect();
+  const letters = Number.parseFloat(getComputedStyle(chip).fontSize) * (width / band.offsetWidth);
+  return { letters: (letters / width) * 400, band: (height / width) * 400 };
+}
+
+test("lays the options' letters by the consumer's --novatrail-canvas-paper-letters, in 400ths of the paper's width, read as the task's picture is read; 15 by default", async () => {
+  const letters = "--novatrail-canvas-paper-letters";
+  const plain = await module();
+  const by15 = lettersOn(plain.band, plain.buttons()[0] as HTMLElement);
+  expect(Math.abs(by15.letters - 15)).toBeLessThan(0.1);
+  for (const value of ["abc", "0", "-3", "22px"]) {
+    const { band, buttons } = await module(THREE, false, { [letters]: value });
+    expect(Math.abs(lettersOn(band, buttons()[0] as HTMLElement).letters - 15)).toBeLessThan(0.1);
+  }
+  const { element, band, buttons, reveal, edge } = await module(THREE, false, { [letters]: "22" });
+  const by22 = lettersOn(band, buttons()[0] as HTMLElement);
+  expect(Math.abs(by22.letters - 22)).toBeLessThan(0.1);
+  // The chips and their band grow with the letters, and the paper's edge still holds them.
+  expect(by22.band).toBeGreaterThan(by15.band * 1.3);
+  expect(near(band.getBoundingClientRect().bottom, edge.getBoundingClientRect().bottom)).toBe(true);
+  // A change of the property lays out nothing anew till the next task's picture is read.
+  element.style.setProperty(letters, "30");
+  await settle();
+  await settle();
+  expect(lettersOn(band, buttons()[0] as HTMLElement).letters).toBeCloseTo(22, 1);
+  element.paper = { statement: await paperCrop(), source: "module", options: THREE };
+  await settle();
+  await settle();
+  reveal.click();
+  await expect
+    .poll(() => lettersOn(band, buttons()[0] as HTMLElement).letters, { timeout: GRIP_MS })
+    .toBeCloseTo(30, 1);
 });
 
 test("opened, the options' band stays above the room the consumer keeps over its bars for its cards", async () => {

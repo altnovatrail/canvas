@@ -401,7 +401,9 @@ const ERASER_RADIUS_PX = 10;
 // consumer whose own bars float over the element's top and bottom says how far by
 // --novatrail-canvas-pad-top and -bottom: the statement starts below the first, and the sheet
 // scrolls up past the second; and by --novatrail-canvas-card-room how far above the second its
-// cards may reach, which a tracing paper the element lays keeps clear of. A worked example's
+// cards may reach, which a tracing paper the element lays keeps clear of. By
+// --novatrail-canvas-paper-letters it says how large it drew a module's statement, in 400ths of its
+// picture's width, and the options on the paper take letters as large. A worked example's
 // open parts stand between the statement and the sheet, and the region that tells of them is out
 // of sight, but not out of the tree a screen reader reads, where a hidden region would tell
 // nothing. A picture's frame there stands in its item's line, from its top, so that the item's
@@ -709,8 +711,9 @@ canvas {
    right, 6 under the picture, 12 from the paper's side and bottom, its icon 20. Open, in its place, a band across the paper's
    bottom, light grey under a hairline, 14 within at the top and sides and 16 at the bottom, the
    options in it white chips 40 high, 16 within at each side and 8 apart, centred in rows that wrap.
-   The element sets the letters' size and the width, the paper's own, and scales them to the
-   screen. A long option wraps within its chip. */
+   The element sets the letters' size, the consumer's where it sets one, and the width, the paper's
+   own, and scales them to the screen: all of it grows with the letters. A long option wraps within
+   its chip. */
 .stage > .tracing-choices {
   inset: 0 auto auto 0; height: 3.6em; box-sizing: border-box; transform-origin: 0 0;
   display: block; direction: ltr;
@@ -4836,10 +4839,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * A new task's tracing paper where the element puts it: at the top right of the sheet in sight —
    * in the element's container and in the window both —, below the consumer's band over the top, so
    * that its grip and sign stand clear of it, right of the bar of tools and above the consumer's bars
-   * at the bottom; at its own size, or as much smaller as fits it whole there, down to the least
-   * scale. With no view yet it keeps the rule's place. Whoever listens hears of it: the place hangs
-   * on the window, and a task opened again on another must lie where its sheet's strokes were
-   * written beside it.
+   * at the bottom; at its own size on the screen, a CSS pixel a unit — past scale 1 where the sheet
+   * is shown smaller than its units, so that a phone's paper reads as a tablet's, and under it where
+   * the sheet is zoomed in —, or as much smaller as fits it whole there, down to the least scale.
+   * With no view yet it keeps the rule's place. Whoever listens hears of it: the place hangs on the
+   * window, and a task opened again on another must lie where its sheet's strokes were written
+   * beside it.
    */
   #placeAtStart(): void {
     const state = this.#tracing;
@@ -4848,7 +4853,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const { k } = screen;
     const { width, height } = this.#tracingPaper.size;
     const { left, right, top, bottom } = this.#room(screen);
-    const fits = Math.min(1, (right - left) / (width * k), (bottom - top) / (height * k));
+    const fits = Math.min(1 / k, (right - left) / (width * k), (bottom - top) / (height * k));
     // Down to the hundredth a scale is kept in, so that the paper fits rather than overflows by one.
     const scale = tracingScaleOf(Math.floor(fits * 100) / 100);
     const size = scaled(this.#tracingPaper.size, scale);

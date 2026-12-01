@@ -122,11 +122,16 @@ export const ABOVE = Math.max(GRIP.over, SIGN.over);
 
 /**
  * The options under the picture, laid out on a paper 400 of its pixels wide: in 400ths of the
- * paper's width, their letters `font` high, those of the statement the consumer drew to the
- * paper's width, and the rest in their letters' size, so that the options grow with the statement.
- * The style holds the rest of the numbers in `em`.
+ * paper's width, their letters those of the statement the consumer drew to the paper's width — the
+ * style property `letters` the consumer sets, `font` where it sets none —, and the rest in their
+ * letters' size, so that the options grow with the statement. The style holds the rest of the
+ * numbers in `em`.
  */
-const OPTIONS = Object.freeze({ across: 400, font: 15 });
+const OPTIONS = Object.freeze({
+  across: 400,
+  font: 15,
+  letters: "--novatrail-canvas-paper-letters",
+});
 /** The room the options take before they are laid out: the button's row, in their letters' size. */
 const ONE_ROW = (6 + 36 + 12) / 15;
 
@@ -203,9 +208,14 @@ export class TracingPaper {
    * the paper, whose 400ths their letters are, and at any zoom, which only scales them.
    */
   #band = 0;
+  /** The options' letters, in 400ths of the paper's width, as the consumer set them for this picture. */
+  #letters: number = OPTIONS.font;
   /** The options laid out anew, by their texts, their font or the paper's width. */
   readonly #laid = new ResizeObserver((entries) => this.#measure(entries));
-  /** The paper's width, in units, that the options were last laid out across, a CSS pixel each. */
+  /**
+   * The paper's width, in units, that the options were last laid out across, a CSS pixel each, in
+   * their picture's letters: none since a picture was read, till they are laid out by it.
+   */
   #across: number | undefined;
   /** Hears that the paper's size is known, or changed as its options were laid out. */
   #sized: () => void = () => undefined;
@@ -595,6 +605,9 @@ export class TracingPaper {
     if (this.#connected) this.#address();
     this.#read = readOf(blob).then((read) => {
       if (this.#blob === blob) {
+        // Read once a picture, so that the paper's size and the options' layout agree till the next.
+        this.#letters = lettersOf(this.choices);
+        this.#across = undefined;
         this.#picture = read.size;
         this.#resize();
         this.#ready = true;
@@ -758,7 +771,12 @@ export class TracingPaper {
     this.#size =
       this.#band === 0
         ? this.#picture
-        : Object.freeze({ width, height: height + this.#band * fontOf(width) });
+        : Object.freeze({ width, height: height + this.#band * this.#font() });
+  }
+
+  /** The size of the options' letters on the paper, in its units. */
+  #font(): number {
+    return (this.#picture.width * this.#letters) / OPTIONS.across;
   }
 
   /**
@@ -768,9 +786,9 @@ export class TracingPaper {
   #measure(entries: readonly ResizeObserverEntry[]): void {
     const { width } = this.#picture;
     const height = entries.at(-1)?.borderBoxSize[0]?.blockSize ?? 0;
-    // Out of sight, or not yet laid out at this picture's width: it keeps what it reached last.
+    // Out of sight, or not yet laid out by this picture: it keeps what it reached last.
     if (this.choices.hidden || this.#across !== width || !(height > 0)) return;
-    const band = height / fontOf(width);
+    const band = height / this.#font();
     if (Math.abs(band - this.#band) < 1e-3) return;
     this.#band = band;
     this.#resize();
@@ -786,7 +804,7 @@ export class TracingPaper {
     if (this.#across !== width) {
       this.#across = width;
       this.choices.style.width = `${width}px`;
-      this.choices.style.fontSize = `${fontOf(width)}px`;
+      this.choices.style.fontSize = `${this.#font()}px`;
     }
     this.choices.style.transform = `translate(${left}px, ${top}px) scale(${by})`;
     // The button no smaller than a finger takes on the screen: in the paper's units, larger as the
@@ -1223,9 +1241,13 @@ export class TracingPaper {
   }
 }
 
-/** The size of the options' letters on a paper `width` units wide, in its units. */
-function fontOf(width: number): number {
-  return (width * OPTIONS.font) / OPTIONS.across;
+/**
+ * The options' letters as the consumer sets them on the element, in 400ths of the paper's width: a
+ * number above 0, without units, or the default.
+ */
+function lettersOf(part: Element): number {
+  const letters = Number(getComputedStyle(part).getPropertyValue(OPTIONS.letters).trim());
+  return Number.isFinite(letters) && letters > 0 ? letters : OPTIONS.font;
 }
 
 /**
