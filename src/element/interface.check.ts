@@ -227,6 +227,8 @@ sheet.chosen = undefined;
 export const picked: number | undefined = sheet.chosen;
 sheet.optionVerdicts = ["not_yet", null, "correct"];
 export const judged: readonly (OptionVerdict | null)[] = sheet.optionVerdicts;
+sheet.optionChecking = true;
+export const checking: boolean = sheet.optionChecking;
 sheet.addEventListener("optiontap", (event: OptionTapEvent) => event.detail.option);
 document.addEventListener("optiontap", (event) => {
   const tap: OptionTap = event.detail;
@@ -372,6 +374,8 @@ sheet.chosen = "8";
 sheet.optionVerdicts = ["wrong", null, null];
 // @ts-expect-error The verdicts the consumer holds, not one to write in place.
 sheet.optionVerdicts[0] = "correct";
+// @ts-expect-error The wait is on or off, not a word for it.
+sheet.optionChecking = "true";
 // @ts-expect-error The options are texts.
 sheet.paper = { statement, source: "module", options: [7, 8] };
 // @ts-expect-error A grid of no name is no grid: a blank sheet is "blank".

@@ -98,6 +98,27 @@ export function contrast(a: string, b: string): number {
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 }
 
+/**
+ * The contrast of the ring round an option the consumer checks, at its opacity as it stands, to
+ * the band of the options it lies on: a mark of state, which axe does not measure.
+ */
+export function ringContrast(option: Element): number {
+  const ring = getComputedStyle(option, "::after");
+  const band = option.parentElement;
+  if (band === null) throw new Error("the option is in no band");
+  const under = getComputedStyle(band).backgroundColor;
+  const alpha = Number(ring.opacity);
+  const [r = 0, g = 0, b = 0] = channelsOf(ring.borderTopColor).map(
+    (value, n) => value * alpha + (channelsOf(under)[n] ?? 0) * (1 - alpha),
+  );
+  return contrast(`rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`, under);
+}
+
+/** "rgb(r, g, b)" as its three numbers. */
+function channelsOf(colour: string): number[] {
+  return (colour.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+}
+
 /** What axe leaves incomplete on a workbook: the contrast of its printed lines, which the layer of
  * input covers, so that axe cannot tell their background. */
 export const WORKBOOK_INCOMPLETE: readonly string[] = ["color-contrast"];
@@ -221,17 +242,26 @@ async function fromPaper(made: HTMLElement[]) {
 
 /**
  * A task of a module on a new element, its options under its picture, shown by their button
- * unless `shut`, the second chosen and judged by `verdicts` if any, and a stroke on the paper
- * over its picture.
+ * unless `shut`, the second chosen, judged by `verdicts` if any, and checked if `checking`, the
+ * pulse of its ring held at that time, its options' letters the consumer's `letters` if any, and a
+ * stroke on the paper over its picture.
  */
 async function fromModule(
   made: HTMLElement[],
   {
     shut = false,
     verdicts,
-  }: { shut?: boolean; verdicts?: readonly ("correct" | "not_yet" | null)[] } = {},
+    checking,
+    letters,
+  }: {
+    shut?: boolean;
+    verdicts?: readonly ("correct" | "not_yet" | null)[];
+    checking?: number;
+    letters?: string;
+  } = {},
 ) {
   const { element, root, canvas, view } = await placed(made, 400);
+  if (letters !== undefined) element.style.setProperty("--novatrail-canvas-paper-letters", letters);
   element.paper = {
     statement: await paperCrop(),
     source: "module",
@@ -243,6 +273,13 @@ async function fromModule(
   if (!shut) root.querySelector<HTMLButtonElement>(".tracing-choices .reveal")?.click();
   element.chosen = 1;
   if (verdicts !== undefined) element.optionVerdicts = verdicts;
+  element.optionChecking = checking !== undefined;
+  if (checking !== undefined) {
+    for (const pulse of root.getAnimations()) {
+      pulse.pause();
+      pulse.currentTime = checking;
+    }
+  }
   await settle();
   level(canvas, view(), 230, 700, 900);
   await settle();
@@ -323,6 +360,21 @@ export const KINDS: readonly Kind[] = [
   {
     name: "a task of a module with its options behind their button",
     put: (made) => fromModule(made, { shut: true }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module with the option chosen checked, its ring unseen",
+    put: (made) => fromModule(made, { checking: 0 }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module with the option chosen checked, its ring at its fullest",
+    put: (made) => fromModule(made, { checking: 600 }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module in the consumer's large letters, the option chosen checked, its ring at its fullest",
+    put: (made) => fromModule(made, { checking: 600, letters: "22" }),
     incomplete: [],
   },
   {

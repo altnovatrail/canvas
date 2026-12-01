@@ -10,7 +10,9 @@ import {
   buttonOf,
   dotTiles,
   dotTilesOf,
+  GRIP_MS,
   paperCrop,
+  pin,
   settle,
   upgraded,
 } from "./pointer.fixture.js";
@@ -33,6 +35,7 @@ async function paper(width = 500) {
   made.push(element);
   const statement = await paperCrop();
   element.paper = { statement };
+  pin(element);
   await settle();
   const root = element.shadowRoot;
   const canvas = root?.querySelector("canvas");
@@ -73,9 +76,8 @@ function write(canvas: HTMLCanvasElement, view: () => View, ...points: [number, 
   send("pointerup", rest.at(-1) ?? first, { button: 0, buttons: 0 });
 }
 
-test("shows a dotted sheet, the tracing paper at its start, and its grip and button", async () => {
+test("shows a dotted sheet, the tracing paper, and its grip and button", async () => {
   const { element, root, grip } = await paper();
-  expect(element.tracing).toEqual({ at: [180, 60], hidden: false, scale: 1 });
   expect(root.querySelector(".grid")?.classList.contains("dots")).toBe(true);
   expect(grip.getAttribute("aria-label")).toBe("Move the task");
   expect(grip.hidden).toBe(false);
@@ -92,6 +94,371 @@ test("shows a dotted sheet, the tracing paper at its start, and its grip and but
   await expect
     .poll(() => root.querySelector(".viewport")?.getAttribute("aria-label"))
     .toBe("Task from paper");
+});
+
+/**
+ * A new task from paper on an element `width` × `height` CSS px, or as tall as its sheet, that
+ * the consumer styles by `style`: the paper read, and where the element laid it on the screen.
+ */
+async function started(
+  width: number,
+  height: number | undefined,
+  crop: Blob,
+  { style = {}, task = {} }: { style?: Record<string, string>; task?: object } = {},
+) {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = `${width}px`;
+  if (height !== undefined) element.style.height = `${height}px`;
+  for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
+  document.body.append(element);
+  made.push(element);
+  const changes: TracingState[] = [];
+  element.addEventListener("tracingchange", (event) => changes.push(event.detail));
+  element.paper = { statement: crop, ...task };
+  const root = element.shadowRoot;
+  const grip = root?.querySelector<HTMLButtonElement>("button.grip");
+  const edge = root?.querySelector<SVGRectElement>(".tracing .edge");
+  const bar = root?.querySelector<HTMLElement>(".tools:not(.row)");
+  if (!root || !grip || !edge || !bar) throw new Error("the element has no tracing paper");
+  await expect.poll(() => grip.hidden, { timeout: GRIP_MS }).toBe(false);
+  await settle();
+  await settle();
+  const page = document.documentElement;
+  const box = element.getBoundingClientRect();
+  // Where the paper may lie: the element and the window, clear of the bar and the bands.
+  const room = {
+    left: Math.max(box.left, bar.getBoundingClientRect().right) + 16,
+    right: Math.min(box.right, page.clientWidth) - 16,
+    bottom: Math.min(box.bottom, page.clientHeight),
+  };
+  return { element, root, edge, changes, room, box };
+}
+
+/** A paper's edge on the screen within a pixel: Firefox's box of an SVG rect takes half its stroke. */
+function nearEdge(edge: number, expected: number) {
+  expect(Math.abs(edge - expected)).toBeLessThan(1);
+}
+
+/** A paper's size on the screen within its stroke, which Firefox's box takes on both sides. */
+function nearSize(size: number, expected: number) {
+  expect(Math.abs(size - expected)).toBeLessThan(1.5);
+}
+
+/** The right edge of the room `started` gives a paper on an element, as it is laid out now. */
+function rightOf(element: HTMLElement): number {
+  return Math.min(element.getBoundingClientRect().right, document.documentElement.clientWidth) - 16;
+}
+
+test("lays a new task's paper at the top right of the sheet in sight, at its own size on the screen, and tells of it", async () => {
+  // A paper of 175 × 700 units on a sheet shown at 0.4 of its units: at 2.5, a CSS pixel a unit.
+  const { element, edge, changes, room, box } = await started(400, 900, await paperCrop(50, 200));
+  const paper = edge.getBoundingClientRect();
+  expect(element.tracing?.scale).toBe(2.5);
+  nearSize(paper.width, 175);
+  nearSize(paper.height, 700);
+  nearEdge(paper.right, room.right);
+  // Its grip and its sign stand above it, within the element.
+  nearEdge(paper.top, Math.max(box.top, 0) + 34);
+  expect(paper.left).toBeGreaterThanOrEqual(room.left - 1);
+  expect(changes.at(-1)).toBe(element.tracing);
+  expect(changes.at(-1)?.at).not.toEqual([180, 60]);
+});
+
+test("lays a paper at scale 1 at most where the sheet is shown at its own size", async () => {
+  const { element, edge } = await started(1000, 900, await paperCrop(50, 200));
+  expect(element.tracing?.scale).toBe(1);
+  nearSize(edge.getBoundingClientRect().height, 700);
+});
+
+test("lays a task's paper on a phone as wide as the room right of the bar, larger than its scale 1 there", async () => {
+  // A module's picture as a consumer draws it for a phone, on a sheet shown at 0.39 of its units.
+  const { element, edge, room } = await started(390, 844, await paperCrop(798, 1150));
+  const paper = edge.getBoundingClientRect();
+  const scale = element.tracing?.scale ?? 1;
+  expect(scale).toBeGreaterThan(1);
+  nearEdge(paper.right, room.right);
+  expect(paper.left).toBeGreaterThanOrEqual(room.left - 1);
+  // As large as fits: a hundredth more would cross the bar's room.
+  expect((paper.width / scale) * (scale + 0.01)).toBeGreaterThan(room.right - room.left);
+});
+
+test("lays a paper too wide for the sheet in sight smaller, between the bar and the right edge", async () => {
+  const { element, edge, room } = await started(400, 600, await paperCrop());
+  const paper = edge.getBoundingClientRect();
+  expect(element.tracing?.scale).toBeLessThan(1);
+  expect(element.tracing?.scale).toBeGreaterThanOrEqual(0.4);
+  expect(paper.left).toBeGreaterThanOrEqual(room.left - 1);
+  nearEdge(paper.right, room.right);
+  // As large as fits: a hundredth more would cross the bar's room.
+  const scale = element.tracing?.scale ?? 1;
+  expect((paper.width / scale) * (scale + 0.01)).toBeGreaterThan(room.right - room.left);
+});
+
+test("lays a paper too tall smaller, below the consumer's band and above its bars at the bottom", async () => {
+  const style = { "--novatrail-canvas-top": "40px", "--novatrail-canvas-pad-bottom": "30px" };
+  const { element, edge, room, box } = await started(600, 300, await paperCrop(50, 200), { style });
+  const paper = edge.getBoundingClientRect();
+  expect(element.tracing?.scale).toBeLessThan(1);
+  nearEdge(paper.top, Math.max(box.top, 0) + 40 + 34);
+  expect(paper.bottom).toBeLessThanOrEqual(Math.min(room.bottom, box.bottom - 30) + 1);
+  nearEdge(paper.right, room.right);
+});
+
+test("lays a paper too tall above the room the consumer keeps over its bars for its cards, read as it lays it, the rail by the bars alone", async () => {
+  const pad = { "--novatrail-canvas-pad-bottom": "80px" };
+  const crop = await paperCrop(50, 200);
+  const rail = (root: ShadowRoot) => root.querySelector(".rail")?.getBoundingClientRect().height;
+  // Without the room, as low as the bars.
+  const bare = await started(600, 440, crop, { style: pad });
+  const floor = Math.min(bare.room.bottom, bare.box.bottom - 80);
+  expect(bare.edge.getBoundingClientRect().bottom).toBeGreaterThan(floor - 120);
+  const height = rail(bare.root);
+  bare.element.remove();
+  // A length of any unit: 7.5rem is 120 CSS px.
+  const style = { ...pad, "--novatrail-canvas-card-room": "7.5rem" };
+  const { element, root, edge, changes, room, box } = await started(600, 440, crop, { style });
+  const below = Math.min(room.bottom, box.bottom - 80) - 120;
+  expect(element.tracing?.scale).toBeLessThan(1);
+  expect(element.tracing?.scale).toBeGreaterThan(0.4);
+  expect(edge.getBoundingClientRect().bottom).toBeLessThanOrEqual(below + 1);
+  // As large as fits: a hundredth more would reach into the room.
+  const scale = element.tracing?.scale ?? 1;
+  const { top, height: tall } = edge.getBoundingClientRect();
+  expect(top + (tall / scale) * (scale + 0.01)).toBeGreaterThan(below);
+  expect(rail(root)).toBe(height);
+  // A room changed after the paper is laid moves nothing.
+  const told = changes.length;
+  const laid = element.tracing;
+  element.style.setProperty("--novatrail-canvas-card-room", "0px");
+  await settle();
+  await settle();
+  expect(element.tracing).toBe(laid);
+  expect(changes.length).toBe(told);
+  // The next laying, by a new size, reads it anew: the paper reaches down to the bars.
+  element.style.width = "580px";
+  await expect.poll(() => edge.getBoundingClientRect().bottom).toBeGreaterThan(below + 1);
+  expect(changes.length).toBeGreaterThan(told);
+});
+
+test("lays the paper anew as the element's size changes, till the learner writes", async () => {
+  const { element, root, edge, changes } = await started(380, 500, await paperCrop());
+  element.style.width = "300px";
+  await expect
+    .poll(() => Math.abs(edge.getBoundingClientRect().right - rightOf(element)))
+    .toBeLessThan(1);
+  const told = changes.length;
+  expect(changes.at(-1)).toBe(element.tracing);
+  const canvas = root.querySelector("canvas");
+  if (!canvas) throw new Error("the element has no canvas");
+  const view = () => viewOf(element);
+  write(canvas, view, [20, 900], [40, 920]);
+  expect(element.history).toHaveLength(1);
+  const kept = element.tracing;
+  element.style.width = "380px";
+  await settle();
+  await settle();
+  expect(element.tracing).toBe(kept);
+  expect(changes.length).toBe(told);
+});
+
+test("lays the chosen paper's bar of scale above the consumer's bars at the bottom, over the paper when it reaches them", async () => {
+  const style = { "--novatrail-canvas-pad-bottom": "60px" };
+  const { element, root, edge, box } = await started(600, 420, await paperCrop(50, 200), { style });
+  const grip = root.querySelector<HTMLButtonElement>("button.grip");
+  const bar = root.querySelector<HTMLElement>(".tracing-scale");
+  if (!grip || !bar) throw new Error("no grip or bar");
+  const { left, top } = grip.getBoundingClientRect();
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true };
+  const where = { clientX: left + 10, clientY: top + 10 };
+  grip.dispatchEvent(
+    new PointerEvent("pointerdown", { ...mouse, ...where, button: 0, buttons: 1 }),
+  );
+  grip.dispatchEvent(new PointerEvent("pointerup", { ...mouse, ...where, button: 0, buttons: 0 }));
+  await settle();
+  expect(bar.hidden).toBe(false);
+  const shown = bar.getBoundingClientRect();
+  const paper = edge.getBoundingClientRect();
+  expect(shown.bottom).toBeLessThanOrEqual(
+    Math.min(box.bottom, document.documentElement.clientHeight) - 60,
+  );
+  expect(shown.top).toBeGreaterThan(paper.top);
+  // Smaller, with room under it: the bar under the paper.
+  const at = element.tracing?.at ?? [180, 60];
+  element.tracing = { at, hidden: false, scale: 0.4 };
+  await settle();
+  expect(bar.getBoundingClientRect().top).toBeGreaterThan(edge.getBoundingClientRect().bottom);
+});
+
+test("keeps a place the consumer gives, and tells nothing of it", async () => {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = "400px";
+  document.body.append(element);
+  made.push(element);
+  const changes: TracingState[] = [];
+  element.addEventListener("tracingchange", (event) => changes.push(event.detail));
+  element.paper = { statement: await paperCrop() };
+  element.tracing = { at: [100, 100], hidden: false, scale: 1.5 };
+  const grip = element.shadowRoot?.querySelector<HTMLButtonElement>("button.grip");
+  await expect.poll(() => grip?.hidden, { timeout: GRIP_MS }).toBe(false);
+  await settle();
+  expect(element.tracing).toEqual({ at: [100, 100], hidden: false, scale: 1.5 });
+  expect(changes).toEqual([]);
+});
+
+test("lays a module's paper whole with its options' button, the place it told given back", async () => {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = "600px";
+  element.style.height = "260px";
+  document.body.append(element);
+  made.push(element);
+  // As a consumer that keeps the place told and renders it back.
+  element.addEventListener("tracingchange", (event) => {
+    element.tracing = event.detail;
+  });
+  element.paper = { statement: await paperCrop(), source: "module", options: ["7", "8"] };
+  const root = element.shadowRoot;
+  const grip = root?.querySelector<HTMLButtonElement>("button.grip");
+  const edge = root?.querySelector<SVGRectElement>(".tracing .edge");
+  const reveal = root?.querySelector<HTMLElement>(".tracing-choices .reveal");
+  if (!grip || !edge || !reveal) throw new Error("the element has no tracing paper");
+  await expect.poll(() => grip.hidden, { timeout: GRIP_MS }).toBe(false);
+  const bottom = Math.min(
+    element.getBoundingClientRect().bottom,
+    document.documentElement.clientHeight,
+  );
+  await expect.poll(() => edge.getBoundingClientRect().bottom).toBeLessThanOrEqual(bottom + 1);
+  await settle();
+  // The options' button lies on the paper: the paper took its room.
+  expect(reveal.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    edge.getBoundingClientRect().bottom + 1,
+  );
+});
+
+/** The options' button of a module's paper pressed, and the paper as it then lies. */
+async function opened(root: ShadowRoot, edge: SVGRectElement) {
+  const reveal = root.querySelector<HTMLButtonElement>(".tracing-choices .reveal");
+  if (!reveal) throw new Error("no options' button");
+  reveal.click();
+  await settle();
+  await settle();
+  await settle();
+  return edge.getBoundingClientRect();
+}
+
+const FIVE = ["December", "January", "February", "September", "November"];
+
+/** The options' chips of a module's paper on the screen. */
+function chipsOf(root: ShadowRoot): DOMRect[] {
+  const chips = root.querySelectorAll(".tracing-choices .options button");
+  return [...chips].map((chip) => chip.getBoundingClientRect());
+}
+
+/** Whether each of `count` chips is as large as a finger takes on the screen, 44 × 44 CSS px. */
+function fingerSized(chips: readonly DOMRect[], count: number): boolean {
+  return (
+    chips.length === count && chips.every((chip) => chip.width > 43.999 && chip.height > 43.999)
+  );
+}
+
+test("opens a module's options on a phone no smaller than a finger takes, in the consumer's letters, a chip of one letter too, and scales them with the paper after", async () => {
+  const style = { "--novatrail-canvas-paper-letters": "22.06" };
+  const task = { source: "module", options: ["A", "B", "C", "D", "E"] };
+  const { element, root, edge, room } = await started(390, 844, await paperCrop(798, 1150), {
+    style,
+    task,
+  });
+  const scale = element.tracing?.scale ?? 1;
+  const paper = await opened(root, edge);
+  expect(element.tracing?.scale).toBe(scale);
+  expect(fingerSized(chipsOf(root), 5)).toBe(true);
+  for (const chip of chipsOf(root)) expect(chip.bottom).toBeLessThan(paper.bottom);
+  expect(paper.bottom).toBeLessThanOrEqual(room.bottom);
+  // The learner's own scale makes them smaller, as the paper.
+  const first = chipsOf(root)[0];
+  element.tracing = { ...(element.tracing ?? { at: [0, 0], hidden: false }), scale: scale / 2 };
+  await settle();
+  const half = chipsOf(root)[0];
+  if (first === undefined || half === undefined) throw new Error("no chips");
+  expect(Math.abs(half.height - first.height / 2)).toBeLessThan(0.5);
+});
+
+test("keeps a module's chips within a paper narrower than a finger's size of them", async () => {
+  const task = { source: "module", options: ["A", "B"] };
+  const { root, edge } = await started(600, 900, await paperCrop(10, 200), { task });
+  const paper = await opened(root, edge);
+  const chips = chipsOf(root);
+  expect(chips).toHaveLength(2);
+  for (const chip of chips) {
+    expect(chip.left).toBeGreaterThanOrEqual(paper.left - 1);
+    expect(chip.right).toBeLessThanOrEqual(paper.right + 1);
+  }
+  const span = root.querySelector(".tracing-choices .options button > span");
+  expect(span?.getBoundingClientRect().right).toBeLessThanOrEqual(paper.right + 1);
+});
+
+test("opens a module's chips as large in the paper's units on a sheet the learner zoomed out", async () => {
+  const task = { source: "module", options: ["A", "B"] };
+  const units = async (zoomed: boolean) => {
+    const { element, root, edge } = await started(390, 844, await paperCrop(798, 1150), { task });
+    if (zoomed) {
+      buttonOf(element, "Zoom out").click();
+      await settle();
+      await settle();
+    }
+    await opened(root, edge);
+    const chip = root.querySelector<HTMLElement>(".tracing-choices .options button");
+    if (chip === null) throw new Error("no chips");
+    const size = [chip.offsetHeight, chip.getBoundingClientRect().height] as const;
+    // The zoom is the page's: the next test starts at its own.
+    if (zoomed) buttonOf(element, "Zoom in").click();
+    await settle();
+    element.remove();
+    return size;
+  };
+  const [plain, shown] = await units(false);
+  const [zoomed, smaller] = await units(true);
+  expect(plain).toBeGreaterThan(0);
+  expect(zoomed).toBe(plain);
+  expect(smaller).toBeLessThan(shown);
+});
+
+test("scales a module's paper down about its top right as its options open past the bars at the bottom, so that their band is in sight, and tells of it", async () => {
+  const style = { "--novatrail-canvas-pad-bottom": "30px" };
+  const task = { source: "module", options: FIVE };
+  const { element, root, edge, changes, room, box } = await started(
+    600,
+    320,
+    await paperCrop(100, 100),
+    { style, task },
+  );
+  const shut = edge.getBoundingClientRect();
+  const before = element.tracing?.scale ?? 1;
+  const told = changes.length;
+  const paper = await opened(root, edge);
+  expect(element.tracing?.scale).toBeLessThan(before);
+  expect(paper.bottom).toBeLessThanOrEqual(Math.min(room.bottom, box.bottom - 30) + 1);
+  // Its chips a finger's size as they opened, and smaller with the paper.
+  expect(chipsOf(root)).toHaveLength(FIVE.length);
+  for (const chip of chipsOf(root)) expect(chip.height).toBeLessThan(44);
+  nearEdge(paper.right, shut.right);
+  nearEdge(paper.top, shut.top);
+  expect(changes.length).toBeGreaterThan(told);
+  expect(changes.at(-1)).toBe(element.tracing);
+});
+
+test("keeps a module's paper as it lies when its options open within the room", async () => {
+  const task = { source: "module", options: FIVE };
+  const { element, root, edge, changes } = await started(400, 800, await paperCrop(200, 50), {
+    task,
+  });
+  const shut = edge.getBoundingClientRect();
+  const state = element.tracing;
+  const told = changes.length;
+  const paper = await opened(root, edge);
+  expect(element.tracing).toBe(state);
+  expect(paper.height).toBeGreaterThan(shut.height);
+  nearEdge(paper.top, shut.top);
+  expect(changes.length).toBe(told);
 });
 
 test("has no violation axe finds, the tracing paper shown and hidden", async () => {
@@ -442,8 +809,11 @@ test("hides a mark on the tracing paper's strokes with the paper", async () => {
   expect(frame?.getAttribute("display")).toBeNull();
 });
 
-test("moves the tracing paper by its grip's keys, kept to the sheet", async () => {
-  const { element, grip } = await paper();
+/** Where the paper's top edge stops at the stage's top: its grip, 29 CSS px above it, on the stage. */
+const topmost = (view: () => View) => 29 / view().k;
+
+test("moves the tracing paper by its grip's keys, kept to the sheet and its grip to the stage", async () => {
+  const { element, grip, view } = await paper();
   const told: TracingState[] = [];
   element.addEventListener("tracingchange", (event) => told.push(event.detail));
   grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
@@ -451,8 +821,21 @@ test("moves the tracing paper by its grip's keys, kept to the sheet", async () =
   grip.dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true }),
   );
-  expect(element.tracing?.at).toEqual([160, 0]);
+  expect(element.tracing?.at).toEqual([160, topmost(view)]);
   expect(told).toHaveLength(2);
+});
+
+test("moves a paper given with its grip past the stage's edge no further out, and does not leap it in", async () => {
+  const { element, grip } = await paper();
+  // From 600 the paper's middle, where its grip is, is right of the stage of 500 CSS px.
+  element.tracing = { at: [600, 60], hidden: false };
+  await settle();
+  const press = (key: string) =>
+    grip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  press("ArrowRight");
+  expect(element.tracing?.at).toEqual([600, 60]);
+  press("ArrowLeft");
+  expect(element.tracing?.at).toEqual([580, 60]);
 });
 
 test("moves the tracing paper past the page by its grip's keys, and the sheet goes on past it by one view more", async () => {
@@ -624,8 +1007,8 @@ test("takes no worked example while it shows a paper, nor a paper while it shows
   }).toThrow(/shows a worked example: a task from paper/);
 });
 
-test("moves the tracing paper by a drag of its grip, kept to the sheet, and tells once the drag is let go", async () => {
-  const { element, grip, view } = await paper();
+test("moves the tracing paper by a drag of its grip, kept to the sheet and its grip to the stage, and tells once the drag is let go", async () => {
+  const { element, root, grip, view } = await paper();
   const told: TracingState[] = [];
   element.addEventListener("tracingchange", (event) => told.push(event.detail));
   const { k } = view();
@@ -650,12 +1033,16 @@ test("moves the tracing paper by a drag of its grip, kept to the sheet, and tell
   expect(grip.classList.contains("dragging")).toBe(false);
   expect(told).toHaveLength(1);
   expect(told[0]?.at[0]).toBeCloseTo(140, 6);
-  // A drag far beyond the sheet's edge leaves the paper at it; a cancelled one ends there too.
+  // A drag far beyond the sheet's edge leaves the paper at its left edge, and at the top where its
+  // grip meets the stage's, there still to be taken; a cancelled one ends there too.
   send("pointerdown", { button: 0, buttons: 1, clientX: 100, clientY: 50 });
   send("pointermove", { buttons: 1, clientX: 100 - 2000 * k, clientY: 50 - 2000 * k });
   send("pointercancel", { buttons: 0, clientX: 100 - 2000 * k, clientY: 50 - 2000 * k });
-  expect(element.tracing?.at).toEqual([0, 0]);
+  expect(element.tracing?.at).toEqual([0, topmost(view)]);
   expect(told).toHaveLength(2);
+  await settle();
+  const stage = root.querySelector(".stage")?.getBoundingClientRect();
+  expect(grip.getBoundingClientRect().top).toBeCloseTo(stage?.top ?? Number.NaN, 0);
   // A drag that leaves the paper where it was tells nothing.
   send("pointerdown", { button: 0, buttons: 1, clientX: 100, clientY: 50 });
   send("pointermove", { buttons: 1, clientX: 100 - 50 * k, clientY: 50 });
@@ -664,7 +1051,7 @@ test("moves the tracing paper by a drag of its grip, kept to the sheet, and tell
 });
 
 test("moves the tracing paper by every arrow, and takes no other key nor an arrow with Ctrl, Alt or Meta", async () => {
-  const { element, grip } = await paper();
+  const { element, grip, view } = await paper();
   const told: TracingState[] = [];
   element.addEventListener("tracingchange", (event) => told.push(event.detail));
   const press = (key: string, init: KeyboardEventInit = {}) => {
@@ -681,10 +1068,10 @@ test("moves the tracing paper by every arrow, and takes no other key nor an arro
   }
   expect(element.tracing?.at).toEqual([200, 160]);
   expect(told).toHaveLength(2);
-  // At the sheet's edge an arrow toward it moves nothing, and tells nothing.
+  // Where the grip meets the stage's edge an arrow toward it moves nothing, and tells nothing.
   press("ArrowUp", { shiftKey: true });
   press("ArrowUp", { shiftKey: true });
-  expect(element.tracing?.at).toEqual([200, 0]);
+  expect(element.tracing?.at).toEqual([200, topmost(view)]);
   press("ArrowUp");
   expect(told).toHaveLength(4);
 });
@@ -768,6 +1155,7 @@ test("a crop the browser cannot read is a paper of the largest size, white in th
     // A crop that goes before it is read is not the paper's: the one after it is.
     element.paper = { statement: await paperCrop() };
     element.paper = { statement: new Blob(["no picture"], { type: "image/png" }) };
+    pin(element);
     const grip = element.shadowRoot?.querySelector<HTMLButtonElement>("button.grip");
     await expect.poll(() => grip?.hidden).toBe(false);
     expect(warn).toHaveBeenCalledWith(

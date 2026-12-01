@@ -386,3 +386,26 @@ test.each(KINDS)(
     await axeOf(await put(made), clear, highlight());
   },
 );
+
+test("with forced colours the ring round an option the consumer checks is the system's highlight, whole and still, the option as chosen", async () => {
+  const kind = KINDS.find(({ name }) => name.endsWith("its ring at its fullest"));
+  if (kind === undefined) throw new Error("no kind of an option checked");
+  const element = await kind.put(made);
+  const chosen = element.shadowRoot?.querySelector<HTMLElement>(
+    '.tracing-choices .options button[aria-checked="true"]',
+  );
+  if (!chosen) throw new Error("no option chosen");
+  expect(chosen.getAttribute("aria-busy")).toBe("true");
+  expect(chosen.getAnimations({ subtree: true })).toEqual([]);
+  const ring = getComputedStyle(chosen, "::after");
+  // 3 px off the option's border of 1 px.
+  expect([
+    ring.borderTopColor,
+    ring.borderTopWidth,
+    ring.top,
+    ring.opacity,
+    ring.animationName,
+  ]).toEqual([system("Highlight"), "3px", "-7px", "1", "none"]);
+  expect(getComputedStyle(chosen).borderTopWidth).toBe("1px");
+  expect(getComputedStyle(chosen).opacity).toBe("1");
+});

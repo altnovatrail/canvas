@@ -18,6 +18,16 @@ import { type ExportedSheet, NovatrailCanvas, type Task } from "./index.js";
 import { probe } from "./probe.js";
 
 /**
+ * The tracing paper at the rule's place, [180, 60], at its own size, given as a consumer gives a
+ * place back: a test of something else than where a new task's paper starts keeps it there,
+ * whatever its element's window, which the element would lay it by. A new object each time: the
+ * element's own state given back as it came would leave the place the element's.
+ */
+export function pin(element: NovatrailCanvas): void {
+  element.tracing = { at: [180, 60], hidden: false };
+}
+
+/**
  * The tiles of dots, in units: the rectangle they fill and the tile, as x, y, width, height, and
  * the dot's path in the tile.
  */

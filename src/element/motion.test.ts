@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { cdp } from "vitest/browser";
 import { sheetTask, workedExample } from "../core/tasks.fixture.js";
-import { buttonOf, devtools, placed, settle, spacer } from "./pointer.fixture.js";
+import { ringContrast } from "./axe.fixture.js";
+import { buttonOf, devtools, paperCrop, pin, placed, settle, spacer } from "./pointer.fixture.js";
 import { inkAt, lines, paper } from "./tutor.fixture.js";
 
 // Motion and the learner's wish for less of it (WCAG 2.3.3, which spec's standard of UI packages
@@ -70,16 +71,16 @@ function rulesOf(rules: CSSRuleList): CSSStyleRule[] {
 }
 
 test.runIf(devtools)(
-  "the element's style animates nothing but the wait for a reading and a popover of the pen or the eraser as it opens, and those only with no preference for less motion, asks for no smooth scrolling, and its one transition is the canvas's colour, which moves nothing",
+  "the element's style animates nothing but the wait for a reading, an option the consumer checks and a popover of the pen or the eraser as it opens, and those only with no preference for less motion, asks for no smooth scrolling, and its one transition is the canvas's colour, which moves nothing",
   async () => {
     const { root } = await placed(made, 400, undefined, { task: sheetTask() });
     const sheets = root.adoptedStyleSheets;
     expect(sheets.length).toBeGreaterThan(0);
     const all = sheets.flatMap((sheet) => [...sheet.cssRules]);
-    // Its keyframes are the wait's and the popover's alone, and only a query of no preference
+    // Its keyframes are the waits' and the popover's alone, and only a query of no preference
     // names them.
     expect(all.filter((rule) => rule instanceof CSSKeyframesRule).map((rule) => rule.name)).toEqual(
-      ["novatrail-scan", "novatrail-spin", "novatrail-pop"],
+      ["novatrail-scan", "novatrail-spin", "novatrail-checking", "novatrail-pop"],
     );
     const waits = all.filter(
       (rule): rule is CSSMediaRule =>
@@ -89,13 +90,22 @@ test.runIf(devtools)(
       waits.flatMap((rule) =>
         [...rule.cssRules].map((each) => (each as CSSStyleRule).selectorText),
       ),
-    ).toEqual([".scan i", ".spinner, .tracing-scale .mode.busy::before", ".pop:not([hidden])"]);
+    ).toEqual([
+      ".scan i",
+      ".spinner, .tracing-scale .mode.busy::before",
+      '.tracing-choices .options button[aria-busy="true"]::after',
+      ".pop:not([hidden])",
+    ]);
     const rules = sheets.flatMap((sheet) => rulesOf(sheet.cssRules));
     expect(rules.length).toBeGreaterThan(0);
     const moving: string[] = [];
     for (const rule of rules) {
       for (const property of rule.style) {
-        if (property.startsWith("animation")) moving.push(`${rule.selectorText} { ${property} }`);
+        // A rule that stops an animation, as forced colours do, moves nothing.
+        const stops = rule.style.animationName === "none";
+        if (property.startsWith("animation") && !stops) {
+          moving.push(`${rule.selectorText} { ${property} }`);
+        }
         if (property === "scroll-behavior" && rule.style.scrollBehavior === "smooth") {
           moving.push(`${rule.selectorText} { scroll-behavior: smooth }`);
         }
@@ -125,5 +135,26 @@ test.runIf(devtools)(
     await settle();
     expect(inkAt(element, 350, 120)).toBe(true);
     expect(inkAt(element, 350, 120 + 39 * 6)).toBe(true);
+  },
+);
+
+test.runIf(devtools)(
+  "the ring round an option the consumer checks stands whole and still to whom asks for less motion, 3:1 at least against the band, the option whole and busy",
+  async () => {
+    const { element, root } = await placed(made, 500);
+    element.paper = { statement: await paperCrop(), source: "module", options: ["7", "8", "9"] };
+    pin(element);
+    root.querySelector<HTMLButtonElement>(".tracing-choices .reveal")?.click();
+    await settle();
+    element.chosen = 1;
+    element.optionChecking = true;
+    const buttons = [...root.querySelectorAll<HTMLElement>(".tracing-choices .options button")];
+    const busy = buttons[1] as HTMLElement;
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    expect(busy.getAnimations({ subtree: true })).toEqual([]);
+    const ring = getComputedStyle(busy, "::after");
+    expect([ring.animationName, ring.opacity, ring.borderTopWidth]).toEqual(["none", "1", "3px"]);
+    expect(ringContrast(busy)).toBeGreaterThanOrEqual(3);
+    expect(buttons.map((button) => getComputedStyle(button).opacity)).toEqual(["1", "1", "1"]);
   },
 );

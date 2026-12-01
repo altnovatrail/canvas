@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import type { View } from "../core/screen.js";
 import { sheetTask } from "../core/tasks.fixture.js";
 import type { ExportedPaper, NovatrailCanvas } from "./index.js";
-import { at, GRIP_MS, paperCrop, placed, settle } from "./pointer.fixture.js";
+import { at, GRIP_MS, paperCrop, pin, placed, settle } from "./pointer.fixture.js";
 
 // A task of a module whose answer is a choice: its options are radio buttons on the tracing
 // paper under its picture, behind one button till the learner presses it, a part of the paper that
@@ -22,12 +22,18 @@ const THREE = ["7", "8", "9"];
 /**
  * A task of a module on an element 500 CSS px wide: its picture a crop of 200 × 50 px, a paper of
  * 800 × 200 units at its own size where it starts, at (180, 60), and its options under it, laid out,
- * shown by their button unless `shut`.
+ * shown by their button unless `shut`, the element styled by `style`.
  */
-async function module(options: readonly string[] | null = THREE, shut = false) {
+async function module(
+  options: readonly string[] | null = THREE,
+  shut = false,
+  style: Record<string, string> = {},
+) {
   const { element, root, canvas, view } = await placed(made, 500);
+  for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
   const statement = await paperCrop();
   element.paper = { statement, source: "module", ...(options === null ? {} : { options }) };
+  pin(element);
   const grip = root.querySelector<HTMLElement>(".grip");
   const band = root.querySelector<HTMLElement>(".tracing-choices");
   const group = root.querySelector<HTMLElement>(".tracing-choices .options");
@@ -243,13 +249,13 @@ test("the options are one stop of Tab, the arrows move among them round, choosin
 
 test("a press on the paper beside the options writes on the paper, and the options take only their own presses", async () => {
   const { element, root, canvas, view, buttons, edge } = await module();
-  // Right of the row of options, under the picture, on the paper.
-  const beside: [number, number] = [650, 300];
+  // Left of the options, centred on their band, under the picture, on the paper.
+  const beside: [number, number] = [300, 300];
   const point = at(canvas, view(), ...beside);
   expect(root.elementFromPoint(point.clientX, point.clientY)).toBe(canvas);
   const paper = edge.getBoundingClientRect();
   expect(point.clientY).toBeLessThan(paper.bottom);
-  write(canvas, view, beside, [690, 320]);
+  write(canvas, view, beside, [340, 320]);
   expect(layers(element)).toEqual(["tracing"]);
   const [onPaper] = element.history;
   if (onPaper?.kind !== "write") throw new Error("no stroke");
@@ -271,7 +277,7 @@ test("lays long options out in rows that wrap within the paper, a long one withi
     "February",
     "September",
     "November",
-    "A month whose name is far too long to stand in one line of the paper's width at all",
+    "A month whose name is far too long to stand in one line of the paper's width at all, however wide the paper is laid out and however small its letters are",
   ];
   const short = await module();
   const { element, band: strip, edge, image, buttons } = await module(long);
@@ -303,6 +309,28 @@ test("lays long options out in rows that wrap within the paper, a long one withi
   ).toBe(rows.size);
 });
 
+test("keeps the chosen paper's frame and its corners over the options' band", async () => {
+  const { root, band } = await module();
+  const grip = root.querySelector<HTMLButtonElement>(".grip");
+  const frame = root.querySelector<HTMLElement>(".tracing-frame");
+  if (!grip || !frame) throw new Error("no grip or frame");
+  const { left, top } = grip.getBoundingClientRect();
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true };
+  const where = { clientX: left + 10, clientY: top + 10 };
+  grip.dispatchEvent(
+    new PointerEvent("pointerdown", { ...mouse, ...where, button: 0, buttons: 1 }),
+  );
+  grip.dispatchEvent(new PointerEvent("pointerup", { ...mouse, ...where, button: 0, buttons: 0 }));
+  await settle();
+  expect(frame.hidden).toBe(false);
+  expect(band.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const box = frame.getBoundingClientRect();
+  // The bottom left corner, over the band's corner, takes a press.
+  expect(root.elementFromPoint(box.left + 2, box.bottom - 2)?.closest(".corner")).toBe(
+    frame.querySelector(".corner.bl"),
+  );
+});
+
 test("hides the options with the paper, and shows them with it again", async () => {
   const { element, band, group } = await module();
   element.tracing = { at: [180, 60], hidden: true };
@@ -314,33 +342,48 @@ test("hides the options with the paper, and shows them with it again", async () 
   expect(group.hidden).toBe(false);
 });
 
-test("keeps the options behind one button under the picture, as high as an option, which shows them in its place and tells nothing; a new task shuts them again", async () => {
+test("keeps the options behind one round button with an icon alone at the paper's bottom right, which shows them in its place, a band across the paper's bottom, and tells nothing; a new task shuts them again", async () => {
   const { element, root, band, group, reveal, edge, image, taps } = await module(THREE, true);
   expect(band.hidden).toBe(false);
   expect(group.hidden).toBe(true);
+  expect(getComputedStyle(group).display).toBe("none");
   expect(reveal.hidden).toBe(false);
   expect(reveal.getAttribute("role")).toBeNull();
   expect(reveal.type).toBe("button");
-  expect(reveal.textContent).toBe("Answer options");
+  expect(reveal.textContent).toBe("");
+  expect(reveal.getAttribute("aria-label")).toBe("Answer options");
   expect(reveal.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-  // Under the picture, within the paper, which holds the one row of its height.
+  // Under the picture, at the paper's right, within it; round.
   const picture = image.getBoundingClientRect();
   const shut = reveal.getBoundingClientRect();
+  const paper = edge.getBoundingClientRect();
   expect(shut.top).toBeGreaterThan(picture.bottom);
-  expect(shut.bottom).toBeLessThan(edge.getBoundingClientRect().bottom);
+  expect(shut.bottom).toBeLessThan(paper.bottom);
+  expect(shut.right).toBeLessThan(paper.right);
+  expect(shut.left).toBeGreaterThan(paper.left + paper.width * 0.8);
+  expect(Math.abs(shut.width - shut.height)).toBeLessThan(0.5);
   const style = getComputedStyle(reveal);
-  expect([style.backgroundColor, style.color]).toEqual(["rgb(229, 240, 255)", "rgb(0, 88, 184)"]);
-  const before = edge.getBoundingClientRect().height;
+  expect([style.backgroundColor, style.color]).toEqual(["rgb(0, 113, 227)", "rgb(255, 255, 255)"]);
+  const before = paper.height;
   await userEvent.click(reveal);
   await settle();
   await settle();
   expect(taps).toEqual([]);
   expect(reveal.hidden).toBe(true);
+  expect(getComputedStyle(reveal).display).toBe("none");
   expect(group.hidden).toBe(false);
-  const option = group.querySelector("button")?.getBoundingClientRect();
-  if (!option) throw new Error("no option");
-  expect(Math.abs(option.height - shut.height)).toBeLessThan(1);
-  expect(Math.abs(edge.getBoundingClientRect().height - before)).toBeLessThan(1);
+  // The band from the picture's bottom to the paper's, grey, the options in it centred.
+  const opened = edge.getBoundingClientRect();
+  const strip = group.getBoundingClientRect();
+  expect(opened.height).toBeGreaterThan(before);
+  expect(near(strip.top, picture.bottom) && near(strip.bottom, opened.bottom)).toBe(true);
+  expect(getComputedStyle(group).backgroundColor).toBe("rgb(245, 245, 247)");
+  const chips = [...group.querySelectorAll("button")].map((button) =>
+    button.getBoundingClientRect(),
+  );
+  const left = Math.min(...chips.map((chip) => chip.left));
+  const right = Math.max(...chips.map((chip) => chip.right));
+  expect(Math.abs(left - strip.left - (strip.right - right))).toBeLessThan(1.5);
   // The same crop anew keeps them shown; another crop shuts them, the same texts too.
   const statement = element.paper?.statement as Blob;
   element.paper = { statement, source: "module", options: [...THREE] };
@@ -350,8 +393,90 @@ test("keeps the options behind one button under the picture, as high as an optio
   expect(group.hidden).toBe(true);
   element.lang = "ru";
   await settle();
-  expect(reveal.textContent).toBe("Варианты ответа");
+  expect(reveal.getAttribute("aria-label")).toBe("Варианты ответа");
   expect(root.activeElement).not.toBe(reveal);
+});
+
+test("keeps the options' button a finger's size on the screen on a paper shown small, the paper's size the same", async () => {
+  const { element, reveal, edge } = await module(THREE, true);
+  const whole = edge.getBoundingClientRect().height;
+  element.tracing = { at: [180, 60], hidden: false, scale: 0.4 };
+  await settle();
+  await settle();
+  const small = reveal.getBoundingClientRect();
+  expect(small.width).toBeGreaterThan(31.5);
+  expect(Math.abs(small.width - small.height)).toBeLessThan(0.5);
+  expect(Math.abs(edge.getBoundingClientRect().height - whole * 0.4)).toBeLessThan(1);
+  expect(small.right).toBeLessThan(edge.getBoundingClientRect().right);
+  expect(small.bottom).toBeLessThan(edge.getBoundingClientRect().bottom);
+});
+
+/** The options' letters on the screen in 400ths of the paper's width there, and the band's height. */
+function lettersOn(band: HTMLElement, chip: HTMLElement) {
+  const { width, height } = band.getBoundingClientRect();
+  const letters = Number.parseFloat(getComputedStyle(chip).fontSize) * (width / band.offsetWidth);
+  return { letters: (letters / width) * 400, band: (height / width) * 400 };
+}
+
+test("lays the options' letters by the consumer's --novatrail-canvas-paper-letters, in 400ths of the paper's width, read as the task's picture is read; 15 by default", async () => {
+  const letters = "--novatrail-canvas-paper-letters";
+  const plain = await module();
+  const by15 = lettersOn(plain.band, plain.buttons()[0] as HTMLElement);
+  expect(Math.abs(by15.letters - 15)).toBeLessThan(0.1);
+  for (const value of ["abc", "0", "-3", "22px"]) {
+    const { band, buttons } = await module(THREE, false, { [letters]: value });
+    expect(Math.abs(lettersOn(band, buttons()[0] as HTMLElement).letters - 15)).toBeLessThan(0.1);
+  }
+  const { element, band, buttons, reveal, edge } = await module(THREE, false, { [letters]: "22" });
+  const by22 = lettersOn(band, buttons()[0] as HTMLElement);
+  expect(Math.abs(by22.letters - 22)).toBeLessThan(0.1);
+  // The chips and their band grow with the letters, and the paper's edge still holds them.
+  expect(by22.band).toBeGreaterThan(by15.band * 1.3);
+  expect(near(band.getBoundingClientRect().bottom, edge.getBoundingClientRect().bottom)).toBe(true);
+  // A change of the property lays out nothing anew till the next task's picture is read.
+  element.style.setProperty(letters, "30");
+  await settle();
+  await settle();
+  expect(lettersOn(band, buttons()[0] as HTMLElement).letters).toBeCloseTo(22, 1);
+  element.paper = { statement: await paperCrop(), source: "module", options: THREE };
+  await settle();
+  await settle();
+  reveal.click();
+  await expect
+    .poll(() => lettersOn(band, buttons()[0] as HTMLElement).letters, { timeout: GRIP_MS })
+    .toBeCloseTo(30, 1);
+});
+
+test("opened, the options' band stays above the room the consumer keeps over its bars for its cards", async () => {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = "600px";
+  element.style.height = "500px";
+  element.style.setProperty("--novatrail-canvas-pad-bottom", "80px");
+  element.style.setProperty("--novatrail-canvas-card-room", "120px");
+  document.body.append(element);
+  made.push(element);
+  const options = ["December", "January", "February", "September", "November"];
+  element.paper = { statement: await paperCrop(100, 100), source: "module", options };
+  const root = element.shadowRoot;
+  const grip = root?.querySelector<HTMLElement>(".grip");
+  const group = root?.querySelector<HTMLElement>(".tracing-choices .options");
+  const reveal = root?.querySelector<HTMLButtonElement>(".tracing-choices .reveal");
+  if (!grip || !group || !reveal) throw new Error("the element has no tracing paper");
+  await expect.poll(() => grip.hidden, { timeout: GRIP_MS }).toBe(false);
+  await settle();
+  await settle();
+  const floor = Math.min(
+    element.getBoundingClientRect().bottom - 80,
+    document.documentElement.clientHeight,
+  );
+  const shut = element.tracing?.scale ?? 1;
+  reveal.click();
+  await settle();
+  await settle();
+  await settle();
+  expect(element.tracing?.scale).toBeLessThan(shut);
+  expect(group.hidden).toBe(false);
+  expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(floor - 120 + 1);
 });
 
 test("the button that shows the options is a stop of Tab, and Enter on it takes the focus to the option Tab comes to", async () => {
@@ -451,6 +576,130 @@ test("an option judged tells no optiontap, by a tap or the keyboard, nor does an
   await userEvent.keyboard("{Enter}");
   expect(taps).toEqual([1]);
   expect(element.history).toEqual([]);
+});
+
+test("while the consumer checks the option chosen, a ring round it pulses, the option itself as chosen and busy, and no option tells an optiontap, by a tap or the keyboard, though none looks disabled", async () => {
+  expect(matchMedia("(prefers-reduced-motion: no-preference)").matches).toBe(true);
+  const { element, root, buttons, taps } = await module();
+  const look = () =>
+    buttons().map((button) => {
+      const style = getComputedStyle(button);
+      const ring = getComputedStyle(button, "::after");
+      return {
+        busy: button.getAttribute("aria-busy"),
+        disabled: button.getAttribute("aria-disabled"),
+        background: style.backgroundColor,
+        color: style.color,
+        opacity: style.opacity,
+        animation: style.animationName,
+        ring:
+          ring.content === "none" || ring.content === "normal"
+            ? null
+            : [
+                ring.position,
+                ring.top,
+                ring.left,
+                ring.borderTopWidth,
+                ring.borderTopStyle,
+                ring.borderTopColor,
+                ring.animationName,
+                ring.animationDuration,
+                ring.animationTimingFunction,
+                ring.animationIterationCount,
+              ].join(" "),
+      };
+    });
+  element.chosen = 1;
+  const chosen = look();
+  expect(chosen.map((option) => option.ring)).toEqual([null, null, null]);
+  expect(element.optionChecking).toBe(false);
+  element.optionChecking = true;
+  expect(element.optionChecking).toBe(true);
+  const [first, second, third] = look();
+  expect(second).toEqual({
+    ...chosen[1],
+    busy: "true",
+    ring: "absolute -6px -6px 3px solid rgb(0, 113, 227) novatrail-checking 1.2s ease-in-out infinite",
+  });
+  expect([first, third]).toEqual([chosen[0], chosen[2]]);
+  const [one, two, three] = buttons();
+  if (!one || !two || !three) throw new Error("no options");
+  // The ring's opacity runs from nothing up to whole and back; the option's own stays whole.
+  const pulse = two.getAnimations({ subtree: true })[0];
+  if (pulse === undefined) throw new Error("the ring does not pulse");
+  pulse.pause();
+  pulse.currentTime = 600;
+  expect(getComputedStyle(two, "::after").opacity).toBe("1");
+  pulse.currentTime = 0;
+  expect(getComputedStyle(two, "::after").opacity).toBe("0");
+  expect(getComputedStyle(two).opacity).toBe("1");
+  pulse.play();
+  await userEvent.click(one);
+  await userEvent.click(two);
+  await userEvent.click(three);
+  three.focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(root.activeElement).toBe(two);
+  await userEvent.keyboard(" ");
+  expect(taps).toEqual([]);
+  expect(element.history).toEqual([]);
+  // Done, as it was: each tells again.
+  element.optionChecking = false;
+  expect(look()).toEqual(chosen);
+  await userEvent.click(three);
+  expect(taps).toEqual([2]);
+  // A wait with none chosen shows nothing and holds no press.
+  element.chosen = undefined;
+  element.optionChecking = true;
+  expect(buttons().map((button) => button.getAttribute("aria-busy"))).toEqual([null, null, null]);
+  await userEvent.click(one);
+  expect(taps).toEqual([2, 0]);
+});
+
+test("the verdict on the option chosen, or a correct one, ends its wait though the consumer leaves it checking, and a new option or task comes not checking", async () => {
+  const { element, buttons, taps } = await module();
+  const busy = () => buttons().map((button) => button.getAttribute("aria-busy"));
+  element.chosen = 0;
+  element.optionChecking = true;
+  // Another option's verdict leaves the wait.
+  element.optionVerdicts = [null, "not_yet", null];
+  expect([element.optionChecking, busy()]).toEqual([true, ["true", null, null]]);
+  element.optionVerdicts = ["not_yet", "not_yet", null];
+  expect([element.optionChecking, busy()]).toEqual([false, [null, null, null]]);
+  await userEvent.click(buttons()[2] as HTMLElement);
+  expect(taps).toEqual([2]);
+  // The next option chosen waits; a correct one ends it.
+  element.chosen = 2;
+  element.optionChecking = true;
+  expect(busy()).toEqual([null, null, "true"]);
+  element.optionVerdicts = ["not_yet", "not_yet", "correct"];
+  expect([element.optionChecking, busy()]).toEqual([false, [null, null, null]]);
+  // Left checking on a judged option, nothing waits.
+  element.optionChecking = true;
+  expect(busy()).toEqual([null, null, null]);
+  // Other options, or another task, come not checking.
+  const statement = element.paper?.statement as Blob;
+  element.paper = { statement, source: "module", options: ["7", "8"] };
+  expect(element.optionChecking).toBe(false);
+  element.chosen = 0;
+  element.optionChecking = true;
+  element.paper = { statement: await paperCrop(100, 50), source: "module", options: ["7", "8"] };
+  expect(element.optionChecking).toBe(false);
+  element.optionChecking = true;
+  element.paper = undefined;
+  expect(element.optionChecking).toBe(false);
+  // So does a paper of another crop with no options.
+  element.paper = { statement, source: "photo" };
+  element.optionChecking = true;
+  element.paper = { statement: await paperCrop(100, 50), source: "photo" };
+  expect(element.optionChecking).toBe(false);
+  for (const value of ["true", 1, null, undefined]) {
+    expect(() => {
+      element.optionChecking = value as never;
+    }, String(value)).toThrow(TypeError);
+  }
+  expect(element.optionChecking).toBe(false);
 });
 
 test("takes the verdicts as a list of the options' length alone, each correct, not yet or none, and drops them with another task or other options", async () => {

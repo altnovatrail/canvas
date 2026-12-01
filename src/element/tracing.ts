@@ -4,7 +4,8 @@
 // lets the dots and the strokes under it show, and its print stays dark. Its grip "Move the task",
 // a bar above its top edge, moves it by the pointer — a drag, kept to the sheet — and by the arrow
 // keys, a step at a time, Shift a leap (WCAG 2.1.1); a drag is the pointer's one way, as the sheet
-// moves under the hand. The grip's tooltip says its name on the hover of a pointer that
+// moves under the hand. Either stops where the grip meets the stage's edge, and a scale that would
+// take the grip past it moves the paper back to it: a grip past the edge could never be taken again. The grip's tooltip says its name on the hover of a pointer that
 // hovers and on the keyboard's focus, and Escape dismisses it, as the bar's do (WCAG 1.4.13). The
 // crop's picture is read once, to its grey pixels, for the crop of the work. A task of a module's
 // paper is opaque instead, white over the grid: its picture is the module's text on white, and the
@@ -22,11 +23,12 @@
 // picture is the module's text, the module's book, with no button to read it.
 //
 // A task of a module whose answer is a choice has its options on the paper, under the picture, as
-// the interface mockup draws them: first one pale pill, "Answer options", and once the learner
-// presses it, in its place, the options as pills in a row that wraps, the one the consumer chose
-// filled with the accent, each the consumer judged green with a tick or orange and struck out, and
-// the rest faded once one is correct. The options stay behind the pill till a learner asks, so that
-// a guess among them is no shortcut past the work; a new task shuts them again. A judged option
+// the interface mockup draws them: first one small round button at the paper's bottom right, its
+// icon a list and no words, and once the learner presses it, in its place, a band across the
+// paper's bottom with the options as white chips, centred in rows that wrap, the one the consumer
+// chose filled with the accent, each the consumer judged green with a tick or orange and struck
+// out, and the rest faded once one is correct. The options stay behind the button till a learner
+// asks, so that a guess among them is no shortcut past the work; a new task shuts them again. A judged option
 // tells nothing more, nor does any once one is correct. They are a part of the paper, which grows down to hold them: they move, scale and
 // hide with it, and a press on the paper beside them writes on it. They are laid out at the paper's
 // own size, a CSS pixel a unit, and scaled with it to the screen, so that how they wrap, and how far
@@ -83,7 +85,20 @@ export interface StageView {
   readonly vy: number;
   readonly width: number;
   readonly height: number;
+  /** Where the consumer's bars at the bottom begin on the stage, CSS px; the stage's height if none. */
+  readonly floor?: number;
+  /** The CSS pixels a unit the sheet is laid out at, before the learner's zoom; `k` if none. */
+  readonly fit?: number;
 }
+
+/** The least size of the options' button on the screen, CSS px, however small the paper is shown. */
+const LEAST_BUTTON = 32;
+
+/**
+ * The least size of an option's chip on the screen, CSS px, across and high, as the options open: a
+ * target a finger takes (WCAG 2.5.5) whatever letters the consumer drew the statement in.
+ */
+const LEAST_CHIP = 44;
 
 /** Where the paper lies and how large, as the element kept it to the sheet. */
 interface Placed {
@@ -110,15 +125,23 @@ const GRIP = Object.freeze({ width: 68, height: 44, over: 29 });
 const BAR = Object.freeze({ gap: 18, height: 52, margin: 8 });
 const SIGN = Object.freeze({ over: 34 });
 
+/** How far above the paper's top its grip and its sign reach, CSS pixels. */
+export const ABOVE = Math.max(GRIP.over, SIGN.over);
+
 /**
- * The options under the picture, as the mockup lays them out on a paper 272 of its pixels wide: in
- * 272ths of the paper's width, their letters `font` high and the rest in their letters' size, so
- * that the options grow with the statement the consumer drew to the paper's width. The style holds
- * the rest of the mockup's numbers in `em`.
+ * The options under the picture, laid out on a paper 400 of its pixels wide: in 400ths of the
+ * paper's width, their letters those of the statement the consumer drew to the paper's width — the
+ * style property `letters` the consumer sets, `font` where it sets none —, and the rest in their
+ * letters' size, so that the options grow with the statement. The style holds the rest of the
+ * numbers in `em`.
  */
-const OPTIONS = Object.freeze({ across: 272, font: 12.5 });
-/** The room the options take before they are laid out: one row, in their letters' size. */
-const ONE_ROW = (4 + 28 + 12) / 12.5;
+const OPTIONS = Object.freeze({
+  across: 400,
+  font: 15,
+  letters: "--novatrail-canvas-paper-letters",
+});
+/** The room the options take before they are laid out: the button's row, in their letters' size. */
+const ONE_ROW = (6 + 36 + 12) / 15;
 
 /** The smallest letters of the statements read, CSS pixels at the paper's own size. */
 const SMALLEST = 4;
@@ -182,16 +205,27 @@ export class TracingPaper {
   #options: readonly string[] = [];
   #picked: number | undefined;
   #verdicts: readonly (OptionVerdict | null)[] = [];
+  /** The consumer checks the option it chose: till its verdict, no option tells a press. */
+  #checking = false;
   /** The learner pressed the button that shows the options. */
   #open = false;
+  /** The options were just opened, and the element has not yet fitted the grown paper. */
+  #opening = false;
   /**
    * How far the options reach below the picture, in their letters' size: the same at any width of
-   * the paper, whose 272ths their letters are, and at any zoom, which only scales them.
+   * the paper, whose 400ths their letters are, and at any zoom, which only scales them.
    */
   #band = 0;
+  /** The options' letters, in 400ths of the paper's width, as the consumer set them for this picture. */
+  #letters: number = OPTIONS.font;
+  /** The scale the paper came at: the element's at the start, or the consumer's. */
+  #came = 1;
   /** The options laid out anew, by their texts, their font or the paper's width. */
   readonly #laid = new ResizeObserver((entries) => this.#measure(entries));
-  /** The paper's width, in units, that the options were last laid out across, a CSS pixel each. */
+  /**
+   * The paper's width, in units, that the options were last laid out across, a CSS pixel each, in
+   * their picture's letters: none since a picture was read, till they are laid out by it.
+   */
   #across: number | undefined;
   /** Hears that the paper's size is known, or changed as its options were laid out. */
   #sized: () => void = () => undefined;
@@ -250,6 +284,8 @@ export class TracingPaper {
     | undefined;
   #at: readonly [number, number] = [0, 0];
   #k = 1;
+  /** The sheet's view on the stage as the last place() had it, which keeps the grip on the stage. */
+  #view: StageView | undefined;
   #hovered = false;
   #focused = false;
   #dismissed = false;
@@ -373,6 +409,8 @@ export class TracingPaper {
     this.choices.className = "tracing-choices";
     this.choices.hidden = true;
     this.#reveal.classList.add("reveal");
+    // An icon alone: its name is its label, which takes no row of the paper.
+    this.#reveal.querySelector(".label")?.remove();
     this.#reveal.addEventListener("click", () => this.#openOptions());
     this.#group.className = "options";
     this.#group.setAttribute("role", "radiogroup");
@@ -436,6 +474,7 @@ export class TracingPaper {
     this.#options = texts;
     this.#picked = undefined;
     this.#verdicts = [];
+    this.#checking = false;
     this.#group.replaceChildren(
       ...texts.map((text, n) => {
         const button = asRadio(document.createElement("button"));
@@ -450,7 +489,7 @@ export class TracingPaper {
         button.append(words);
         button.tabIndex = n === 0 ? 0 : -1;
         button.addEventListener("click", () => {
-          if (!this.#settled(n)) this.#moves.tap(n);
+          if (!this.#settled(n) && !this.#waiting()) this.#moves.tap(n);
         });
         button.addEventListener("focus", () => this.#stopAt(n));
         return button;
@@ -470,12 +509,23 @@ export class TracingPaper {
     this.#showVerdicts();
   }
 
+  /**
+   * Whether the consumer checks the option it chose: while that option has no verdict it shows the
+   * wait, and no option tells a press, though none looks disabled.
+   */
+  set checking(checking: boolean) {
+    this.#checking = checking;
+    this.#showVerdicts();
+  }
+
   /** The options behind their button again, as a new task from paper comes. */
   shut(): void {
     if (!this.#open) return;
     this.#open = false;
+    this.#opening = false;
     this.#reveal.hidden = false;
     this.#group.hidden = true;
+    this.choices.classList.remove("open");
   }
 
   /**
@@ -490,6 +540,7 @@ export class TracingPaper {
       write(buttons[n] as Element, "aria-checked", String(n === option));
     }
     if (option !== undefined) this.#stopAt(option);
+    this.#showVerdicts();
   }
 
   /** The press on the sheet lets the paper go: its frame, corners and bar go out of sight. */
@@ -523,6 +574,28 @@ export class TracingPaper {
     return this.#ready;
   }
 
+  /** Whether the options were opened since this was last asked: the paper grew with them. */
+  takeOpening(): boolean {
+    const opening = this.#opening;
+    this.#opening = false;
+    return opening;
+  }
+
+  /** The paper came at `scale`: laid by the element at the start, or given by the consumer. */
+  came(scale: number): void {
+    this.#came = scale;
+  }
+
+  /** Whether a pointer holds the grip or a corner: the paper is the learner's till it lets go. */
+  get held(): boolean {
+    return this.#drag !== undefined || this.#corner !== undefined;
+  }
+
+  /** Whether the learner opened the options: shut again as a new task from paper comes. */
+  get opened(): boolean {
+    return this.#open;
+  }
+
   /** The crop's picture as read: its size and its grey pixels, or none if it could not be read. */
   get read(): Promise<Read> {
     return this.#read;
@@ -547,6 +620,9 @@ export class TracingPaper {
     if (this.#connected) this.#address();
     this.#read = readOf(blob).then((read) => {
       if (this.#blob === blob) {
+        // Read once a picture, so that the paper's size and the options' layout agree till the next.
+        this.#letters = lettersOf(this.choices);
+        this.#across = undefined;
         this.#picture = read.size;
         this.#resize();
         this.#ready = true;
@@ -568,10 +644,7 @@ export class TracingPaper {
     write(this.bar, "aria-label", labels.scaleButtons);
     write(this.#group, "aria-label", labels.options);
     write(this.choices, "lang", lang);
-    const shows = this.#reveal.querySelector(".label");
-    if (shows !== null && shows.textContent !== labels.showOptions) {
-      shows.textContent = labels.showOptions;
-    }
+    write(this.#reveal, "aria-label", labels.showOptions);
     this.#showVerdicts();
     for (const [button, words] of [
       [this.#smaller, labels.smaller],
@@ -603,6 +676,7 @@ export class TracingPaper {
   ): void {
     this.#at = state?.at ?? [0, 0];
     this.#k = view.k;
+    this.#view = view;
     const scale = state?.scale ?? 1;
     if (scale !== this.#scale) {
       this.#scale = scale;
@@ -661,10 +735,20 @@ export class TracingPaper {
       part.style.height = `${tall}px`;
     }
     this.sign.style.transform = `translate(${box.left}px, ${box.top - SIGN.over}px)`;
-    // Under the paper, but kept within the stage: a paper as tall as the window keeps its bar.
-    const under = Math.min(box.top + box.height + BAR.gap, view.height - BAR.height - BAR.margin);
+    // Under the paper, above the consumer's bars at the bottom; with no room there, above the paper's
+    // grip and sign; with none there either, kept within the stage: a paper as tall as the window
+    // keeps its bar.
+    const floor = Math.min(view.floor ?? view.height, view.height) - BAR.margin;
+    const below = box.top + box.height + BAR.gap;
+    const above = box.top - ABOVE - BAR.gap - BAR.height;
+    const barY =
+      below + BAR.height <= floor
+        ? below
+        : above >= BAR.margin
+          ? above
+          : Math.max(BAR.margin, Math.min(below, floor - BAR.height));
     this.bar.style.setProperty("--bar-x", `${box.left + box.width / 2}px`);
-    this.bar.style.setProperty("--bar-y", `${Math.max(BAR.margin, under)}px`);
+    this.bar.style.setProperty("--bar-y", `${barY}px`);
     // The paper's corners round with its scale, as the mockup's: 6 px at its own size, 12 at most.
     this.frame.style.setProperty("--round", `${Math.round(6 * Math.min(scale, 2))}px`);
     this.#box = { width: box.width, height: pictured * k };
@@ -702,7 +786,12 @@ export class TracingPaper {
     this.#size =
       this.#band === 0
         ? this.#picture
-        : Object.freeze({ width, height: height + this.#band * fontOf(width) });
+        : Object.freeze({ width, height: height + this.#band * this.#font() });
+  }
+
+  /** The size of the options' letters on the paper, in its units. */
+  #font(): number {
+    return (this.#picture.width * this.#letters) / OPTIONS.across;
   }
 
   /**
@@ -712,9 +801,9 @@ export class TracingPaper {
   #measure(entries: readonly ResizeObserverEntry[]): void {
     const { width } = this.#picture;
     const height = entries.at(-1)?.borderBoxSize[0]?.blockSize ?? 0;
-    // Out of sight, or not yet laid out at this picture's width: it keeps what it reached last.
+    // Out of sight, or not yet laid out by this picture: it keeps what it reached last.
     if (this.choices.hidden || this.#across !== width || !(height > 0)) return;
-    const band = height / fontOf(width);
+    const band = height / this.#font();
     if (Math.abs(band - this.#band) < 1e-3) return;
     this.#band = band;
     this.#resize();
@@ -730,20 +819,37 @@ export class TracingPaper {
     if (this.#across !== width) {
       this.#across = width;
       this.choices.style.width = `${width}px`;
-      this.choices.style.fontSize = `${fontOf(width)}px`;
+      this.choices.style.fontSize = `${this.#font()}px`;
     }
     this.choices.style.transform = `translate(${left}px, ${top}px) scale(${by})`;
+    // The button no smaller than a finger takes on the screen: in the paper's units, larger as the
+    // paper is shown smaller. It grows up and left from its corner, and lays out nothing else, so the
+    // paper's size stays the same at every zoom.
+    const least = `${LEAST_BUTTON / by}px`;
+    if (this.choices.style.getPropertyValue("--least") !== least) {
+      this.choices.style.setProperty("--least", least);
+    }
   }
 
   /**
-   * The options in place of their button: the focus, if the button had it, goes to the option Tab
-   * comes to, which leaves it nowhere else as the button goes.
+   * The options in place of their button, the paper grown to hold their band: the focus, if the
+   * button had it, goes to the option Tab comes to, which leaves it nowhere else as the button goes.
    */
   #openOptions(): void {
     const focused = this.#reveal.matches(":focus");
+    // The chips no smaller than a finger takes as they open on the paper as it came, at the sheet's
+    // own zoom: a least size in the paper's units, the same whatever the learner zoomed or scaled,
+    // so that they scale with the paper as its letters do. Up to the sixty-fourth of a pixel layout
+    // keeps, so that a chip is never a hair under it.
+    const view = this.#view;
+    const by = ((view?.fit ?? view?.k) || 1) * this.#came;
+    const chip = Math.ceil((LEAST_CHIP / by) * 64) / 64;
+    this.choices.style.setProperty("--chip", `${chip}px`);
     this.#open = true;
+    this.#opening = true;
     this.#reveal.hidden = true;
     this.#group.hidden = false;
+    this.choices.classList.add("open");
     if (!focused) return;
     for (const button of this.#group.children) {
       if ((button as HTMLElement).tabIndex === 0) (button as HTMLElement).focus();
@@ -755,19 +861,27 @@ export class TracingPaper {
     return (this.#verdicts[n] ?? null) !== null || this.#verdicts.includes("correct");
   }
 
+  /** Whether the option chosen waits for its verdict, which no other press may overtake. */
+  #waiting(): boolean {
+    return this.#checking && this.#picked !== undefined && !this.#settled(this.#picked);
+  }
+
   /**
    * Each option as what it came to: its verdict, on the button and in its name, in the element's
-   * language; and on the group whether one is correct, which fades the rest.
+   * language; on the group whether one is correct, which fades the rest; and on the option chosen
+   * whether it waits for its verdict.
    */
   #showVerdicts(): void {
     const solved = this.#verdicts.includes("correct");
     write(this.#group, "data-solved", solved ? "" : null);
+    const waiting = this.#waiting();
     const buttons = this.#group.children;
     for (let n = 0; n < buttons.length; n++) {
       const button = buttons[n] as Element;
       const verdict = this.#verdicts[n] ?? null;
       write(button, "data-verdict", verdict);
       write(button, "aria-disabled", this.#settled(n) ? "true" : null);
+      write(button, "aria-busy", waiting && n === this.#picked ? "true" : null);
       const labels = this.#labels;
       const name =
         verdict === null || labels === undefined
@@ -835,10 +949,48 @@ export class TracingPaper {
   #move(event: PointerEvent): void {
     const drag = this.#drag;
     if (drag === undefined || event.pointerId !== drag.pointerId) return;
-    this.#at = this.#moves.move([
-      drag.at[0] + (event.clientX - drag.x) / drag.k,
-      drag.at[1] + (event.clientY - drag.y) / drag.k,
-    ]);
+    this.#at = this.#moves.move(
+      this.gripOnStage(
+        [
+          drag.at[0] + (event.clientX - drag.x) / drag.k,
+          drag.at[1] + (event.clientY - drag.y) / drag.k,
+        ],
+        this.#scale,
+        { at: drag.at, scale: this.#scale },
+      ),
+    );
+  }
+
+  /**
+   * The place nearest `at` where the grip of the paper at `scale` lies wholly on the stage, as the
+   * sheet's view now puts it: the grip is the one way to move the paper, and one past the stage's
+   * edge is out of reach. A move or a scale from a paper whose grip lies past the edge already,
+   * `from`, takes it no further out, and does not leap it in; with no `from`, as Fit's, it comes in.
+   */
+  gripOnStage(
+    at: readonly [number, number],
+    scale: number,
+    from?: { readonly at: readonly [number, number]; readonly scale: number },
+  ): readonly [number, number] {
+    const view = this.#view;
+    if (view === undefined) return at;
+    const { k } = view;
+    const half = this.#size.width * scale * 0.5;
+    const left = view.vx + GRIP.width / 2 / k;
+    const top = view.vy + GRIP.over / k;
+    const centre = within(
+      at[0] + half,
+      left,
+      view.vx + (view.width - GRIP.width / 2) / k,
+      from === undefined ? left : from.at[0] + this.#size.width * from.scale * 0.5,
+    );
+    const y = within(
+      at[1],
+      top,
+      view.vy + (view.height - GRIP.height + GRIP.over) / k,
+      from === undefined ? top : from.at[1],
+    );
+    return [centre - half, y];
   }
 
   #up(event: PointerEvent): void {
@@ -863,7 +1015,9 @@ export class TracingPaper {
     else return;
     event.preventDefault();
     // Where it lies now, not at the next frame's place(): keys pressed within one frame add up.
-    this.#at = this.#moves.move(to);
+    this.#at = this.#moves.move(
+      this.gripOnStage(to, this.#scale, { at: this.#at, scale: this.#scale }),
+    );
     this.#moves.moved();
   }
 
@@ -883,8 +1037,12 @@ export class TracingPaper {
       const { width, height } = this.#size;
       const [x, y] = this.#at;
       // Where it lies now, not at the next frame's place(): presses within one frame add up.
+      const about: readonly [number, number] = [
+        x + (width * (from - to)) / 2,
+        y + (height * (from - to)) / 2,
+      ];
       this.#resized(
-        this.#moves.resize([x + (width * (from - to)) / 2, y + (height * (from - to)) / 2], to),
+        this.#moves.resize(this.gripOnStage(about, to, { at: this.#at, scale: from }), to),
       );
     }
     if (over) this.#moves.moved();
@@ -933,14 +1091,13 @@ export class TracingPaper {
     );
     const scale = scaleOf(drag.scale + grown);
     const [x, y] = drag.at;
+    // The corner across stays, unless the grip would go past the stage's edge: then the paper does.
+    const from: readonly [number, number] = [
+      across < 0 ? x + width * (drag.scale - scale) : x,
+      down < 0 ? y + height * (drag.scale - scale) : y,
+    ];
     this.#resized(
-      this.#moves.resize(
-        [
-          across < 0 ? x + width * (drag.scale - scale) : x,
-          down < 0 ? y + height * (drag.scale - scale) : y,
-        ],
-        scale,
-      ),
+      this.#moves.resize(this.gripOnStage(from, scale, { at: drag.at, scale: drag.scale }), scale),
     );
   }
 
@@ -1107,9 +1264,13 @@ export class TracingPaper {
   }
 }
 
-/** The size of the options' letters on a paper `width` units wide, in its units. */
-function fontOf(width: number): number {
-  return (width * OPTIONS.font) / OPTIONS.across;
+/**
+ * The options' letters as the consumer sets them on the element, in 400ths of the paper's width: a
+ * number above 0, without units, or the default.
+ */
+function lettersOf(part: Element): number {
+  const letters = Number(getComputedStyle(part).getPropertyValue(OPTIONS.letters).trim());
+  return Number.isFinite(letters) && letters > 0 ? letters : OPTIONS.font;
 }
 
 /**
@@ -1170,4 +1331,12 @@ function iconOf(name: IconName): SVGSVGElement {
     icon.append(path);
   }
   return icon;
+}
+
+/**
+ * `value` kept from `low` to `high`, widened to take `was` where it lay beyond them; `low` where
+ * the two cross, as on a stage too small for the grip.
+ */
+function within(value: number, low: number, high: number, was: number): number {
+  return Math.max(Math.min(low, was), Math.min(value, Math.max(high, was)));
 }

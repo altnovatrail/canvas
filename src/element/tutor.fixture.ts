@@ -7,7 +7,7 @@ import type {
   PaperSubmission,
   TutorAct,
 } from "./index.js";
-import { GRIP_MS, paperCrop, settle } from "./pointer.fixture.js";
+import { GRIP_MS, paperCrop, pin, settle } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
 
 // What the tests of the tutor's act share: a task from paper with a stroke of the learner's and
@@ -42,6 +42,7 @@ export async function paper(
   document.body.append(element);
   made.push(element);
   element.paper = { statement: await paperCrop() };
+  pin(element);
   element.history = history;
   const grip = element.shadowRoot?.querySelector<HTMLButtonElement>("button.grip");
   await expect.poll(() => grip?.hidden, { timeout: GRIP_MS }).toBe(false);
