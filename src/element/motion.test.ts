@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { cdp } from "vitest/browser";
 import { sheetTask, workedExample } from "../core/tasks.fixture.js";
+import { ringContrast } from "./axe.fixture.js";
 import { buttonOf, devtools, paperCrop, pin, placed, settle, spacer } from "./pointer.fixture.js";
 import { inkAt, lines, paper } from "./tutor.fixture.js";
 
@@ -138,7 +139,7 @@ test.runIf(devtools)(
 );
 
 test.runIf(devtools)(
-  "the ring round an option the consumer checks stands still and half seen to whom asks for less motion, the option whole and busy",
+  "the ring round an option the consumer checks stands whole and still to whom asks for less motion, 3:1 at least against the band, the option whole and busy",
   async () => {
     const { element, root } = await placed(made, 500);
     element.paper = { statement: await paperCrop(), source: "module", options: ["7", "8", "9"] };
@@ -152,7 +153,8 @@ test.runIf(devtools)(
     expect(busy.getAttribute("aria-busy")).toBe("true");
     expect(busy.getAnimations({ subtree: true })).toEqual([]);
     const ring = getComputedStyle(busy, "::after");
-    expect([ring.animationName, ring.opacity, ring.borderTopWidth]).toEqual(["none", "0.6", "3px"]);
+    expect([ring.animationName, ring.opacity, ring.borderTopWidth]).toEqual(["none", "1", "3px"]);
+    expect(ringContrast(busy)).toBeGreaterThanOrEqual(3);
     expect(buttons.map((button) => getComputedStyle(button).opacity)).toEqual(["1", "1", "1"]);
   },
 );

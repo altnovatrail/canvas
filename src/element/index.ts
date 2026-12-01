@@ -662,7 +662,7 @@ canvas {
 }
 @keyframes novatrail-scan { from { left: -30%; } to { left: 100%; } }
 @keyframes novatrail-spin { to { transform: rotate(360deg); } }
-@keyframes novatrail-checking { 0%, 100% { opacity: 0; } 50% { opacity: 0.6; } }
+@keyframes novatrail-checking { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 .tracing-frame {
   border: 1.5px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: var(--round, 6px);
 }
@@ -767,13 +767,13 @@ canvas {
 .tracing-choices .options[data-solved] button:not([data-verdict="correct"]) { opacity: 0.4; }
 .tracing-choices .options button[aria-disabled="true"] { cursor: default; }
 /* The option chosen while the consumer checks it, as chosen still: a ring of the accent round it,
-   3 wide and 3 off its edge, which pulses to whom motion is no harm and stands half seen otherwise.
+   3 wide and 3 off its edge, which pulses to whom motion is no harm and stands whole otherwise.
    The ring alone fades, so the option's words keep their contrast. */
 .tracing-choices .options button[aria-busy="true"] { position: relative; }
 .tracing-choices .options button[aria-busy="true"]::after {
   content: ""; position: absolute; inset: -6px; box-sizing: border-box;
   border: 3px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: calc(1.333em + 6px);
-  opacity: 0.6; pointer-events: none;
+  pointer-events: none;
 }
 /* Select's marks, dashed in the accent over a light wash of it, as thin at any zoom; and its bar of
    glass over them, which the element places. */
@@ -907,7 +907,7 @@ canvas {
   /* The ring of the option checked in the system's colour, whole and still, as far off the option's
      border as it is off its edge without one. */
   .tracing-choices .options button[aria-busy="true"]::after {
-    inset: -7px; border-color: Highlight; border-radius: calc(1.333em + 7px); opacity: 1;
+    inset: -7px; border-color: Highlight; border-radius: calc(1.333em + 7px);
     animation: none;
   }
   .tracing-choices :is(.reveal, .options button):focus-visible { outline-color: Highlight; }
@@ -2096,7 +2096,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * Whether the consumer checks the option chosen, `chosen`: while it does and that option has no
-   * verdict, a ring round it pulses quietly — still and half seen to whom asks for less motion —,
+   * verdict, a ring round it pulses quietly — whole and still to whom asks for less motion —,
    * the option itself as chosen, busy, and no option tells an `optiontap`, though none looks
    * disabled. `false` as a task from paper or other options come, and the verdict on the option
    * chosen, or a correct one, sets it `false` again, whether the consumer does or not. It sends no

@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { sheetTask } from "../core/tasks.fixture.js";
-import { axeOf, contrast, KINDS, WORKBOOK_INCOMPLETE } from "./axe.fixture.js";
+import { axeOf, contrast, KINDS, ringContrast, WORKBOOK_INCOMPLETE } from "./axe.fixture.js";
 import { buttonOf, hand, level, placed, rest, settle } from "./pointer.fixture.js";
 
 const made: HTMLElement[] = [];
@@ -288,4 +288,14 @@ test("a bar taller than the band it stands in scrolls inside its glass and is st
   const glass = row.getBoundingClientRect();
   expect(box?.top).toBeGreaterThanOrEqual(glass.top - 0.5);
   expect(box?.bottom).toBeLessThanOrEqual(glass.bottom + 0.5);
+});
+
+test("the ring round an option the consumer checks, at its fullest, has a contrast of 3:1 at least to the band it lies on", async () => {
+  const kind = KINDS.find(({ name }) => name.endsWith("its ring at its fullest"));
+  if (kind === undefined) throw new Error("no kind of an option checked");
+  const element = await kind.put(made);
+  const option = element.shadowRoot?.querySelector('.tracing-choices [aria-busy="true"]');
+  if (!option) throw new Error("no option checked");
+  expect(getComputedStyle(option, "::after").opacity).toBe("1");
+  expect(ringContrast(option)).toBeGreaterThanOrEqual(3);
 });

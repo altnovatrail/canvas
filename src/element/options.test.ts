@@ -551,12 +551,12 @@ test("while the consumer checks the option chosen, a ring round it pulses, the o
   expect([first, third]).toEqual([chosen[0], chosen[2]]);
   const [one, two, three] = buttons();
   if (!one || !two || !three) throw new Error("no options");
-  // The ring's opacity runs from nothing up to 0.6 and back; the option's own stays whole.
+  // The ring's opacity runs from nothing up to whole and back; the option's own stays whole.
   const pulse = two.getAnimations({ subtree: true })[0];
   if (pulse === undefined) throw new Error("the ring does not pulse");
   pulse.pause();
   pulse.currentTime = 600;
-  expect(Number(getComputedStyle(two, "::after").opacity)).toBeCloseTo(0.6, 2);
+  expect(getComputedStyle(two, "::after").opacity).toBe("1");
   pulse.currentTime = 0;
   expect(getComputedStyle(two, "::after").opacity).toBe("0");
   expect(getComputedStyle(two).opacity).toBe("1");
