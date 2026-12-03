@@ -3,6 +3,7 @@ import { cdp } from "vitest/browser";
 import { sheetTask, workedExample } from "../core/tasks.fixture.js";
 import { ringContrast } from "./axe.fixture.js";
 import { buttonOf, devtools, paperCrop, pin, placed, settle, spacer } from "./pointer.fixture.js";
+import { probe } from "./probe.js";
 import { inkAt, lines, paper } from "./tutor.fixture.js";
 
 // Motion and the learner's wish for less of it (WCAG 2.3.3, which spec's standard of UI packages
@@ -135,6 +136,25 @@ test.runIf(devtools)(
     await settle();
     expect(inkAt(element, 350, 120)).toBe(true);
     expect(inkAt(element, 350, 120 + 39 * 6)).toBe(true);
+  },
+);
+
+test.runIf(devtools)(
+  "moves the view to the tutor's act beyond the part in sight at once, and draws it there by the next frame",
+  async () => {
+    const { element } = await paper(made);
+    const drawing = await element.exportForDrawing();
+    const y = drawing.submission.crop.sheetBox[2] + 400;
+    const before = probe(element).view?.vy ?? 0;
+    const done = element.drawTutor(drawing.submission, lines(drawing.submission, y, 2));
+    expect(probe(element).view?.vy).toBeGreaterThan(before);
+    const first = await Promise.race([
+      done.then(() => "drawn"),
+      new Promise((resolve) => requestAnimationFrame(() => resolve("a frame"))),
+    ]);
+    expect(first).toBe("drawn");
+    await settle();
+    expect(inkAt(element, 350, y)).toBe(true);
   },
 );
 
