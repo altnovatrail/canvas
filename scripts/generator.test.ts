@@ -14,7 +14,7 @@ import { temporary } from "./folders.fixture.ts";
 import { buildGenerator, fileName, header } from "./generator.ts";
 import { moduleDigests, writeModuleSamples } from "./synthetic-module.ts";
 
-/** check-board 0.2.0 of the release of modules the tree holds, which ci-licenses verifies. */
+/** check-board 0.3.0 of the release of modules the tree holds, which ci-licenses verifies. */
 const PACKAGE = fileURLToPath(MODULE_PACKAGE);
 
 /** The calls ci-licenses makes: one sample of each task of the package, seeds 201 to 211. */

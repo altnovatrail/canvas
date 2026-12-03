@@ -17,12 +17,12 @@ bin := "node_modules/.bin"
 
 # The release of tutor whose file of open tasks, in tasks/, the synthetic samples answer: the tag of
 # TUTOR_FILE in src/eval/tasks.ts, which scripts/synthetic.test.ts holds this to.
-tutor_tag := "v0.1.70"
+tutor_tag := "v0.1.71"
 
 # The release of spec whose file of the legal texts, in tasks/spec-<tag>/, the samples page takes
 # its sets of texts from: the tag spec/ stands on, and LEGAL_FILE's in scripts/legal.ts, which
 # scripts/legal.test.ts holds this to. ci-licenses verifies the file.
-spec_tag := "v0.24.0"
+spec_tag := "v0.24.2"
 legal_file := "legal-3.tar.gz"
 
 # The release of modules whose package of check-board, in tasks/modules-<tag>/, ci-licenses writes
@@ -30,11 +30,11 @@ legal_file := "legal-3.tar.gz"
 # package's inventory to the index's digest of it, as moduleTasksOf holds server.json to the
 # inventory. The package of english-essays beside it, whose essays the tests hold to the
 # digests module-kit gives their open views, is held to the index the same way.
-modules_tag := "v0.2.21"
+modules_tag := "v0.2.23"
 module_id := "novatrail/check-board"
-module_version := "0.2.0"
+module_version := "0.3.0"
 module_package := "tasks/modules-" + modules_tag + "/novatrail-check-board-" + module_version
-essays_version := "0.3.0"
+essays_version := "0.4.0"
 essays_package := "tasks/modules-" + modules_tag + "/novatrail-english-essays-" + essays_version
 
 # The release of modules whose tasks the samples page carries for an eval set, the release of
@@ -43,8 +43,8 @@ essays_package := "tasks/modules-" + modules_tag + "/novatrail-english-essays-" 
 # the copy in tasks/modules-<tag>/ is what that module-kit wrote of that release with
 # those seeds, which just modules-open writes and ci-licenses holds it to. MODULES_FILE in
 # src/eval/tasks.ts has the tag and the seeds too, and scripts/modules.test.ts holds them to these.
-page_modules_tag := "v0.2.21"
-module_kit_tag := "v0.4.0"
+page_modules_tag := "v0.2.23"
+module_kit_tag := "v0.5.0"
 open_seeds := "1 2 3 4 5"
 
 # Run the five checks CI runs, before a pull request.
