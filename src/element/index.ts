@@ -2892,10 +2892,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * How far the view moves, across and down in units, to bring the whole act into the part in
    * sight the last drawing's crop was cut of, or all of it should that leave nothing: none while
    * the act is in it, else by the least that holds the act with `TUTOR.gap` round it — its top
-   * and its left first, should it be larger. An act larger than that part, which marks strokes in
-   * the crop and writes on the free sheet beyond it, is brought in by what it writes beyond the
-   * crop: the new writing is what the grown-up has not seen. None when the element is not laid
-   * out.
+   * and its left first, should it be larger. None when the element is not laid out.
    */
   #shiftTo(act: TutorAct, context: DrawingContext): readonly [number, number] | undefined {
     const screen = this.#view();
@@ -2906,8 +2903,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       }
     }
     if (screen === undefined || points.length === 0) return undefined;
-    const [ymin, xmin, ymax, xmax] = context.crop.sheetBox;
-    const beyond = points.filter(({ x, y }) => x > xmax || y > ymax || x < xmin || y < ymin);
     const { k, vx, vy, width, height } = screen;
     const insets = this.#drawingInsets;
     const sides =
@@ -2916,17 +2911,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       height - insets.top - insets.bottom > 0
         ? insets
         : { left: 0, top: 0, right: 0, bottom: 0 };
-    const whole = boxOf(points);
-    const fits = (min: number, max: number, from: number, to: number) =>
-      max - min + 2 * TUTOR.gap <= to - from;
-    const box =
-      beyond.length > 0 &&
-      !(
-        fits(whole.minX, whole.maxX, vx + sides.left / k, vx + (width - sides.right) / k) &&
-        fits(whole.minY, whole.maxY, vy + sides.top / k, vy + (height - sides.bottom) / k)
-      )
-        ? boxOf(beyond)
-        : whole;
+    const box = boxOf(points);
     const by = (min: number, max: number, from: number, to: number) => {
       if (min >= from && max <= to) return 0;
       if (min - TUTOR.gap < from || max - min + 2 * TUTOR.gap > to - from) {
@@ -2947,11 +2932,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (this.#panning !== undefined) cancelAnimationFrame(this.#panning);
     this.#panning = undefined;
     const viewport = this.#viewport;
+    const port = clientBoxOf(viewport);
     const left = viewport.scrollLeft;
     const top = viewport.scrollTop;
-    // The scroll counts in the layout's pixels, as the sheet's scale does.
-    const across = dx * this.#k;
-    const down = dy * this.#k;
+    const across = (dx * this.#k) / port.across;
+    const down = (dy * this.#k) / port.down;
     const at = (share: number) => {
       viewport.scrollLeft = left + across * share;
       viewport.scrollTop = top + down * share;
@@ -3400,8 +3385,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * The drawing of the tutor's strokes begins, by their lengths on the sheet — `by` the tracing
    * paper's scale, for those on it: none for none, or with reduced motion, or off the page. It
-   * waits `delay` ms first, while the view moves to it, and the scroll's repaints cut it short
-   * for `DRAWING_SLACK` ms more, which the move's last frame may come within.
+   * waits `delay` ms first, while the view moves to it, and a little more for that scroll's
+   * last frame.
    */
   #startDrawing(
     strokes: readonly { readonly id: number; readonly points: readonly Point[] }[],
@@ -3434,9 +3419,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * paint whole of it, the next paints at once.
    */
   #endDrawing(): void {
-    // An undo, a clearing, a new history or another act: the view no longer moves to what was.
-    if (this.#panning !== undefined) cancelAnimationFrame(this.#panning);
-    this.#panning = undefined;
     const drawing = this.#drawing;
     if (drawing === undefined) return;
     this.#drawing = undefined;
@@ -4443,9 +4425,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * gesture, not within this one. The steps of an event add up, and its end scrolls them at once.
    */
   #scroll(dx: number, dy: number, fresh: boolean): void {
-    // The fingers take the view over from its move to the tutor's act.
-    if (this.#panning !== undefined) cancelAnimationFrame(this.#panning);
-    this.#panning = undefined;
     if (fresh) {
       this.#latch = undefined;
       this.#latchAcross = undefined;

@@ -159,9 +159,7 @@ interface Mapping {
  * `TUTOR.gap` under the lowest box that reaches below its bottom edge there, or from that edge;
  * to its right, across its height, the same from its right edge. Each runs to the edge of the reach
  * or `TUTOR.band` times the crop's longer edge on, whichever is nearer; a band shorter than
- * `TUTOR.shortest` units, or one that begins past `TUTOR.bandEnd` px, is none, and one that
- * reaches further ends there. A band that runs to the reach ends a pixel short of it, so that
- * no point of it rounds off the sheet.
+ * `TUTOR.shortest` units, or one past `TUTOR.bandEnd` px, is none.
  */
 export function freeRoomOf(
   crop: Pick<CropNumbers, "sheetBox" | "width" | "height">,
@@ -184,8 +182,7 @@ export function freeRoomOf(
     const stop = Math.min(reach, start + longest / perUnit);
     if (stop - start < TUTOR.shortest) return undefined;
     const from = Math.ceil((start - origin) * perUnit);
-    const end = Math.floor((stop - origin) * perUnit) - (stop === reach ? 1 : 0);
-    const to = Math.min(end, TUTOR.bandEnd);
+    const to = Math.min(Math.floor((stop - origin) * perUnit), TUTOR.bandEnd);
     return to > from ? Object.freeze({ from, to }) : undefined;
   };
   const below = band(ymax, ymin, crop.height / (ymax - ymin), REACH.height, (box) =>

@@ -545,7 +545,7 @@ describe("the free sheet beyond the drawing's crop", () => {
 
   test("ends at the reach, and is none when too little is left there", () => {
     const low = { sheetBox: [13500, 0, 13900, 500] as const, width: 1000, height: 800 };
-    expect(freeRoomOf(low, []).below).toEqual({ from: 800, to: 2 * (14000 - 13500) - 1 });
+    expect(freeRoomOf(low, []).below).toEqual({ from: 800, to: 2 * (14000 - 13500) });
     expect(freeRoomOf(low, [box(0, 13900, 500, 13930)]).below).toBeUndefined();
     const far = { sheetBox: [0, 9900, 400, 9990] as const, width: 225, height: 1000 };
     expect(freeRoomOf(far, []).right).toBeUndefined();

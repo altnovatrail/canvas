@@ -439,19 +439,3 @@ test("moves the view nowhere for an act in sight", async () => {
   expect(probe(element).view?.vy).toBe(before?.vy);
   expect(probe(element).view?.vx).toBe(before?.vx);
 });
-
-test("brings in what an act larger than the part in sight writes beyond the crop, not its marks in it", async () => {
-  const { element } = await paper(made);
-  const drawing = await element.exportForDrawing();
-  const [, , ymax] = drawing.submission.crop.sheetBox;
-  const y = ymax + 900;
-  const mark = lines(drawing.submission, 200, 1).strokes;
-  const writing = lines(drawing.submission, y, 3).strokes;
-  await element.drawTutor(drawing.submission, { strokes: [...mark, ...writing], erase: [] });
-  await settle();
-  const after = probe(element).view;
-  if (after === undefined) throw new Error("the element is not laid out");
-  expect(after.vy).toBeLessThan(y);
-  expect(after.vy + 600 / after.k).toBeGreaterThanOrEqual(y + 12);
-  expect(inkAt(element, 350, y)).toBe(true);
-});
