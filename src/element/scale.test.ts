@@ -1,7 +1,17 @@
 import { afterEach, expect, test } from "vitest";
 import type { View } from "../core/screen.js";
 import { NovatrailCanvas, type TracingState } from "./index.js";
-import { at, buttonOf, iconOf, paperCrop, pin, press, settle } from "./pointer.fixture.js";
+import {
+  accessibilityTree,
+  at,
+  buttonOf,
+  devtools,
+  iconOf,
+  paperCrop,
+  pin,
+  press,
+  settle,
+} from "./pointer.fixture.js";
 import { probe } from "./probe.js";
 
 // The tracing paper's scale and the reading of its statement, as the mockup's
@@ -576,4 +586,83 @@ test("a task of a module says so above the paper, shows its picture and offers n
   expect(() => {
     element.paper = { statement, source: "book" } as never;
   }).toThrow(TypeError);
+});
+
+test("a task toward the goal names its item on the sign after its words, one line no wider than the paper", async () => {
+  const { element, grip, frame, sign, changes } = await paper(320);
+  const statement = element.paper?.statement;
+  if (statement === undefined) throw new Error("no paper");
+  element.paper = { statement, source: "module", goal: "Goal 1 · Logic and reasoning" };
+  choose(grip);
+  await settle();
+  const words = sign.querySelector<HTMLElement>(".words");
+  const goal = sign.querySelector<HTMLElement>(".goal");
+  if (words === null || goal === null) throw new Error("no sign");
+  expect(sign.textContent).toBe("Task of the module· Goal 1 · Logic and reasoning");
+  expect(goal.hidden).toBe(false);
+  expect(getComputedStyle(goal).color).toBe("rgb(0, 88, 184)");
+  expect(goal.getBoundingClientRect().left).toBeGreaterThan(words.getBoundingClientRect().right);
+  // The sign is out of the accessibility tree: the grip tells the item.
+  const described = grip.getAttribute("aria-describedby");
+  expect(element.shadowRoot?.getElementById(described ?? "")?.textContent).toBe(
+    "Goal 1 · Logic and reasoning",
+  );
+  if (devtools) {
+    const nodes = await accessibilityTree();
+    const gripNode = nodes.find((node) => node.name?.value === "Move the task");
+    expect(gripNode?.description?.value).toBe("Goal 1 · Logic and reasoning");
+  }
+  // The goal no longer holds the item while the task is open: the sign changes, the paper stays.
+  const before = changes.length;
+  element.paper = { statement, source: "module", goal: "Logic and reasoning" };
+  expect(goal.textContent).toBe("· Logic and reasoning");
+  // An item longer than the paper is wide is cut short; the sign's words and its line stay whole.
+  element.paper = {
+    statement,
+    source: "module",
+    goal: "Goal 3 · Reasoning about the symmetry of figures drawn on squared paper, at length",
+  };
+  await settle();
+  const paperBox = frame.getBoundingClientRect();
+  const signBox = sign.getBoundingClientRect();
+  expect(signBox.width).toBeLessThanOrEqual(paperBox.width + 0.5);
+  expect(signBox.height).toBe(24);
+  expect(getComputedStyle(goal).textOverflow).toBe("ellipsis");
+  expect(goal.scrollWidth).toBeGreaterThan(goal.clientWidth);
+  expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
+  expect(changes.length).toBe(before);
+  // A paper narrower than the sign's words: the item gives way, the words stay whole.
+  element.paper = { statement: await paperCrop(40, 40), source: "module", goal: "Goal 1 · Logic" };
+  await settle();
+  element.tracing = { at: [180, 60], hidden: false, scale: 0.4 };
+  const cover = element.shadowRoot?.querySelector(".tracing-cover");
+  // The new crop is read before the paper and its sign come back into sight at the new scale.
+  await expect
+    .poll(() => {
+      const wordsWidth = words.getBoundingClientRect().width;
+      return wordsWidth > 0 && (cover?.getBoundingClientRect().width ?? Infinity) < wordsWidth;
+    })
+    .toBe(true);
+  await settle();
+  expect(goal.clientWidth).toBeLessThan(goal.scrollWidth);
+  expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
+  expect(sign.getBoundingClientRect().right).toBeGreaterThanOrEqual(
+    words.getBoundingClientRect().right + 10,
+  );
+  // A task toward none: the sign's words alone, as wide as they are.
+  element.paper = { statement: element.paper.statement, source: "module" };
+  await settle();
+  expect(goal.hidden).toBe(true);
+  expect(sign.textContent).toBe("Task of the module");
+  expect(sign.style.maxWidth).toBe("");
+  expect(grip.hasAttribute("aria-describedby")).toBe(false);
+  for (const given of [
+    { statement, goal: "Goal 1 · Logic" },
+    { statement, source: "module", goal: " " },
+    { statement, source: "module", goal: 1 },
+  ]) {
+    expect(() => {
+      element.paper = given as never;
+    }, JSON.stringify(given.goal)).toThrow(TypeError);
+  }
 });

@@ -162,6 +162,7 @@ import {
 import {
   boxOnSheet,
   chosenOf,
+  goalOf,
   isPaperGrid,
   keptOn,
   layOver,
@@ -214,7 +215,7 @@ import { type Corner, Selection } from "./selection.js";
 import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
 import { type DemoControls, type RowKind, Tools } from "./tools.js";
-import { ABOVE, TracingPaper } from "./tracing.js";
+import { ABOVE, SIGN, TracingPaper } from "./tracing.js";
 
 /**
  * The types of the contract of canvas and app are spec's: the element as
@@ -691,14 +692,19 @@ canvas {
 .tracing-frame .bl, .selection-grips .bl { left: 0; top: 100%; cursor: nesw-resize; }
 .tracing-frame .br, .selection-grips .br { left: 100%; top: 100%; cursor: nwse-resize; }
 .stage > .tracing-sign {
-  inset: 0 auto auto 0; width: auto; height: 24px; box-sizing: border-box; padding: 0 10px;
-  display: flex; align-items: center; gap: 6px; border-radius: 999px; white-space: nowrap;
+  inset: 0 auto auto 0; width: auto; height: 24px; box-sizing: border-box;
+  padding: 0 ${SIGN.padding}px; display: flex; align-items: center; gap: ${SIGN.gap}px;
+  border-radius: 999px; white-space: nowrap;
   font-size: 12px; font-weight: 600; background: #f2f2f2; color: #6e6e73;
+}
+.tracing-sign > * { flex: none; }
+.tracing-sign > .goal {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #0058b8;
 }
 .stage > .tracing-sign[data-shows="busy"], .stage > .tracing-sign[data-shows="text"] {
   background: #e5f0ff; color: #0058b8;
 }
-.tracing-sign svg { display: block; width: 12px; height: 12px; fill: currentColor; }
+.tracing-sign svg { display: block; width: ${SIGN.icon}px; height: ${SIGN.icon}px; fill: currentColor; }
 .spinner {
   display: block; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%;
   border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor;
@@ -2034,7 +2040,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * `source` "module", has an opaque paper and may have `options`: behind one button on the paper
    * under its picture, which shows them in its place, none chosen (`chosen`) and none judged
    * (`optionVerdicts`) as they come; another crop shuts them behind the button again. Options on
-   * another task, fewer than two or a text of white space alone are a TypeError.
+   * another task, fewer than two or a text of white space alone are a TypeError. Its `goal`, the
+   * item of the goal the engine chose it toward, follows the sign's words; the same crop with
+   * another goal changes the sign alone. A goal on another task, or blank, is a TypeError.
    */
   get paper(): PaperTask | undefined {
     return this.#paper;
@@ -2053,6 +2061,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#tracing = undefined;
       this.#reading = undefined;
       this.#tracingPaper.reading = undefined;
+      this.#tracingPaper.goal = undefined;
       this.#offer(undefined);
       this.#tracingPaper.show(undefined, () => {});
       this.#whole = false;
@@ -2081,7 +2090,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       throw new TypeError(`paper.source: "photo" or "module", not ${String(source)}`);
     }
     const options = optionsOf(paper.options, source);
+    const goal = goalOf(paper.goal, source);
     this.#tracingPaper.source = source;
+    this.#tracingPaper.goal = goal;
     // A consumer that renders the same crop anew in a new object keeps the paper where it lies, and
     // the choice among the same options.
     if (this.#paper?.statement === statement) {
