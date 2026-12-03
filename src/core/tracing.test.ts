@@ -11,6 +11,7 @@ import { paperWorkForCheck } from "./submission.js";
 import {
   boxOnSheet,
   chosenOf,
+  goalOf,
   grayOf,
   isPaperGrid,
   keptOn,
@@ -118,6 +119,19 @@ describe("the options of a task of a module", () => {
       undefined,
     ]) {
       expect(() => verdictsOf(value, 3), JSON.stringify(value)).toThrow(/optionVerdicts/);
+    }
+  });
+});
+
+describe("the item of the goal on a task of a module", () => {
+  test("is a task of a module's alone, a text not blank, as the consumer gave it", () => {
+    expect(goalOf("Goal 1 · Logic and reasoning", "module")).toBe("Goal 1 · Logic and reasoning");
+    expect(goalOf(" Logic ", "module")).toBe(" Logic ");
+    expect(goalOf(undefined, "module")).toBeUndefined();
+    expect(goalOf(undefined, "photo")).toBeUndefined();
+    expect(() => goalOf("Goal 1 · Logic", "photo")).toThrow(/a task of a module's alone/);
+    for (const value of ["", " \n\u00a0", 1, null, ["Goal 1"], { goal: "Goal 1" }]) {
+      expect(() => goalOf(value, "module"), JSON.stringify(value)).toThrow(TypeError);
     }
   });
 });
