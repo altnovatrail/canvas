@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { toCrop } from "../core/tutor.js";
+import { TUTOR, toCrop } from "../core/tutor.js";
 import type { ExportedPaper, HistoryChange, HistoryEvent, TutorAct } from "./index.js";
 import { at, buttonOf, settle } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
@@ -370,4 +370,88 @@ test("gives no drawing's crop without a task from paper: a TypeError at once", (
   made.push(bare);
   expect(() => bare.exportForDrawing()).toThrow(TypeError);
   expect(() => bare.cropStrokes(written as never)).toThrow(TypeError);
+});
+
+test("gives the free sheet below the drawing's crop and to its right, past the ink that runs beyond it", async () => {
+  const { element } = await paper(made);
+  const drawing = await element.exportForDrawing();
+  const { crop } = drawing.submission;
+  const [ymin, , ymax] = crop.sheetBox;
+  const below = drawing.free?.below;
+  const right = drawing.free?.right;
+  if (below === undefined || right === undefined) throw new Error("no free sheet");
+  expect(below.from).toBeGreaterThanOrEqual(crop.height);
+  expect(below.to - below.from).toBeLessThanOrEqual(TUTOR.band * Math.max(crop.width, crop.height));
+  expect(right.from).toBeGreaterThanOrEqual(crop.width);
+  // A stroke that runs from the crop far below its bottom edge: the band begins past it.
+  element.history = [
+    {
+      kind: "write",
+      t: 100,
+      stroke: {
+        id: 1,
+        kind: "pen",
+        points: [
+          { x: 120, y: ymax - 40, t: 0, p: 0.5 },
+          { x: 140, y: ymax + 300, t: 100, p: 0.5 },
+        ],
+      },
+    },
+  ];
+  await settle();
+  const past = await element.exportForDrawing();
+  const scale = past.submission.crop.height / (past.submission.crop.sheetBox[2] - ymin);
+  expect(past.free?.below?.from).toBeGreaterThanOrEqual((ymax + 300 + TUTOR.gap - ymin) * scale);
+});
+
+test("moves the view to an act beyond the part in sight before it draws it, and draws it whole there", async () => {
+  const { element } = await paper(made);
+  const drawing = await element.exportForDrawing();
+  const [, , ymax] = drawing.submission.crop.sheetBox;
+  const y = ymax + 400;
+  const before = probe(element).view;
+  if (before === undefined) throw new Error("the element is not laid out");
+  const start = performance.now();
+  const done = element.drawTutor(drawing.submission, lines(drawing.submission, y, 3));
+  await new Promise((resolve) => setTimeout(resolve, TUTOR.pan / 2));
+  // Halfway through the move nothing of the act is drawn yet, and the drawing goes on.
+  const moving = probe(element).view;
+  expect(moving?.vy).toBeGreaterThan(before.vy);
+  await done;
+  expect(performance.now() - start).toBeGreaterThanOrEqual(TUTOR.pan);
+  await settle();
+  const after = probe(element).view;
+  if (after === undefined) throw new Error("the element is not laid out");
+  // The act and the gap round it are in sight now, and the view went no further.
+  expect(after.vy).toBeGreaterThan(before.vy);
+  expect(after.vy + 600 / after.k).toBeGreaterThanOrEqual(y + 2 * 6 + TUTOR.gap - 1);
+  expect(after.vy + 600 / after.k).toBeLessThan(y + 2 * 6 + TUTOR.gap + 20);
+  expect(inkAt(element, 350, y)).toBe(true);
+  expect(inkAt(element, 350, y + 12)).toBe(true);
+});
+
+test("moves the view nowhere for an act in sight", async () => {
+  const { element } = await paper(made);
+  const drawing = await element.exportForDrawing();
+  const before = probe(element).view;
+  await element.drawTutor(drawing.submission, lines(drawing.submission, 300, 2));
+  await settle();
+  expect(probe(element).view?.vy).toBe(before?.vy);
+  expect(probe(element).view?.vx).toBe(before?.vx);
+});
+
+test("brings in what an act larger than the part in sight writes beyond the crop, not its marks in it", async () => {
+  const { element } = await paper(made);
+  const drawing = await element.exportForDrawing();
+  const [, , ymax] = drawing.submission.crop.sheetBox;
+  const y = ymax + 900;
+  const mark = lines(drawing.submission, 200, 1).strokes;
+  const writing = lines(drawing.submission, y, 3).strokes;
+  await element.drawTutor(drawing.submission, { strokes: [...mark, ...writing], erase: [] });
+  await settle();
+  const after = probe(element).view;
+  if (after === undefined) throw new Error("the element is not laid out");
+  expect(after.vy).toBeLessThan(y);
+  expect(after.vy + 600 / after.k).toBeGreaterThanOrEqual(y + 12);
+  expect(inkAt(element, 350, y)).toBe(true);
 });

@@ -162,6 +162,7 @@ import {
 import {
   boxOnSheet,
   chosenOf,
+  goalOf,
   isPaperGrid,
   keptOn,
   layOver,
@@ -192,8 +193,11 @@ import {
   drawingContextOf,
   drawingCropOf,
   drawnPart,
+  freeRoomOf,
+  fromCrop,
   lengthOf,
   type Timing,
+  TUTOR,
   type TutorAct,
   timingsOf,
   tutorPlanOf,
@@ -211,7 +215,7 @@ import { type Corner, Selection } from "./selection.js";
 import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
 import { type DemoControls, type RowKind, Tools } from "./tools.js";
-import { ABOVE, TracingPaper } from "./tracing.js";
+import { ABOVE, SIGN, TracingPaper } from "./tracing.js";
 
 /**
  * The types of the contract of canvas and app are spec's: the element as
@@ -688,14 +692,19 @@ canvas {
 .tracing-frame .bl, .selection-grips .bl { left: 0; top: 100%; cursor: nesw-resize; }
 .tracing-frame .br, .selection-grips .br { left: 100%; top: 100%; cursor: nwse-resize; }
 .stage > .tracing-sign {
-  inset: 0 auto auto 0; width: auto; height: 24px; box-sizing: border-box; padding: 0 10px;
-  display: flex; align-items: center; gap: 6px; border-radius: 999px; white-space: nowrap;
+  inset: 0 auto auto 0; width: auto; height: 24px; box-sizing: border-box;
+  padding: 0 ${SIGN.padding}px; display: flex; align-items: center; gap: ${SIGN.gap}px;
+  border-radius: 999px; white-space: nowrap;
   font-size: 12px; font-weight: 600; background: #f2f2f2; color: #6e6e73;
+}
+.tracing-sign > * { flex: none; }
+.tracing-sign > .goal {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #0058b8;
 }
 .stage > .tracing-sign[data-shows="busy"], .stage > .tracing-sign[data-shows="text"] {
   background: #e5f0ff; color: #0058b8;
 }
-.tracing-sign svg { display: block; width: 12px; height: 12px; fill: currentColor; }
+.tracing-sign svg { display: block; width: ${SIGN.icon}px; height: ${SIGN.icon}px; fill: currentColor; }
 .spinner {
   display: block; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%;
   border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor;
@@ -1068,6 +1077,8 @@ type Pixels = readonly [number, number, number, number];
 interface Drawing {
   readonly timings: ReadonlyMap<number, Timing>;
   readonly start: number;
+  /** Till when, on the page's clock, the view moves to the act: a scroll then cuts nothing short. */
+  readonly held: number;
   readonly end: number;
   readonly parts: Map<number, { readonly share: number; readonly stroke: Stroke | undefined }>;
   readonly painted: Map<number, Stroke | undefined>;
@@ -1367,6 +1378,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * `fresh` till a frame has painted it.
    */
   #drawing: Drawing | undefined;
+  /**
+   * Where the drawing's last crop lay in the element, in CSS px in from each of its sides: the
+   * part in sight `drawTutor` brings the act into. None when the element was not laid out.
+   */
+  #drawingInsets: Required<DrawingCover> | undefined;
+  /** The view moving to the tutor's act: its frame's request, till it is there. */
+  #panning: number | undefined;
   /** Select's shape under way: its pointer, its layer, and its points in the layer's units. */
   #selecting: Selecting | undefined;
   /** The strokes Select took, all of one layer, by their IDs in the sheet's order. */
@@ -2022,7 +2040,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * `source` "module", has an opaque paper and may have `options`: behind one button on the paper
    * under its picture, which shows them in its place, none chosen (`chosen`) and none judged
    * (`optionVerdicts`) as they come; another crop shuts them behind the button again. Options on
-   * another task, fewer than two or a text of white space alone are a TypeError.
+   * another task, fewer than two or a text of white space alone are a TypeError. Its `goal`, the
+   * item of the goal the engine chose it toward, follows the sign's words; the same crop with
+   * another goal changes the sign alone. A goal on another task, or blank, is a TypeError.
    */
   get paper(): PaperTask | undefined {
     return this.#paper;
@@ -2041,6 +2061,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#tracing = undefined;
       this.#reading = undefined;
       this.#tracingPaper.reading = undefined;
+      this.#tracingPaper.goal = undefined;
       this.#offer(undefined);
       this.#tracingPaper.show(undefined, () => {});
       this.#whole = false;
@@ -2069,7 +2090,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       throw new TypeError(`paper.source: "photo" or "module", not ${String(source)}`);
     }
     const options = optionsOf(paper.options, source);
+    const goal = goalOf(paper.goal, source);
     this.#tracingPaper.source = source;
+    this.#tracingPaper.goal = goal;
     // A consumer that renders the same crop anew in a new object keeps the paper where it lies, and
     // the choice among the same options.
     if (this.#paper?.statement === statement) {
@@ -2680,6 +2703,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const screen = this.#view();
     if (screen === undefined || !(screen.width > 0 && screen.height > 0)) {
       const page = { minX: 0, minY: 0, maxX: SHEET.width, maxY: SHEET.height };
+      this.#drawingInsets = undefined;
       return this.#drawingOf(paper, tracing, this.#work, page);
     }
     const { k, vx, vy, width, height } = screen;
@@ -2717,6 +2741,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const roomy =
       (free.maxX - free.minX) * k >= COVER_LEAST && (free.maxY - free.minY) * k >= COVER_LEAST;
     const region = roomy ? free : inSight(0, 0, 0, 0);
+    this.#drawingInsets = {
+      left: Math.max(0, (region.minX - vx) * k),
+      top: Math.max(0, (region.minY - vy) * k),
+      right: Math.max(0, width - (region.maxX - vx) * k),
+      bottom: Math.max(0, height - (region.maxY - vy) * k),
+    };
     return this.#drawingOf(paper, tracing, this.#work, region);
   }
 
@@ -2793,10 +2823,23 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const placed = strokes.map((stroke) => this.#onSheet(stroke, tracing));
     const onPaper = { at: tracing.at, scale: by, onTracing: (id: number) => work.onTracing(id) };
     const submission = drawingSubmissionOf(placed, onPaper, tracing, crop);
+    const boxes: Box[] = placed.map((stroke) => {
+      const box = boxOf(stroke.points);
+      const reach = reachOf(stroke);
+      return {
+        minX: box.minX - reach,
+        minY: box.minY - reach,
+        maxX: box.maxX + reach,
+        maxY: box.maxY + reach,
+      };
+    });
+    // The tracing paper, shown or hidden: shown again, it would cover what was written under it.
+    boxes.push(tracingRect(tracing.at, scaled(size, by)));
     return Object.freeze({
       statement: paper.statement,
       png: blobOf(encodePNG(pixels, width, height, 3)),
       submission,
+      free: freeRoomOf(crop, boxes),
     });
   }
 
@@ -2819,7 +2862,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * the drawing read, in one action that an undo takes back whole: the strokes it takes off, and
    * its strokes after every other, new IDs, liners of its colours, laid from the crop's pixels
    * onto the sheet, or onto the tracing paper from its corner when the context's paper was shown
-   * and every point of the act lies on it.
+   * and every point of the act lies on it. When the act is not all in the part in sight that the
+   * last drawing's crop was cut of, the view first moves by the least that brings it there, a gap
+   * kept round it — in `TUTOR.pan` ms, its own scroll cutting nothing short, or at once with
+   * reduced motion or off the page —, and stays there.
    * It sends `historychange` at once. Its strokes are drawn one after another, each along its
    * length at a hand's speed, all of it within 3 s, and at once with reduced motion or off the
    * page; the promise resolves once the last is drawn. An undo, a clearing, an eraser, a new
@@ -2842,10 +2888,97 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const first = this.#recorder.reserve(plan.strokes.length);
     const drafts = plan.strokes.map((stroke, k) => ({ id: first + k, ...stroke }));
     if (!work.tutor(drafts, plan.erase, performance.now(), plan.on)) return Promise.resolve();
+    const shift = this.#shiftTo(act, context);
+    const still = shift === undefined || !this.isConnected || matchMedia(REDUCED_MOTION).matches;
     // The drawing is there before any listener hears: one that undoes at once cuts it short.
-    const done = this.#startDrawing(drafts, plan.on === undefined ? 1 : scaleIn(context.tracing));
+    const by = plan.on === undefined ? 1 : scaleIn(context.tracing);
+    const done = this.#startDrawing(drafts, by, still ? 0 : TUTOR.pan);
+    // The sheet grows to hold the act before the view moves to it.
     this.#changed();
+    if (shift !== undefined) this.#panBy(shift, still ? 0 : TUTOR.pan);
     return done;
+  }
+
+  /**
+   * How far the view moves, across and down in units, to bring the whole act into the part in
+   * sight the last drawing's crop was cut of, or all of it should that leave nothing: none while
+   * the act is in it, else by the least that holds the act with `TUTOR.gap` round it — its top
+   * and its left first, should it be larger. An act larger than that part, which marks strokes in
+   * the crop and writes on the free sheet beyond it, is brought in by what it writes beyond the
+   * crop: the new writing is what the grown-up has not seen. None when the element is not laid
+   * out.
+   */
+  #shiftTo(act: TutorAct, context: DrawingContext): readonly [number, number] | undefined {
+    const screen = this.#view();
+    const points: Point[] = [];
+    for (const { points: flat } of act.strokes) {
+      for (let k = 0; k + 1 < flat.length; k += 2) {
+        points.push(fromCrop({ x: flat[k] as number, y: flat[k + 1] as number }, context));
+      }
+    }
+    if (screen === undefined || points.length === 0) return undefined;
+    const [ymin, xmin, ymax, xmax] = context.crop.sheetBox;
+    const beyond = points.filter(({ x, y }) => x > xmax || y > ymax || x < xmin || y < ymin);
+    const { k, vx, vy, width, height } = screen;
+    const insets = this.#drawingInsets;
+    const sides =
+      insets !== undefined &&
+      width - insets.left - insets.right > 0 &&
+      height - insets.top - insets.bottom > 0
+        ? insets
+        : { left: 0, top: 0, right: 0, bottom: 0 };
+    const whole = boxOf(points);
+    const fits = (min: number, max: number, from: number, to: number) =>
+      max - min + 2 * TUTOR.gap <= to - from;
+    const box =
+      beyond.length > 0 &&
+      !(
+        fits(whole.minX, whole.maxX, vx + sides.left / k, vx + (width - sides.right) / k) &&
+        fits(whole.minY, whole.maxY, vy + sides.top / k, vy + (height - sides.bottom) / k)
+      )
+        ? boxOf(beyond)
+        : whole;
+    const by = (min: number, max: number, from: number, to: number) => {
+      if (min >= from && max <= to) return 0;
+      if (min - TUTOR.gap < from || max - min + 2 * TUTOR.gap > to - from) {
+        return min - TUTOR.gap - from;
+      }
+      return max + TUTOR.gap - to;
+    };
+    const dx = by(box.minX, box.maxX, vx + sides.left / k, vx + (width - sides.right) / k);
+    const dy = by(box.minY, box.maxY, vy + sides.top / k, vy + (height - sides.bottom) / k);
+    return dx === 0 && dy === 0 ? undefined : [dx, dy];
+  }
+
+  /**
+   * The view moves by `shift`, units across and down, over `ms` of the page's clock, eased in
+   * and out, or at once for none; a move takes over from one under way.
+   */
+  #panBy([dx, dy]: readonly [number, number], ms: number): void {
+    if (this.#panning !== undefined) cancelAnimationFrame(this.#panning);
+    this.#panning = undefined;
+    const viewport = this.#viewport;
+    const left = viewport.scrollLeft;
+    const top = viewport.scrollTop;
+    // The scroll counts in the layout's pixels, as the sheet's scale does.
+    const across = dx * this.#k;
+    const down = dy * this.#k;
+    const at = (share: number) => {
+      viewport.scrollLeft = left + across * share;
+      viewport.scrollTop = top + down * share;
+      this.#scrolled();
+    };
+    if (ms <= 0) {
+      at(1);
+      return;
+    }
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / ms));
+      at(t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
+      this.#panning = t < 1 ? requestAnimationFrame(step) : undefined;
+    };
+    this.#panning = requestAnimationFrame(step);
   }
 
   /**
@@ -3277,11 +3410,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The drawing of the tutor's strokes begins, by their lengths on the sheet — `by` the tracing
-   * paper's scale, for those on it: none for none, or with reduced motion, or off the page.
+   * paper's scale, for those on it: none for none, or with reduced motion, or off the page. It
+   * waits `delay` ms first, while the view moves to it, and the scroll's repaints cut it short
+   * for `DRAWING_SLACK` ms more, which the move's last frame may come within.
    */
   #startDrawing(
     strokes: readonly { readonly id: number; readonly points: readonly Point[] }[],
     by: number,
+    delay = 0,
   ): Promise<void> {
     if (strokes.length === 0 || !this.isConnected || matchMedia(REDUCED_MOTION).matches) {
       return Promise.resolve();
@@ -3289,15 +3425,17 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const timings = timingsOf(strokes.map(({ points }) => lengthOf(points) * by));
     const end = timings.at(-1)?.end ?? 0;
     return new Promise((resolve) => {
+      const start = performance.now() + delay;
       this.#drawing = {
         timings: new Map(strokes.map(({ id }, k) => [id, timings[k] as Timing])),
-        start: performance.now(),
+        start,
+        held: delay > 0 ? start + DRAWING_SLACK : 0,
         end,
         parts: new Map(),
         painted: new Map(),
         fresh: true,
         done: resolve,
-        timer: setTimeout(() => this.#endDrawing(), end + DRAWING_SLACK),
+        timer: setTimeout(() => this.#endDrawing(), delay + end + DRAWING_SLACK),
       };
     });
   }
@@ -3307,6 +3445,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * paint whole of it, the next paints at once.
    */
   #endDrawing(): void {
+    // An undo, a clearing, a new history or another act: the view no longer moves to what was.
+    if (this.#panning !== undefined) cancelAnimationFrame(this.#panning);
+    this.#panning = undefined;
     const drawing = this.#drawing;
     if (drawing === undefined) return;
     this.#drawing = undefined;
@@ -4313,6 +4454,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * gesture, not within this one. The steps of an event add up, and its end scrolls them at once.
    */
   #scroll(dx: number, dy: number, fresh: boolean): void {
+    // The fingers take the view over from its move to the tutor's act.
+    if (this.#panning !== undefined) cancelAnimationFrame(this.#panning);
+    this.#panning = undefined;
     if (fresh) {
       this.#latch = undefined;
       this.#latchAcross = undefined;
@@ -5558,8 +5702,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       was = union(was, drew);
     } else {
       // Anything but the act's own first frame and a stroke landing — a scroll, an undo, a new
-      // history — cuts the tutor's drawing short, and the canvas paints it whole.
-      if (this.#drawing?.fresh === false) this.#endDrawing();
+      // history — cuts the tutor's drawing short, and the canvas paints it whole: but the view's
+      // own move to the act, while it holds.
+      const drawing = this.#drawing;
+      if (drawing?.fresh === false && this.#drawingNow >= drawing.held) this.#endDrawing();
       this.#paintAnew(context, frame, now);
       was = undefined;
     }

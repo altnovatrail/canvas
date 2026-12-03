@@ -123,7 +123,14 @@ const GRIP = Object.freeze({ width: 68, height: 44, over: 29 });
  * paper, `height` high, and kept `margin` within the stage; the sign `over` above the paper's top.
  */
 const BAR = Object.freeze({ gap: 18, height: 52, margin: 8 });
-const SIGN = Object.freeze({ over: 34 });
+/**
+ * The element's styles take the sign's other measures from here: its padding at each side, the gap
+ * between its icon, words and goal, and its icon's size.
+ */
+export const SIGN = Object.freeze({ over: 34, padding: 10, gap: 6, icon: 12 });
+
+/** The ID in the shadow root of the goal's item on the sign, which describes the grip. */
+const GOAL_ID = "tracing-goal";
 
 /** How far above the paper's top its grip and its sign reach, CSS pixels. */
 export const ABOVE = Math.max(GRIP.over, SIGN.over);
@@ -184,6 +191,17 @@ export class TracingPaper {
   /** Over the ink: the sign above the paper's corner of what it shows. */
   readonly sign = document.createElement("div");
   readonly #signWords = document.createElement("span");
+  /** The item of the goal after the sign's words and a dot, out of sight on a task toward none. */
+  readonly #signGoal = document.createElement("span");
+  readonly #goalWords = document.createElement("span");
+  /** The width of the sign's words as they are laid out, which the sign never cuts. */
+  #wordsWidth = 0;
+  readonly #wordsSized = new ResizeObserver(([entry]) => {
+    this.#wordsWidth = entry?.borderBoxSize[0]?.inlineSize ?? 0;
+    this.#fitSign();
+  });
+  /** The paper's width on the stage, which the sign keeps within but for its own words. */
+  #paperWidth = 0;
   /** Over the ink: the bar of scale under the paper chosen. */
   readonly bar = document.createElement("div");
   readonly #smaller = plainButton("smaller");
@@ -374,7 +392,12 @@ export class TracingPaper {
     this.sign.className = "tracing-sign";
     this.sign.setAttribute("aria-hidden", "true");
     this.sign.hidden = true;
-    this.sign.append(document.createElement("span"), this.#signWords);
+    this.#signWords.className = "words";
+    this.#signGoal.className = "goal";
+    this.#signGoal.hidden = true;
+    this.#goalWords.id = GOAL_ID;
+    this.sign.append(document.createElement("span"), this.#signWords, this.#signGoal);
+    this.#wordsSized.observe(this.#signWords);
     this.bar.className = "tracing-scale";
     this.bar.setAttribute("role", "toolbar");
     this.bar.hidden = true;
@@ -461,6 +484,33 @@ export class TracingPaper {
     this.#shows = "photo";
     this.#drawn = "";
     this.#showReading();
+  }
+
+  /**
+   * The item of the goal a task of a module was chosen toward, after the sign's words, or none.
+   */
+  set goal(goal: string | undefined) {
+    if (goal === undefined) {
+      if (!this.#signGoal.hidden) this.#signGoal.replaceChildren();
+    } else if (this.#goalWords.textContent !== goal || this.#signGoal.hidden) {
+      this.#goalWords.textContent = goal;
+      this.#signGoal.replaceChildren("· ", this.#goalWords);
+    }
+    this.#signGoal.hidden = goal === undefined;
+    // The sign is out of the accessibility tree: the grip of the paper tells the item instead.
+    write(this.grip, "aria-describedby", goal === undefined ? null : GOAL_ID);
+    this.#fitSign();
+  }
+
+  /**
+   * The sign one line no wider than the paper, but never narrower than its icon and words: the
+   * goal's item alone gives way, cut short with "…". Without an item it is as wide as its words.
+   * Two pixels more hold the border it has in forced colours.
+   */
+  #fitSign(): void {
+    const head = 2 * SIGN.padding + SIGN.icon + 2 * SIGN.gap + Math.ceil(this.#wordsWidth) + 2;
+    const most = this.#signGoal.hidden ? "" : `${Math.max(this.#paperWidth, head)}px`;
+    if (this.sign.style.maxWidth !== most) this.sign.style.maxWidth = most;
   }
 
   /**
@@ -735,6 +785,8 @@ export class TracingPaper {
       part.style.height = `${tall}px`;
     }
     this.sign.style.transform = `translate(${box.left}px, ${box.top - SIGN.over}px)`;
+    this.#paperWidth = box.width;
+    this.#fitSign();
     // Under the paper, above the consumer's bars at the bottom; with no room there, above the paper's
     // grip and sign; with none there either, kept within the stage: a paper as tall as the window
     // keeps its bar.

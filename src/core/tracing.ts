@@ -247,6 +247,27 @@ export function optionsOf(
 }
 
 /**
+ * The item of the goal on a task from paper a consumer gives, checked: none, or, on a task of a
+ * module alone, its `source` "module", a text neither empty nor of white space alone. Anything else
+ * is a TypeError.
+ */
+export function goalOf(
+  value: unknown,
+  source: NonNullable<PaperTask["source"]>,
+): string | undefined {
+  if (value === undefined) return undefined;
+  if (source !== "module") {
+    throw new TypeError(`paper.goal: a task of a module's alone, not one of a ${source}'s`);
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new TypeError(
+      `paper.goal: the item of the goal, a text neither empty nor of white space alone, not ${shown(value)}`,
+    );
+  }
+  return value;
+}
+
+/**
  * The option chosen that a consumer gives, checked against `count` options: none, or the index of
  * one of them, a whole number from 0 below `count`. Anything else is a TypeError.
  */

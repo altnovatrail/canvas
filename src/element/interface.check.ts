@@ -378,6 +378,10 @@ sheet.optionVerdicts[0] = "correct";
 sheet.optionChecking = "true";
 // @ts-expect-error The options are texts.
 sheet.paper = { statement, source: "module", options: [7, 8] };
+// A task the engine chose toward the goal: its item, as the consumer words it, on the sign.
+sheet.paper = { statement, source: "module", goal: "Goal 1 · Logic and reasoning" };
+// @ts-expect-error The item is its words, not its number.
+sheet.paper = { statement, source: "module", goal: 1 };
 // @ts-expect-error A grid of no name is no grid: a blank sheet is "blank".
 sheet.grid = "none";
 // @ts-expect-error null is no grid: undefined, and undefined alone, changes nothing.
