@@ -1,4 +1,11 @@
-import type { CropNumbers, CropStroke, TracingState, TutorAct } from "@altnovatrail/spec/canvas";
+import type {
+  CropNumbers,
+  CropStroke,
+  DrawingRoom,
+  FreeBand,
+  TracingState,
+  TutorAct,
+} from "@altnovatrail/spec/canvas";
 import { CROP, sheetBoxOf, tokensOf } from "./crop.js";
 import { record, shown } from "./fields.js";
 import { type Box, boxOf, tenths } from "./geometry.js";
@@ -12,7 +19,7 @@ import { onSheet, onTracing, type Size, scaled, tracingFieldsOf } from "./tracin
  * A stroke a crop of a task from paper shows, and the tutor's act on such a crop in grown-up mode:
  * spec's types, of the contract of canvas and app, their points in the crop's pixels.
  */
-export type { CropStroke, TutorAct };
+export type { CropStroke, DrawingRoom, FreeBand, TutorAct };
 
 /**
  * The tutor's rule in grown-up mode: a stroke the crop shows goes to the drawing with `points`
@@ -20,7 +27,10 @@ export type { CropStroke, TutorAct };
  * until it has no more, and its places in crop pixels to the `places`th digit. A stroke the
  * tutor writes is drawn as a hand writes it: `speed` sheet units a millisecond, `least` ms a stroke
  * at the least and `pause` ms between strokes, all of it within `most` ms, the times shortened
- * alike to keep within it.
+ * alike to keep within it. The free sheet beyond the drawing's crop keeps `gap` units from the
+ * ink before it, reaches `band` times the crop's longer edge at most, and is none when shorter than
+ * `shortest` units; the contract bounds where a band may end, `bandEnd` px past the crop's origin.
+ * Before the act is drawn, the view moves to it in `pan` ms.
  */
 export const TUTOR = Object.freeze({
   points: 128,
@@ -31,6 +41,11 @@ export const TUTOR = Object.freeze({
   least: 90,
   pause: 40,
   most: 3000,
+  gap: 24,
+  band: 3,
+  shortest: 60,
+  bandEnd: 100000,
+  pan: 400,
 });
 
 /**
@@ -136,6 +151,50 @@ interface Mapping {
   readonly y: number;
   readonly across: number;
   readonly down: number;
+}
+
+/**
+ * The free sheet beyond the drawing's crop, in its pixels, by the boxes of what lies on the sheet
+ * — every stroke's ink, the tracing paper —, in units: below the crop, across its width, from
+ * `TUTOR.gap` under the lowest box that reaches below its bottom edge there, or from that edge;
+ * to its right, across its height, the same from its right edge. Each runs to the edge of the reach
+ * or `TUTOR.band` times the crop's longer edge on, whichever is nearer; a band shorter than
+ * `TUTOR.shortest` units, or one past `TUTOR.bandEnd` px, is none.
+ */
+export function freeRoomOf(
+  crop: Pick<CropNumbers, "sheetBox" | "width" | "height">,
+  boxes: readonly Box[],
+): DrawingRoom {
+  const [ymin, xmin, ymax, xmax] = crop.sheetBox;
+  const longest = TUTOR.band * Math.max(crop.width, crop.height);
+  const band = (
+    edge: number,
+    origin: number,
+    perUnit: number,
+    reach: number,
+    beyond: (box: Box) => number | undefined,
+  ): FreeBand | undefined => {
+    let start = edge;
+    for (const box of boxes) {
+      const end = beyond(box);
+      if (end !== undefined) start = Math.max(start, end + TUTOR.gap);
+    }
+    const stop = Math.min(reach, start + longest / perUnit);
+    if (stop - start < TUTOR.shortest) return undefined;
+    const from = Math.ceil((start - origin) * perUnit);
+    const to = Math.min(Math.floor((stop - origin) * perUnit), TUTOR.bandEnd);
+    return to > from ? Object.freeze({ from, to }) : undefined;
+  };
+  const below = band(ymax, ymin, crop.height / (ymax - ymin), REACH.height, (box) =>
+    box.maxX > xmin && box.minX < xmax && box.maxY > ymax - TUTOR.gap ? box.maxY : undefined,
+  );
+  const right = band(xmax, xmin, crop.width / (xmax - xmin), REACH.width, (box) =>
+    box.maxY > ymin && box.minY < ymax && box.maxX > xmax - TUTOR.gap ? box.maxX : undefined,
+  );
+  return Object.freeze({
+    ...(below === undefined ? {} : { below }),
+    ...(right === undefined ? {} : { right }),
+  });
 }
 
 /** The mapping of a crop by its numbers: its `sheetBox` on the sheet, and its size in px. */

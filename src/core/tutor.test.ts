@@ -14,6 +14,7 @@ import {
   drawingContextOf,
   drawingCropOf,
   drawnPart,
+  freeRoomOf,
   fromCrop,
   lengthOf,
   TUTOR,
@@ -502,5 +503,58 @@ describe("the times of the tutor's strokes", () => {
       [10, 5],
     ]);
     expect(drawnPart(line, 0).points).toHaveLength(2);
+  });
+});
+
+describe("the free sheet beyond the drawing's crop", () => {
+  // A crop of the sheet's units 0–500 across and 0–400 down, at 2 px a unit.
+  const crop = { sheetBox: [0, 0, 400, 500] as const, width: 1000, height: 800 };
+  const box = (minX: number, minY: number, maxX: number, maxY: number) => ({
+    minX,
+    minY,
+    maxX,
+    maxY,
+  });
+
+  test("on an empty sheet, begins at the crop's edges and runs three of its longer edges on", () => {
+    expect(freeRoomOf(crop, [])).toEqual({
+      below: { from: 800, to: 3800 },
+      right: { from: 1000, to: 4000 },
+    });
+  });
+
+  test("begins past the ink that reaches beyond the edge across the crop, a gap kept", () => {
+    const room = freeRoomOf(crop, [
+      // Writing in sight, well above the bottom edge and left of the right one: no matter.
+      box(10, 10, 300, 200),
+      // Writing that runs past the bottom edge, and further down across the crop.
+      box(50, 350, 200, 450),
+      box(400, 600, 480, 700),
+      // Ink below the crop but beside it, and right of it but below it: neither band's.
+      box(600, 900, 700, 1000),
+    ]);
+    expect(room.below).toEqual({ from: 2 * (700 + TUTOR.gap), to: 2 * (700 + TUTOR.gap) + 3000 });
+    expect(room.right).toEqual({ from: 1000, to: 4000 });
+  });
+
+  test("the ink just inside the edge pushes the band past it by the gap", () => {
+    const room = freeRoomOf(crop, [box(100, 390, 120, 398), box(490, 10, 499, 20)]);
+    expect(room.below?.from).toBe(2 * (398 + TUTOR.gap));
+    expect(room.right?.from).toBe(2 * (499 + TUTOR.gap));
+  });
+
+  test("ends at the reach, and is none when too little is left there", () => {
+    const low = { sheetBox: [13500, 0, 13900, 500] as const, width: 1000, height: 800 };
+    expect(freeRoomOf(low, []).below).toEqual({ from: 800, to: 2 * (14000 - 13500) });
+    expect(freeRoomOf(low, [box(0, 13900, 500, 13930)]).below).toBeUndefined();
+    const far = { sheetBox: [0, 9900, 400, 9990] as const, width: 225, height: 1000 };
+    expect(freeRoomOf(far, []).right).toBeUndefined();
+  });
+
+  test("ends where the contract bounds it", () => {
+    // At 8 px a unit, under ink that runs far down the sheet.
+    const near = { sheetBox: [0, 0, 100, 125] as const, width: 1000, height: 800 };
+    const room = freeRoomOf(near, [box(10, 50, 20, 12400)]);
+    expect(room.below).toEqual({ from: 8 * (12400 + TUTOR.gap), to: TUTOR.bandEnd });
   });
 });
