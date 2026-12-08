@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.6, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.7, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // The workbook's lines, laid out on its page, stand on the template in place of the grid —
@@ -2038,14 +2038,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.6: its ID, its statement, which the
+   * The open view of the task, of the module format 0.7: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
-   * canvas — the kind, the sheet's grid and the tools the task allows — and its
+   * canvas — the kind, the sheet's grid and the tools the task allows —, the widget of a task on a
+   * widget, which the element checks and draws nothing of — `widget` hosts it —, and its
    * items. A workbook's items are its lines, which the template shows, laid out on the page. The
    * type is spec's, with the element's own tools. A task the schema
    * refuses is a TypeError that names the field, a field the open view has not among it, and so are
    * a workbook whose lines do not fit, at the first item that does not, and an answer slot in
-   * a zone; the sheet passes over a choice and an item's text, which app shows. Another task of the
+   * a zone; the sheet passes over a choice and an item's text, which app shows, and an answer
+   * slot of the widget's state, which the widget reports. Another task of the
    * same layer, tools and statement changes nothing, and any other changes the template alone, of
    * either kind: the work stays, for the next task is a new element. A task without the
    * eraser puts the pen back, with no event. While a worked example is shown a task is a TypeError,
@@ -2076,7 +2078,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.6 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.7 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
    * on a workbook fill the lines' boxes with their values. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
@@ -2626,7 +2628,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.6", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.7", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
    * and the lines are in the element's own `lang`. The rest of it the element passes over, but for
@@ -2783,7 +2785,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * yet lifted. A workbook's boxes, each whether it holds one: a stroke is in one box
    * or in none, by the boxes' rule, and what is in none is the draft. A sheet's one answer anywhere
    * on it or the whole sheet, whether the sheet holds one. `null` for a sheet of choices,
-   * whose options app marks, for a sheet with no task, and for a worked example. Frozen, and the
+   * whose options app marks, for one of the widget's state, which the widget reports, for a sheet
+   * with no task, and for a worked example. Frozen, and the
    * same array until a slot changes. An action on the sheet changes it before its
    * `historychange`, and a task or a history given changes it with no event.
    */

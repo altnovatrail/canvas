@@ -283,7 +283,7 @@ describe("the builder", () => {
         {
           module: "a/m",
           version: "1.0.0",
-          manifest: { module_format_version: "0.6" },
+          manifest: { module_format_version: "0.7" },
           tasks: [
             task("s", "anywhere", "p.png"),
             task("c", "choice", "q.png"),
@@ -305,7 +305,7 @@ describe("the builder", () => {
     expect(asked).toEqual(["a/m 1.0.0 p.png"]);
     expect(modules).toEqual({
       "a/m 1.0.0": {
-        manifest: { module_format_version: "0.6" },
+        manifest: { module_format_version: "0.7" },
         media: { "p.png": { type: "image/png", data: Buffer.from("p.png").toString("base64") } },
       },
     });
@@ -333,6 +333,16 @@ describe("the builder", () => {
     expect(
       kindOf({ id: "w", statement: [], canvas: { kind: "workbook" } as never, items: [] }),
     ).toBe("workbook");
+    // A task on a widget, its one answer anywhere: the page has no panel of the widget to show.
+    const onWidget = {
+      id: "h",
+      statement: [{ text: "How few jumps take the frog to the flag?" }],
+      items: [{ answer_slots: [{ binding: "anywhere" as const }] }],
+    };
+    expect(kindOf(onWidget)).toBe("sheet");
+    expect(
+      kindOf({ ...onWidget, widget: { kind: "line", scene_schema: 1, scene: { places: 8 } } }),
+    ).toBeUndefined();
   });
 
   test("names the modules whose tasks it carries by the license their manifests name, with their notices, and a license text once", () => {

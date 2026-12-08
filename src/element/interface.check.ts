@@ -139,7 +139,7 @@ declare const manifest: Manifest;
 declare const given: open.Task;
 declare const lesson: open.WorkedExample;
 
-/** A task's open view on a handwriting sheet, as the module format 0.6 has it. */
+/** A task's open view on a handwriting sheet, as the module format 0.7 has it. */
 const posts = {
   id: "posts-1",
   statement: [{ text: "How many posts are there?" }],
@@ -170,6 +170,12 @@ sheet.tool = "eraser";
 /** The hand moves the sheet and writes nothing. */
 sheet.tool = "hand";
 sheet.task = posts;
+/** A task on a widget: the widget's kind and scene, and the widget's state as its answer. */
+sheet.task = {
+  ...posts,
+  widget: { kind: "cards", scene_schema: 1, scene: { cards: ["A", "B"] } },
+  items: [{ answer_slots: [{ binding: "widget" }] }],
+};
 sheet.task = { ...posts, canvas: { kind: "handwriting_sheet", grid: "dots", grid_step: 40 } };
 sheet.task = {
   id: "tables-1",

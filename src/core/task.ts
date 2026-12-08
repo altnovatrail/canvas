@@ -1,4 +1,4 @@
-// The open view of a task of the module format 0.6. What a consumer gives is of spec's
+// The open view of a task of the module format 0.7. What a consumer gives is of spec's
 // type, from its npm package at the version of the spec/ submodule, with one field
 // of the element's own, `canvas.tools`, until the format has one. The element checks a task as
 // the schema does, every object closed: a field the open view has not — an old name, a closed field
@@ -18,6 +18,7 @@ import {
   type GridKind,
 } from "./grid.js";
 import { type Page, pageOf, samePage } from "./page.js";
+import { isJson } from "./widgetschema.js";
 
 /** The canvas kinds of the module format: the handwriting sheet and the workbook. */
 export const SHEET_KIND = "handwriting_sheet";
@@ -79,12 +80,23 @@ export interface Zone {
 
 /**
  * An answer slot of an item on a handwriting sheet: anywhere on the sheet, the whole sheet, a zone
- * of it, or a choice of options.
+ * of it, a choice of options, or, in a task on a widget, the widget's state.
  */
 export type AnswerSlot =
-  | { readonly binding: "anywhere" | "sheet" }
+  | { readonly binding: "anywhere" | "sheet" | "widget" }
   | { readonly binding: "zone"; readonly zone: Zone }
   | { readonly binding: "choice"; readonly options: readonly string[] };
+
+/**
+ * The widget a task stands on: its kind, the major version of the kind's scene schema and the
+ * task's scene, any JSON by that schema. The consumer hosts it through the element's `widget`; the
+ * element checks the task's and draws nothing of it.
+ */
+export interface TaskWidget {
+  readonly kind: string;
+  readonly scene_schema: number;
+  readonly scene: unknown;
+}
 
 /** An item of a handwriting sheet: its answer slots, and what it asks, "a)". */
 export interface SheetItem {
@@ -156,6 +168,8 @@ interface CheckedFields {
 /** A task on a handwriting sheet, as the element checked it. */
 export interface SheetTask extends CheckedFields {
   readonly canvas: SheetCanvas;
+  /** The widget the task stands on, of a task on a widget alone. */
+  readonly widget?: TaskWidget;
   readonly items: readonly SheetItem[];
 }
 
@@ -204,7 +218,10 @@ export const NO_TASK: SheetTemplate = Object.freeze({
 });
 
 /** The fields of a task's open view: the rest of a task is closed. */
-const OPEN = ["id", "statement", "givens", "unknown", "canvas", "items"];
+const OPEN = ["id", "statement", "givens", "unknown", "canvas", "widget", "items"];
+
+/** The most items a task has: the column of a workbook's numbers holds two digits. */
+const ITEMS_MAX = 99;
 
 /**
  * A task's open view, checked as the format's schema checks it, and a copy of it with the fields
@@ -217,13 +234,49 @@ export function taskOf(value: unknown): CheckedTask {
   const id = idOf(task.id, "task.id");
   const statement = listOf(task.statement, "task.statement", 1, "parts", partOf);
   const canvas = canvasOf(task.canvas, "task.canvas");
+  const widget = task.widget === undefined ? undefined : widgetOf(task.widget, "task.widget");
   if (canvas.kind === WORKBOOK_KIND) {
-    const items = listOf(task.items, "task.items", 1, "items", workbookItemOf);
+    if (widget !== undefined) {
+      throw new TypeError(
+        `task.canvas.kind: "${SHEET_KIND}", for a task on a widget stands on a handwriting sheet, not "${WORKBOOK_KIND}"`,
+      );
+    }
+    const items = itemsOf(task.items, workbookItemOf);
     return { id, statement, ...askedOf(task), canvas, items };
   }
-  const items = sheetItemsOf(task.items);
-  return { id, statement, ...askedOf(task), canvas, items };
+  const items = sheetItemsOf(task.items, widget !== undefined);
+  return { id, statement, ...askedOf(task), canvas, ...(widget && { widget }), items };
 }
+
+/** A task's items, one at least and ITEMS_MAX at most, each read by `each`. */
+function itemsOf<T>(value: unknown, each: (item: unknown, path: string) => T): T[] {
+  const items = listOf(value, "task.items", 1, "items", each);
+  if (items.length > ITEMS_MAX) {
+    throw new TypeError(`task.items: ${ITEMS_MAX} items at most, not ${items.length}`);
+  }
+  return items;
+}
+
+/** The widget of a task on a widget: its kind, the major version of its scene schema, its scene. */
+function widgetOf(value: unknown, path: string): TaskWidget {
+  const widget = closed(value, path, ["kind", "scene_schema", "scene"], "a task's widget");
+  const { kind, scene } = widget;
+  if (typeof kind !== "string" || !WIDGET_NAME.test(kind)) {
+    throw new TypeError(
+      `${path}.kind: a widget kind's name in snake_case from a letter, at most 64 characters, not ${shown(kind)}`,
+    );
+  }
+  const scene_schema = whole(widget.scene_schema, `${path}.scene_schema`, 0, 9999);
+  // JSON as the widget protocol takes it, 64 levels deep at most: a deeper scene never reaches the
+  // widget. A copy, so that the consumer's object changed later is not what the element checked.
+  if (scene === undefined || !isJson(scene)) {
+    throw new TypeError(`${path}.scene: the task's scene, a JSON value, not ${shown(scene)}`);
+  }
+  return { kind, scene_schema, scene: JSON.parse(JSON.stringify(scene)) };
+}
+
+/** A widget kind's name, as the widget protocol names it (widget_name). */
+const WIDGET_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
  * What the statement gives and what the task asks to find, as the task has them: the element checks
@@ -281,7 +334,7 @@ export function templateOf(task: CheckedTask | undefined): Template {
     for (const [j, slot] of item.answer_slots.entries()) {
       if (slot.binding === "zone") {
         throw new TypeError(
-          `task.items[${i}].answer_slots[${j}].binding: the handwriting sheet takes no "zone" yet, only "anywhere", "sheet" and "choice"`,
+          `task.items[${i}].answer_slots[${j}].binding: the handwriting sheet takes no "zone" yet, only "anywhere", "sheet", "choice" and "widget"`,
         );
       }
     }
@@ -474,24 +527,48 @@ function toolsOf(value: unknown, path: string): string[] {
 }
 
 /**
- * The items of a handwriting sheet. An answer anywhere on the sheet, or the whole sheet, is the
- * only answer slot of its task: AI could not tell two of them apart.
+ * The items of a handwriting sheet. An answer anywhere on the sheet, the whole sheet or the
+ * widget's state is the only answer slot of its task: AI could not tell two of the first apart,
+ * and a widget has one state. A task on a widget has one item, of answer slots anywhere, of a
+ * choice or of the widget's state; only such a task has the last.
  */
-function sheetItemsOf(value: unknown): SheetItem[] {
-  const items = listOf(value, "task.items", 1, "items", sheetItemOf);
-  if (!items.some(({ answer_slots }) => answer_slots.some(isWhole))) return items;
+function sheetItemsOf(value: unknown, onWidget: boolean): SheetItem[] {
+  const items = itemsOf(value, sheetItemOf);
+  for (const [i, { answer_slots }] of items.entries()) {
+    for (const [j, { binding }] of answer_slots.entries()) {
+      const path = `task.items[${i}].answer_slots[${j}].binding`;
+      if (onWidget && binding !== "anywhere" && binding !== "choice" && binding !== "widget") {
+        throw new TypeError(
+          `${path}: "anywhere", "choice" or "widget", for the task stands on a widget, not "${binding}"`,
+        );
+      }
+      if (!onWidget && binding === "widget") {
+        throw new TypeError(
+          `${path}: "widget" binds the state of a task's widget, and the task has none`,
+        );
+      }
+    }
+  }
+  const only = items.some(({ answer_slots }) => answer_slots.some(isOnly));
+  if (!only && !onWidget) return items;
   if (items.length > 1) {
-    throw new TypeError(
-      `task.items: one item, for an answer anywhere on the sheet or the whole sheet is its task's only answer slot, not ${items.length}`,
-    );
+    const why = only
+      ? "an answer anywhere on the sheet, the whole sheet or the widget's state is its task's only answer slot"
+      : "a task on a widget has one";
+    throw new TypeError(`task.items: one item, for ${why}, not ${items.length}`);
   }
   const slots = items[0]?.answer_slots.length ?? 0;
-  if (slots > 1) {
+  if (only && slots > 1) {
     throw new TypeError(
-      `task.items[0].answer_slots: one answer slot, for an answer anywhere on the sheet or the whole sheet is its task's only one, not ${slots}`,
+      `task.items[0].answer_slots: one answer slot, for an answer anywhere on the sheet, the whole sheet or the widget's state is its task's only one, not ${slots}`,
     );
   }
   return items;
+}
+
+/** Whether an answer slot is its task's only one: anywhere, the whole sheet, the widget's state. */
+function isOnly({ binding }: AnswerSlot): boolean {
+  return binding === "anywhere" || binding === "sheet" || binding === "widget";
 }
 
 function sheetItemOf(value: unknown, path: string): SheetItem {
@@ -508,6 +585,7 @@ function slotOf(value: unknown, path: string): AnswerSlot {
   switch (slot.binding) {
     case "anywhere":
     case "sheet":
+    case "widget":
       closed(slot, path, ["binding"], what);
       return { binding: slot.binding };
     case "zone":
@@ -518,7 +596,7 @@ function slotOf(value: unknown, path: string): AnswerSlot {
       return { binding: "choice", options: optionsOf(slot.options, `${path}.options`) };
     default:
       throw new TypeError(
-        `${path}.binding: "anywhere", "sheet", "zone" or "choice", not ${shown(slot.binding)}`,
+        `${path}.binding: "anywhere", "sheet", "zone", "choice" or "widget", not ${shown(slot.binding)}`,
       );
   }
 }

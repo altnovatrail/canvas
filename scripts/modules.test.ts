@@ -5,8 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
-import { FORMAT } from "../src/core/manifest.ts";
-import { MODULES_FILE } from "../src/eval/tasks.ts";
+import { MODULES_FILE, RELEASE_FORMATS } from "../src/eval/tasks.ts";
 import { temporary } from "./folders.fixture.ts";
 import { differencesOf, filesOf, packagesOf, writeCopy } from "./modules.ts";
 import { MODULE_FORMAT } from "./open-views.ts";
@@ -151,8 +150,8 @@ test("the check names every difference from what module-kit wrote: other bytes, 
   expect(differencesOf(out, copy)).toEqual([`${MODULE}/NOTICE: not in the copy`]);
 });
 
-test("the copy's format is the element's, and a picture's path outside media/ is refused", () => {
-  expect(MODULE_FORMAT).toBe(FORMAT);
+test("the copy's format is one the samples read, and a picture's path outside media/ is refused", () => {
+  expect(RELEASE_FORMATS).toContain(MODULE_FORMAT);
   const out = temporary("modules-out");
   written(out, { [`${MODULE}/LICENSE`]: "license" });
   const views = JSON.parse(readFileSync(join(out, "open-views.json"), "utf8"));

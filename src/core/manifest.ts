@@ -15,7 +15,7 @@ import { closed, record, shown, whole } from "./fields.js";
  * its current version alone, and a module of another is refused with the reason. The
  * format's rules of a module's versions are module-kit's and api's: the element compares none.
  */
-export const FORMAT = "0.6";
+export const FORMAT = "0.7";
 
 /** The open view of a module's manifest, whole: spec's type. */
 export type { Manifest } from "@altnovatrail/spec/formatv0/open";

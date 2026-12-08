@@ -54,3 +54,37 @@ export function repackaged(change: (view: Json) => void, module?: string): [stri
   if (module) inventory.id = module;
   return [canonicalText(inventory), server];
 }
+
+/** The texts of inventory.json and server.json of the package moved to module format 0.7, as
+ * module-kit of 0.7 would build it: its inventory and manifest name 0.7, and its canonical view
+ * gains a memo, and a task on a widget beside the sheets, which the generator draws none of. */
+export function movedToSeven(): [string, string] {
+  const [inventory, server] = repackaged((view) => {
+    (view.manifest as Json).module_format_version = "0.7";
+    view.memo = { parts: [{ text: "Count the posts, not the gaps." }] };
+    (view.tasks as Json)["on-a-widget"] = {
+      ...taskIn(view),
+      id: "on-a-widget",
+      widget: { kind: "cards", scene_schema: 1, scene: { cards: [{ id: "A" }, { id: "B" }] } },
+      items: [
+        {
+          answer_slots: [
+            {
+              binding: "choice",
+              options: ["A", "B"],
+              check: {
+                kind: "choice",
+                key: "B",
+                option_keys: [
+                  { option: "A", key: ["A"] },
+                  { option: "B", key: ["B"] },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+  });
+  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.7" }), server];
+}
