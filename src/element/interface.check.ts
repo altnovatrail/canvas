@@ -282,6 +282,22 @@ export const stepLaid: WidgetView | undefined = sheet.widgetView;
 const calls: readonly WidgetCall[] = [{ handle: "show", arguments: { parts: ["A"] } }];
 export const outcomes: Promise<readonly WidgetCallOutcome[]> = sheet.callWidget(calls);
 sheet.closeWidget();
+// A step of a lesson: its picture with the words to underline, its marks judged, its hint shown.
+sheet.paper = {
+  statement,
+  source: "lesson",
+  words: [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } }],
+};
+const marked: spec.MarksVerdict = sheet.checkMarks({
+  places: [{ place: "A", mark: "loop" }],
+  otherwise: "Circle it.",
+});
+export const said: string | undefined = marked.verdict === "not_yet" ? marked.text : undefined;
+export const hinted: Promise<WidgetCallOutcome> = sheet.showHint({ handle: "show", arguments: {} });
+// @ts-expect-error A check names the marks it expects.
+sheet.checkMarks({ otherwise: "Circle it." });
+// @ts-expect-error A hint is one call.
+sheet.showHint(calls);
 sheet.addEventListener("widgetstate", (event: WidgetStateEvent) => {
   const change: WidgetStateChange = event.detail;
   return change.version;

@@ -49,6 +49,8 @@ export interface WidgetHooks {
   fail(code: string): void;
   /** The panel's height on the paper changed: the paper grows or shrinks to hold it. */
   resized(): void;
+  /** The parts changed, move or are gone: what the element laid over them goes or follows. */
+  parts(): void;
 }
 
 /** The settings the widget runs with, which `init` carries and `mode` and `settings` change. */
@@ -356,6 +358,7 @@ export class WidgetHost {
     this.#last = undefined;
     this.panel.hidden = true;
     this.#showPhrase(undefined);
+    this.#hooks.parts();
   }
 
   /**
@@ -540,9 +543,11 @@ export class WidgetHost {
       case "parts":
         this.#parts = effect.parts;
         this.#moving = false;
+        this.#hooks.parts();
         return;
       case "moving":
         this.#moving = true;
+        this.#hooks.parts();
         return;
       case "size":
         this.#size = effect.size;
@@ -605,6 +610,7 @@ export class WidgetHost {
     this.#frame = undefined;
     for (const resolve of this.#answers.values()) resolve(UNSENT);
     this.#answers.clear();
+    this.#hooks.parts();
   }
 }
 

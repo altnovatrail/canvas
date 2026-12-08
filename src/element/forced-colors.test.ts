@@ -13,7 +13,11 @@ import {
   arrive,
   buttonOf,
   consumerButton,
+  GRIP_MS,
   iconOf,
+  paperCrop,
+  pin,
+  placed,
   QUARTERS,
   quarters,
   sameColours,
@@ -21,6 +25,7 @@ import {
   sheetWork,
 } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
+import { Overlay } from "./rings.js";
 
 // The sheet with forced colours, in a browser context that is in the mode from the start:
 // the system's colours stand in for the consumer's theme on the screen, the tutor's frames and a
@@ -408,4 +413,50 @@ test("with forced colours the ring round an option the consumer checks is the sy
   ]).toEqual([system("Highlight"), "3px", "-7px", "1", "none"]);
   expect(getComputedStyle(chosen).borderTopWidth).toBe("1px");
   expect(getComputedStyle(chosen).opacity).toBe("1");
+});
+
+test("with forced colours a verdict's ring is the system's highlight, and a hint's outline and its label the colours of links and text", async () => {
+  const { element } = await placed(made, 500);
+  element.paper = {
+    statement: await paperCrop(),
+    source: "lesson",
+    words: [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } }],
+  };
+  pin(element);
+  const root = element.shadowRoot;
+  const grip = root?.querySelector<HTMLElement>(".grip");
+  await expect.poll(() => grip?.hidden, { timeout: GRIP_MS }).toBe(false);
+  // Across the word "horns", 40..160 × 40..80 of the paper's units: crossed out, not underlined.
+  element.history = [
+    {
+      kind: "write",
+      t: 2,
+      on: "tracing",
+      stroke: {
+        id: 1,
+        kind: "pen",
+        points: [
+          { x: 45, y: 60, t: 1, p: 0.5 },
+          { x: 155, y: 58, t: 2, p: 0.5 },
+        ],
+      },
+    },
+  ];
+  const verdict = element.checkMarks({
+    places: [{ place: "horns", mark: "underline" }],
+    otherwise: "Underline the sign.",
+  });
+  expect(verdict.verdict).toBe("not_yet");
+  const ring = root?.querySelector(".overlay .ring");
+  if (!ring) throw new Error("no ring");
+  expect(getComputedStyle(ring).stroke).toBe(system("Highlight"));
+  // The outline drawn on the same overlay, as a hint lays it.
+  const overlay = root?.querySelector<SVGGElement>(".overlay");
+  if (!overlay) throw new Error("no overlay");
+  new Overlay(overlay).outline([{ x: 40, y: 40, width: 120, height: 40 }], "Pip shows");
+  const outline = root?.querySelector(".overlay .outline");
+  const text = root?.querySelector(".overlay .pill text");
+  if (!outline || !text) throw new Error("no outline");
+  expect(getComputedStyle(outline).stroke).toBe(system("LinkText"));
+  expect(getComputedStyle(text).fill).toBe(system("CanvasText"));
 });

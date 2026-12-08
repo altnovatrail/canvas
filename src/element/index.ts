@@ -66,11 +66,13 @@ import type {
   ExportedWork,
   GridChange,
   HistoryChange,
+  MarksVerdict,
   Media,
   OptionVerdict,
   PaintStats,
   PaperGrid,
   PaperTask,
+  StatementWord,
   ToolChange,
   TracingReading,
   TracingState,
@@ -80,6 +82,7 @@ import type {
   WidgetStatus,
   WidgetView,
 } from "@altnovatrail/spec/canvas";
+import type { ExpectedMarks } from "@altnovatrail/spec/formatv0/open";
 import type { Vec2 } from "perfect-freehand";
 import { type Cell, cellOf, cellsOf, type Filled, filledOf, sheetFilledOf } from "../core/boxes.js";
 import { Clock } from "../core/clock.js";
@@ -105,6 +108,7 @@ import { type Contact, Hands } from "../core/hands.js";
 import { begins, type HistoryEvent, sameHistory, writtenBy } from "../core/history.js";
 import type { InkPoint, Stroke } from "../core/ink.js";
 import { type Manifest, NO_MANIFEST, type Settings, settingsOf } from "../core/manifest.js";
+import { judgeMarks, marksCheckOf } from "../core/markcheck.js";
 import {
   type Marks,
   marksOf,
@@ -123,6 +127,7 @@ import {
   type PageText,
   pieceWidth,
 } from "../core/page.js";
+import { type Place, type PlaceBox, type PlaceRole, readMarks } from "../core/places.js";
 import { encodePNG } from "../core/png.js";
 import { type PointerSample, Recorder } from "../core/recorder.js";
 import { fitScale, K_MAX, type Point, scaleFor, toSheet, type View } from "../core/screen.js";
@@ -190,6 +195,7 @@ import {
   tracingStateOf,
   verdictsOf,
   whollyOff,
+  wordsOf,
 } from "../core/tracing.js";
 import {
   type CropStroke,
@@ -216,6 +222,7 @@ import { Parts } from "./parts.js";
 import { pensStyle, samePens, screenColourOf } from "./pens.js";
 import { Pictures } from "./pictures.js";
 import { attachProbe } from "./probe.js";
+import { boxAround, Overlay } from "./rings.js";
 import { type Corner, Selection } from "./selection.js";
 import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
@@ -227,6 +234,7 @@ import {
   checkWidget,
   protocolLanguage,
   sameWidget,
+  sameView as sameWidgetView,
   WidgetHost,
 } from "./widget.js";
 
@@ -660,6 +668,12 @@ canvas {
 .tracing .edge {
   fill: none; stroke: rgba(60, 60, 67, 0.3); stroke-width: 1px; vector-effect: non-scaling-stroke;
 }
+/* Over a step of a lesson: the rings of «Not yet» round the places to look at again, and the dashed
+   outline of a hint round the parts it shows, with its label, in the paper's units as the mockup. */
+.overlay .ring { fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
+.overlay .outline { fill: none; stroke: #0071e3; stroke-width: 2.5px; stroke-dasharray: 7 5; }
+.overlay .pill rect { fill: #0071e3; }
+.overlay .pill text { fill: #fff; font-family: inherit; font-size: 11.5px; font-weight: 700; }
 .stage > .grip {
   pointer-events: auto; inset: auto; left: 0; top: 0; width: 68px; height: 44px; margin: 0;
   padding: 0; border: none; border-radius: 22px; background: transparent; cursor: grab;
@@ -913,6 +927,10 @@ canvas {
   .tracing { mix-blend-mode: normal; }
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
+  .overlay .ring { stroke: Highlight; }
+  .overlay .outline { stroke: LinkText; }
+  .overlay .pill rect { fill: Canvas; stroke: CanvasText; stroke-width: 1px; }
+  .overlay .pill text { fill: CanvasText; }
   .widget-panel { background: Canvas; }
   .widget-phrase { background: Canvas; color: CanvasText; border: 1px solid GrayText; }
   .grip .bar, .grip.dragging .bar { background: ButtonText; }
@@ -1525,12 +1543,21 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
           }),
         ),
       resized: () => this.#panelResized(),
+      parts: () => this.#partsMoved(),
     },
     labelsFor(null).labels,
     { mode: "child", language: "en", reducedMotion: false },
   );
   #widgetMode: "child" | "grown_up" = "child";
   #widgetActive = false;
+  /** Over a step of a lesson: the rings of its verdict and the outline of its hint. */
+  readonly #overlay = new Overlay(this.#tracingPaper.overlay);
+  /** The words of a step of a lesson's statement, as the consumer gave them, in its picture's pixels. */
+  #words: readonly StatementWord[] = [];
+  /** The parts the last hint showed, and the state's version its call left: none once it went. */
+  #hint: { readonly ids: readonly string[]; readonly version: number } | undefined;
+  /** Counts what lays a step's overlay anew: a hint that comes back after it outlines nothing. */
+  #overlaid = 0;
   #unwatchMotion: (() => void) | undefined;
   /** The reading of the statement of the task from paper, as the consumer gave it. */
   #reading: TracingReading | undefined;
@@ -2117,7 +2144,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * (`optionVerdicts`) as they come; another crop shuts them behind the button again. Options on
    * another task, fewer than two or a text of white space alone are a TypeError. Its `goal`, the
    * item of the goal the engine chose it toward, follows the sign's words; the same crop with
-   * another goal changes the sign alone. A goal on another task, or blank, is a TypeError.
+   * another goal changes the sign alone. A goal on another task, or blank, is a TypeError. A step
+   * of a lesson, its `source` "lesson", has an opaque paper with no sign and its statement's
+   * `words`, places in its picture's pixels; a step's next picture after one of a lesson keeps
+   * the paper where it lies, at its scale, with its strokes and its widget, and the one shown till
+   * it is read. Words on another task, or not such places, are a TypeError.
    */
   get paper(): PaperTask | undefined {
     return this.#paper;
@@ -2138,6 +2169,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#tracingPaper.reading = undefined;
       this.#tracingPaper.goal = undefined;
       this.#offer(undefined);
+      this.#words = [];
+      this.#unlay();
       this.#tracingPaper.show(undefined, () => {});
       this.#removeWidget();
       this.#whole = false;
@@ -2162,20 +2195,33 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       );
     }
     const source: unknown = paper.source ?? "photo";
-    if (source !== "photo" && source !== "module") {
-      throw new TypeError(`paper.source: "photo" or "module", not ${String(source)}`);
+    if (source !== "photo" && source !== "module" && source !== "lesson") {
+      throw new TypeError(`paper.source: "photo", "module" or "lesson", not ${String(source)}`);
     }
     const options = optionsOf(paper.options, source);
     const goal = goalOf(paper.goal, source);
-    // A widget stands on the paper of a module alone.
-    if (source !== "module") this.#removeWidget();
+    const words = wordsOf(paper.words, source) ?? [];
+    // A widget stands on the paper of a module or of a lesson alone.
+    if (source === "photo") this.#removeWidget();
+    // A step's next picture keeps the paper where it lies, with its strokes and its widget.
+    const step = source === "lesson" && this.#paper?.source === "lesson";
     this.#tracingPaper.source = source;
     this.#tracingPaper.goal = goal;
     // A consumer that renders the same crop anew in a new object keeps the paper where it lies, and
     // the choice among the same options.
     if (this.#paper?.statement === statement) {
+      if (!sameWords(words, this.#words)) this.#unlay();
       this.#paper = paper;
+      this.#words = words;
       this.#offer(options);
+      this.#request();
+      return;
+    }
+    this.#words = words;
+    this.#unlay();
+    if (step) {
+      this.#paper = paper;
+      this.#tracingPaper.show(statement, () => this.#sized(), true);
       this.#request();
       return;
     }
@@ -2218,14 +2264,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#removeWidget();
       return;
     }
-    if (this.#paper?.source !== "module") {
+    if (this.#paper?.source !== "module" && this.#paper?.source !== "lesson") {
       throw new TypeError(
-        `<${TAG}> shows no task of a module: a widget stands on the tracing paper of one`,
+        `<${TAG}> shows no task of a module nor step of a lesson: a widget stands on the tracing paper of one`,
       );
     }
     const settings = this.#widgetSettings();
     checkWidget(widget, settings);
     this.#host.settle(settings);
+    this.#unlay();
     this.#host.open(widget);
     this.#activate();
   }
@@ -2260,6 +2307,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       }
       checkView(view);
     }
+    if (!sameWidgetView(view, this.#host.view)) this.#unlay();
     this.#host.setView(view === undefined ? undefined : Object.freeze({ ...view }));
   }
 
@@ -2285,6 +2333,127 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** Closes the widget at once, sending it nothing, with a neutral phrase in its panel. */
   closeWidget(): void {
     this.#host.close();
+  }
+
+  /** Judges the learner's marks on a step of a lesson by its check marks: see the contract. */
+  checkMarks(check: ExpectedMarks): MarksVerdict {
+    if (this.#paper?.source !== "lesson") {
+      throw new TypeError(`<${TAG}> shows no step of a lesson: it has no marks to judge`);
+    }
+    const checked = marksCheckOf(check);
+    const places = this.#placesFor(checked);
+    const held = new Set(places.map(({ id }) => id));
+    const missing = checked.places
+      .flatMap(({ place, group }) => group ?? (place === undefined ? [] : [place]))
+      .find((id) => !held.has(id));
+    if (!this.#tracingPaper.pictured || missing !== undefined) {
+      throw new TypeError(
+        `<${TAG}> holds ${missing === undefined ? "no read picture" : `no place ${missing}`} now: a step's marks are judged once its picture is read and its widget is ready and still`,
+      );
+    }
+    const work = this.#work;
+    const strokes = work.strokes
+      .filter(({ id }) => work.onTracing(id))
+      .map(({ points }) => points.map(({ x, y }) => [x, y] as const));
+    this.#overlay.clearRings();
+    if (strokes.length === 0) return Object.freeze({ verdict: "empty" });
+    const judged = judgeMarks(checked, readMarks(places, strokes));
+    if (judged.right) {
+      this.#hint = undefined;
+      this.#overlay.clearOutline();
+      return Object.freeze({ verdict: "right" });
+    }
+    const boxes = new Map(places.map((place) => [place.id, place.box]));
+    this.#overlay.ring(
+      judged.rings.flatMap((ids) => {
+        const around = boxAround(ids.flatMap((id) => boxes.get(id) ?? []));
+        return around === undefined ? [] : [around];
+      }),
+    );
+    return Object.freeze({ verdict: "not_yet", text: judged.text, trap: judged.trap });
+  }
+
+  /** Sends a step's hint and outlines the parts it shows: see the contract. */
+  showHint(call: WidgetCall): Promise<WidgetCallOutcome> {
+    checkCalls([call]);
+    this.#overlaid += 1;
+    this.#hint = undefined;
+    this.#overlay.clearOutline();
+    return this.#hinted(call, this.#overlaid);
+  }
+
+  async #hinted(call: WidgetCall, overlaid: number): Promise<WidgetCallOutcome> {
+    const [outcome] = await this.#host.call([call]);
+    const done = outcome ?? Object.freeze({ outcome: "unsent" as const });
+    if (done.outcome === "done" && overlaid === this.#overlaid) {
+      const named = (call.arguments as { readonly parts?: unknown }).parts;
+      const ids = Array.isArray(named) ? named.filter((id) => typeof id === "string") : [];
+      this.#hint = Object.freeze({ ids: Object.freeze(ids), version: done.version });
+      this.#drawHint();
+    }
+    return done;
+  }
+
+  /**
+   * The places of a step of a lesson in the paper's units: the statement's words, from its
+   * picture's pixels, and the widget's parts as it last reported them, a part a cell where the step
+   * expects ✓ or ✗ on it and a gap where it expects a bar.
+   */
+  #placesFor(check: ExpectedMarks): Place[] {
+    const roles = new Map<string, PlaceRole>();
+    for (const entry of check.places) {
+      if (entry.place === undefined) continue;
+      if (entry.mark === "tick" || entry.mark === "cross") roles.set(entry.place, "cell");
+      if (entry.mark === "bar") roles.set(entry.place, "gap");
+    }
+    const unit = this.#tracingPaper.unit;
+    const words: Place[] = this.#words.map(({ id, box }) => ({
+      id,
+      as: "word",
+      box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
+    }));
+    const parts: Place[] = this.#host.parts.map(({ id, box, outline }) => {
+      const role = roles.get(id);
+      return {
+        id,
+        ...(role === undefined ? {} : { as: role }),
+        box,
+        // A cell and a gap are read by their box, as the format reads them.
+        ...(outline === undefined || role !== undefined
+          ? {}
+          : { outline: outline.map((polygon) => polygon.map(({ x, y }) => [x, y] as const)) }),
+      };
+    });
+    return [...words, ...parts];
+  }
+
+  /** The outline of the last hint round the parts it showed that have not changed since. */
+  #drawHint(): void {
+    const hint = this.#hint;
+    if (hint === undefined) {
+      this.#overlay.clearOutline();
+      return;
+    }
+    const boxes: PlaceBox[] = [];
+    for (const id of hint.ids) {
+      const part = this.#host.parts.find((each) => each.id === id);
+      if (part !== undefined && part.changed <= hint.version) boxes.push(part.box);
+    }
+    this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.pipShows);
+  }
+
+  /** What the element laid over a step goes: its rings, and its hint's outline. */
+  #unlay(): void {
+    this.#overlaid += 1;
+    this.#overlay.clearRings();
+    this.#hint = undefined;
+    this.#overlay.clearOutline();
+  }
+
+  /** The widget's parts changed or move: the rings go, and the outline follows what is left. */
+  #partsMoved(): void {
+    this.#overlay.clearRings();
+    if (this.#hint !== undefined) this.#drawHint();
   }
 
   /**
@@ -2596,6 +2765,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (erasing !== undefined) this.#eraser.cancel(erasing);
     this.#clock.resume(resumeOf(after));
     this.#work = work;
+    // Other strokes: a verdict's rings read none of them.
+    this.#overlay.clearRings();
     this.#fill();
     this.#told = after.length;
     this.#writing = undefined;
@@ -2742,6 +2913,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#tracingPaper.label(labels, lang);
     this.#host.label(labels);
     this.#host.settle(this.#widgetSettings(tag));
+    if (this.#hint !== undefined) this.#drawHint();
   }
 
   /** The settings the widget runs with: its mode, the element's language and the reduced motion. */
@@ -2765,6 +2937,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   #removeWidget(): void {
     if (!this.#host.hosts) return;
+    this.#unlay();
     this.#host.remove();
     this.#panelResized();
     this.#activate();
@@ -4254,6 +4427,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#selectDown(event.pointerId, onSheetSample, layer);
       return;
     }
+    // The pen's touch takes a verdict's rings away, as the stroke will change what it read.
+    this.#overlay.clearRings();
     if (erases) this.#eraseOn = tracing === undefined ? undefined : (layer ?? "sheet");
     else this.#writeOn = layer;
     const sample =
@@ -4975,6 +5150,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #changed(): void {
     // The work lies where the paper lay as it was written: the paper keeps its place from now on.
     this.#placing = false;
+    // A verdict holds for the strokes it read: any change of them takes its rings away.
+    this.#overlay.clearRings();
     this.#regrow();
     this.#request();
     // The boxes and the row before the event, and for an action a listener takes as well.
@@ -6524,6 +6701,24 @@ function scaleOf(element: Element, box?: DOMRect, axis: Axis = "y"): number {
 }
 
 /** Whether two paintings show their layers the same way: all but which strokes they hold. */
+/** Whether two lists of a statement's words are the same words in the same boxes. */
+function sameWords(a: readonly StatementWord[], b: readonly StatementWord[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((word, i) => {
+      const other = b[i];
+      return (
+        other !== undefined &&
+        word.id === other.id &&
+        word.box.x === other.box.x &&
+        word.box.y === other.box.y &&
+        word.box.width === other.box.width &&
+        word.box.height === other.box.height
+      );
+    })
+  );
+}
+
 function sameView(a: Painted, b: Painted): boolean {
   return (
     a.layers === b.layers &&

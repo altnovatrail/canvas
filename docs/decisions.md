@@ -4,7 +4,7 @@
 >
 > **Rule:** do not propose again what was rejected without new facts. If a decision has to change, ask the author and rewrite its entry in its place, and every entry the change touches: an entry is its text in force — what was decided, why, what was rejected and what a change of it edits —, git keeps the old text, and the commit says why. An entry's number stands in its heading alone: an entry cites no other entry and no section, says in words what it rests on, and carries no date of who decided it and no amendment; a fact that no run of ours checks cites its one record of [sources.md](sources.md).
 >
-> The repository was set up 2026-10-19 from the template of `spec` v0.1.0. How it comes to differ from the template — tools in the devcontainer, rules in RUN.md — is recorded here as a decision. Next number — R95.
+> The repository was set up 2026-10-19 from the template of `spec` v0.1.0. How it comes to differ from the template — tools in the devcontainer, rules in RUN.md — is recorded here as a decision. Next number — R96.
 >
 > Open questions that concern several repositories — О-, П-, Т- — are in the registers of `spec`, in `spec/docs/product.md`, `spec/docs/privacy.md` and `spec/docs/repositories.md`. What is still to decide in the component itself is in [architecture.md](architecture.md).
 
@@ -3985,7 +3985,7 @@ How it is built — the docking with the app in [architecture.md](architecture.m
 
 ## The widget host
 
-**R94. The element hosts a module's widget by spec's widget protocol, in one panel of the tracing paper of a task of a module: an iframe sandboxed by `allow-scripts` alone, laid out once at the width the paper has on the screen as the widget comes and scaled with the paper from then on; every message read by the protocol's JSON Schemas with a reader of the host's own, no validator compiled at run time; the input by the step, `widgetActive`; 10 s for `ready`; spec's cases of the host run in the three engines against a second origin of the tests' own.**
+**R94. The element hosts a module's widget by spec's widget protocol, in one panel of the tracing paper of a task of a module or of a step of a lesson: an iframe sandboxed by `allow-scripts` alone, laid out once at the width the paper has on the screen as the widget comes and scaled with the paper from then on; every message read by the protocol's JSON Schemas with a reader of the host's own, no validator compiled at run time; the input by the step, `widgetActive`; 10 s for `ready`; spec's cases of the host run in the three engines against a second origin of the tests' own.**
 - **The panel** (`src/element/tracing.ts`, `src/element/widget.ts`) is a part of the paper between its picture and its options, as wide as the paper and as high as `size` asks, which the paper grows to hold; it moves, scales and hides with it, and its opaque ground leaves the panel a hole. Its parts go to the paper's units by one factor from the panel's corner (`partsOnPaper` of `src/core/widget.ts`).
 - **The reader of the schemas** (`src/core/widgetschema.ts`) reads the keywords of JSON Schema 2020-12 that the protocol's schemas use and refuses, as it is built, a schema with any other; the tests hold it to Ajv on every message a widget may send and more than 500 broken from them. The host checks what it receives by `envelope` and `to-host`, and what the consumer gives — `init`, a view, a call — by `to-widget`, as a `TypeError` before anything is sent.
 - **The session** (`WidgetSession` of `src/core/widget.ts`) keeps the protocol's order and versions with no DOM; the element owns the iframe, the port and the clock. A widget fails at its `failed`, a later load, a refused message or no `ready` within `READY_WITHIN`; `closeWidget()` closes it at once for a withdrawn bundle.
@@ -4009,3 +4009,26 @@ How it is built — the docking with the app in [architecture.md](architecture.m
 - **the cases of the host through Playwright's routes in Node** — a runner of its own beside Vitest's browser projects, when a server in the global setup gives the same second origin to the tests the element already runs in.
 
 — *Consequence:* [architecture.md](architecture.md), the layers, the widget host, docking with the app and the tests; `src/core/widget.ts`, `src/core/widgetschema.ts`, `src/element/widget.ts`, `src/element/tracing.ts`, `src/element/index.ts`, `src/element/labels.ts`, `src/element/probe.ts`, `scripts/widgets.ts`, `vitest.config.ts`, `tsconfig.build.json`; their tests.
+
+## The reading of marks
+
+**R95. On a step of a lesson the element reads the learner's strokes on the tracing paper as marks on the places — the statement's words and the widget's parts — by spec's module format and its vectors, and judges them by the step's check `marks`, at once and on the device: `checkMarks` gives "empty", "right" or "not_yet" with the step's words, and rings the places that hold a wrong mark, never one that only lacks its mark; `showHint` sends the step's hint and outlines the parts it names. The step's paper is `app`'s picture of its statement, `source` "lesson", with the boxes of its words.**
+- **The reader** (`src/core/places.ts`) is the format's rules in TypeScript with no DOM, `+ − × ÷` and comparisons alone; spec's vectors from the package hold it in Node and in the three engines, each also with every threshold 1 percent off. **The verdict** (`src/core/markcheck.ts`) is the format's check `marks`: the last loop where one is expected, `others`, the first entry of `wrong` that matches, a group as one.
+- **The places**: the paper's `words`, from the picture's pixels into the paper's units, and the host's parts with their outlines; a part takes the role of a cell or a gap from the mark the step expects on it.
+- **The paper of a step** has no sign and no "Recognise", is opaque, hosts the widget as a module's does, and keeps its place, its scale and the picture shown till the next is read when a step's next picture comes.
+- **The overlay** (`src/element/rings.ts`), a group of the paper's layer over the picture and the panel and under the strokes: a ring of the mockup round each place marked wrong, gone at the pen's touch, at any change of the strokes, with a new picture or view, or once the parts change or move; the outline of a hint round the parts its `arguments.parts` names, labelled "Pip shows", held while they have not changed since the call.
+
+— *Why:*
+- **On the device and by the format**: a program reads exactly the marks drawn on places, at once and free, and the strokes of a step need not leave the device; one reader for every kind, held by spec's vectors, reads alike on every device, which the three engines' runs check.
+- **No ring on a place that only lacks its mark**: the ring would show the answer — a child who circled nothing would see the ring on the very card to circle —, while the step's words say what is missing, as the author chose for the format.
+- **`app`'s picture with the words' boxes**: the module's statement is already `app`'s picture on a task's paper, so a step looks like a task, one program lays the statement's print, and the element needs neither a second layout of text nor letters of its own; `app` keeps a stage's pictures of one size, so the panel stays under the strokes from step to step.
+- **The outline by `arguments.parts`**: every handle of the class `show` of the widgets' shell names its parts so, and the element has no handles file; a call that names none outlines nothing, the widget's own showing standing alone.
+
+— *Rejected:*
+- **the statement as the element's own text** — a second layout of the statement, its letters and the paper's width with no picture in the element, while `app` draws the same statement as a task's picture;
+- **a ring on every wrong place, a missing mark's too** — it shows the answer;
+- **the reader in `app`** — the strokes and the paper's units are the element's, and the parts are the host's; `app` would need both;
+- **an outline round the whole panel** — the mockup outlines the part shown, and a panel outlined says nothing of where to look;
+- **a new picture laying the paper at the start again, as another crop does** — the strokes of a stage would jump under the learner's eyes at each step.
+
+— *Consequence:* [architecture.md](architecture.md), «The reading of marks», the widget host, docking with the app and the phrases; `src/core/places.ts`, `src/core/markcheck.ts`, `src/core/tracing.ts`, `src/element/rings.ts`, `src/element/index.ts`, `src/element/tracing.ts`, `src/element/widget.ts`, `src/element/labels.ts`, `src/element/interface.check.ts`; their tests, `src/core/places.fixture.ts`, `src/element/places.test.ts`.

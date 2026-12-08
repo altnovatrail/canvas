@@ -2,6 +2,7 @@ import type {
   OptionVerdict,
   PaperGrid,
   PaperTask,
+  StatementWord,
   TracingReading,
   TracingState,
 } from "@altnovatrail/spec/canvas";
@@ -265,6 +266,50 @@ export function goalOf(
     );
   }
   return value;
+}
+
+/** The pattern of a place's ID in the module format. */
+const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+
+/**
+ * The words of a step of a lesson's statement that a consumer gives, checked and frozen: none, or,
+ * on a step of a lesson alone, its `source` "lesson", a list of words, each an ID by the format's
+ * pattern of a place's ID, once, and a box in the picture's pixels at x and y of 0 or more, of a
+ * width and a height above 0. Anything else is a TypeError.
+ */
+export function wordsOf(
+  value: unknown,
+  source: NonNullable<PaperTask["source"]>,
+): readonly StatementWord[] | undefined {
+  if (value === undefined) return undefined;
+  if (source !== "lesson") {
+    throw new TypeError(`paper.words: a step of a lesson's alone, not one of a ${source}'s`);
+  }
+  if (!Array.isArray(value)) throw new TypeError(`paper.words: a list, not ${shown(value)}`);
+  const ids = new Set<string>();
+  const words = value.map((word: unknown) => {
+    const fields = record(word, "paper.words: a word");
+    const id: unknown = fields.id;
+    const box = record(fields.box, `paper.words: the box of ${shown(id)}`);
+    if (typeof id !== "string" || !PLACE_ID.test(id) || ids.has(id)) {
+      throw new TypeError(`paper.words: an ID by the pattern of a place's, once, not ${shown(id)}`);
+    }
+    ids.add(id);
+    const { x, y, width, height } = box;
+    if (
+      !(typeof x === "number" && x >= 0 && typeof y === "number" && y >= 0) ||
+      !(typeof width === "number" && width > 0 && Number.isFinite(width)) ||
+      !(typeof height === "number" && height > 0 && Number.isFinite(height)) ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    ) {
+      throw new TypeError(
+        `paper.words: the box of ${id}, at x and y of 0 or more, its width and height above 0`,
+      );
+    }
+    return Object.freeze({ id, box: Object.freeze({ x, y, width, height }) });
+  });
+  return Object.freeze(words);
 }
 
 /**

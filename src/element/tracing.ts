@@ -173,6 +173,8 @@ export interface PanelPlace {
 interface Read {
   readonly size: Size;
   readonly gray: Gray | null;
+  /** The paper's units a pixel of the picture: its size on the sheet over its own. */
+  readonly unit: number;
 }
 
 /** The tracing paper's layer, its grip and the grip's tooltip, and the crop's picture. */
@@ -188,6 +190,11 @@ export class TracingPaper {
   readonly #ground = document.createElementNS(SVG, "rect");
   readonly #groundBelow = document.createElementNS(SVG, "rect");
   readonly #edge = document.createElementNS(SVG, "rect");
+  /**
+   * Over the picture and a widget's panel, under the strokes: what the element lays on a step of a
+   * lesson, in the paper's units — the rings of a verdict and the outline of a hint.
+   */
+  readonly overlay = document.createElementNS(SVG, "g");
   /** The grip, a button of the stage's own, which takes the pointer as the canvas does. */
   readonly grip = document.createElement("button");
   /** The grip's tooltip, which says what its name says already: a screen reader reads that alone. */
@@ -272,6 +279,8 @@ export class TracingPaper {
   #chosen = false;
   #reading: TracingReading | undefined;
   #source: Source = "photo";
+  #unit = 1;
+  #pictured: Blob | undefined;
   #shows: View = "photo";
   /** The learner asked for the statements: they take the crop's place once they come. */
   #asked = false;
@@ -302,7 +311,7 @@ export class TracingPaper {
   #blob: Blob | undefined;
   #url: string | undefined;
   #connected = false;
-  #read: Promise<Read> = Promise.resolve({ size: LARGEST, gray: null });
+  #read: Promise<Read> = Promise.resolve({ size: LARGEST, gray: null, unit: 1 });
   /** The picture's size on the sheet, and the paper's, with its options under the picture. */
   #picture: Size = LARGEST;
   #size: Size = LARGEST;
@@ -346,7 +355,8 @@ export class TracingPaper {
     this.#ground.setAttribute("class", "ground");
     this.#groundBelow.setAttribute("class", "ground");
     this.#edge.setAttribute("class", "edge");
-    this.layer.append(this.#ground, this.#groundBelow, this.#image, this.#edge);
+    this.overlay.setAttribute("class", "overlay");
+    this.layer.append(this.#ground, this.#groundBelow, this.#image, this.#edge, this.overlay);
     this.layer.setAttribute("display", "none");
     this.grip.type = "button";
     this.grip.className = "grip";
@@ -475,6 +485,11 @@ export class TracingPaper {
     });
   }
 
+  /** The paper's units a pixel of its picture, once read: 1 till then. */
+  get unit(): number {
+    return this.#unit;
+  }
+
   /** The paper's scale, as the element last placed it. */
   get scale(): number {
     return this.#scale;
@@ -504,8 +519,8 @@ export class TracingPaper {
   set source(source: Source) {
     if (source === this.#source) return;
     this.#source = source;
-    this.layer.classList.toggle("module", source === "module");
-    this.#opaque.hidden = source === "module";
+    this.layer.classList.toggle("module", source !== "photo");
+    this.#opaque.hidden = source !== "photo";
     this.#shows = "photo";
     this.#drawn = "";
     this.#showReading();
@@ -649,6 +664,11 @@ export class TracingPaper {
     return this.#ready;
   }
 
+  /** Whether the picture last given is read: a step's next one keeps the paper ready before it. */
+  get pictured(): boolean {
+    return this.#blob !== undefined && this.#pictured === this.#blob;
+  }
+
   /** Whether the options were opened since this was last asked: the paper grew with them. */
   takeOpening(): boolean {
     const opening = this.#opening;
@@ -680,21 +700,33 @@ export class TracingPaper {
    * A crop to lay as the tracing paper, or none. Its picture is read at once; `sized` hears when
    * the paper's size is known.
    */
-  show(blob: Blob | undefined, sized: () => void): void {
+  show(blob: Blob | undefined, sized: () => void, keep = false): void {
     if (blob === this.#blob) return;
     this.#blob = blob;
     this.#sized = sized;
-    this.#picture = LARGEST;
-    this.#resize();
-    this.#ready = false;
-    this.#release();
+    // A step's next picture keeps the one shown till it is read: the paper, its panel and the
+    // strokes on it stay in sight from step to step.
+    const kept = keep && blob !== undefined && this.#ready;
+    if (!kept) {
+      this.#picture = LARGEST;
+      this.#unit = 1;
+      this.#resize();
+      this.#ready = false;
+      this.#release();
+    }
     if (blob === undefined) {
-      this.#read = Promise.resolve({ size: LARGEST, gray: null });
+      this.#read = Promise.resolve({ size: LARGEST, gray: null, unit: 1 });
       return;
     }
-    if (this.#connected) this.#address();
+    if (this.#connected && !kept) this.#address();
     this.#read = readOf(blob).then((read) => {
       if (this.#blob === blob) {
+        if (kept) {
+          this.#release();
+          if (this.#connected) this.#address();
+        }
+        this.#unit = read.unit;
+        this.#pictured = blob;
         // Read once a picture, so that the paper's size and the options' layout agree till the next.
         this.#letters = lettersOf(this.choices);
         this.#across = undefined;
@@ -764,7 +796,10 @@ export class TracingPaper {
     const shown = state !== undefined && !state.hidden && this.#blob !== undefined && this.#ready;
     write(this.layer, "display", shown ? null : "none");
     if (this.grip.hidden === shown) this.grip.hidden = !shown;
-    for (const part of [this.cover, this.sign]) if (part.hidden === shown) part.hidden = !shown;
+    if (this.cover.hidden === shown) this.cover.hidden = !shown;
+    // A step of a lesson shows no sign: the paper is the lesson's, not a task's.
+    const signed = shown && this.#source !== "lesson";
+    if (this.sign.hidden === signed) this.sign.hidden = !signed;
     const offered = shown && this.#options.length > 0;
     if (this.choices.hidden === offered) this.choices.hidden = !offered;
     const chosen = shown && this.#chosen;
@@ -781,6 +816,7 @@ export class TracingPaper {
     // the options a widget's panel, which the ground leaves clear.
     const pictured = this.#picture.height * scale;
     const paneled = this.#panel * scale;
+    this.overlay.setAttribute("transform", `translate(${x} ${y}) scale(${scale})`);
     for (const [shape, top, tall] of [
       [this.#ground, y, this.#panel > 0 ? pictured : height],
       [
@@ -1271,7 +1307,7 @@ export class TracingPaper {
   /** The bar's last button, the sign and the cover, by the reading and what the paper shows. */
   #showReading(): void {
     const labels = this.#labels;
-    const module = this.#source === "module";
+    const module = this.#source !== "photo";
     const reading = module ? undefined : this.#reading;
     this.#mode.hidden = reading === undefined;
     const busy = reading?.state === "busy";
@@ -1412,16 +1448,18 @@ async function readOf(blob: Blob): Promise<Read> {
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (context === null) return { size: sizeOf(width, height), gray: null };
+    const size = sizeOf(width, height);
+    const unit = width > 0 ? size.width / width : 1;
+    if (context === null) return { size, gray: null, unit };
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, width, height);
     // The canvas's memory goes at once, not at a collection: WebKit caps what all canvases hold.
     canvas.width = 0;
     canvas.height = 0;
-    return { size: sizeOf(width, height), gray: grayOf(data, width, height) };
+    return { size, gray: grayOf(data, width, height), unit };
   } catch (error) {
     console.warn("<novatrail-canvas> could not read the task's crop:", error);
-    return { size: LARGEST, gray: null };
+    return { size: LARGEST, gray: null, unit: 1 };
   } finally {
     URL.revokeObjectURL(url);
   }
