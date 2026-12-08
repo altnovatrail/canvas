@@ -49,6 +49,17 @@ import type {
   TracingChangeEvent,
   TracingState,
   TutorAct,
+  Widget,
+  WidgetBundle,
+  WidgetCall,
+  WidgetCallOutcome,
+  WidgetFail,
+  WidgetFailEvent,
+  WidgetResume,
+  WidgetStateChange,
+  WidgetStateEvent,
+  WidgetStatus,
+  WidgetView,
   WorkbookSubmission,
   WorkedExample,
 } from "./index.js";
@@ -94,6 +105,17 @@ export type Contract = All<
     Same<TracingChangeEvent, spec.TracingChangeEvent>,
     Same<TracingState, spec.TracingState>,
     Same<TutorAct, spec.TutorAct>,
+    Same<Widget, spec.Widget>,
+    Same<WidgetBundle, spec.WidgetBundle>,
+    Same<WidgetCall, spec.WidgetCall>,
+    Same<WidgetCallOutcome, spec.WidgetCallOutcome>,
+    Same<WidgetFail, spec.WidgetFail>,
+    Same<WidgetFailEvent, spec.WidgetFailEvent>,
+    Same<WidgetResume, spec.WidgetResume>,
+    Same<WidgetStateChange, spec.WidgetStateChange>,
+    Same<WidgetStateEvent, spec.WidgetStateEvent>,
+    Same<WidgetStatus, spec.WidgetStatus>,
+    Same<WidgetView, spec.WidgetView>,
     Same<Filled, spec.Filled>,
     Same<Tool, spec.Tool>,
     Same<GlobalEventHandlersEventMap["historychange"], CanvasEventMap["historychange"]>,
@@ -103,6 +125,8 @@ export type Contract = All<
     Same<GlobalEventHandlersEventMap["gridchange"], CanvasEventMap["gridchange"]>,
     Same<GlobalEventHandlersEventMap["optiontap"], CanvasEventMap["optiontap"]>,
     Same<GlobalEventHandlersEventMap["penchange"], CanvasEventMap["penchange"]>,
+    Same<GlobalEventHandlersEventMap["widgetstate"], CanvasEventMap["widgetstate"]>,
+    Same<GlobalEventHandlersEventMap["widgetfail"], CanvasEventMap["widgetfail"]>,
   ]
 >;
 export const contract: Contract = true;
@@ -230,6 +254,46 @@ export const judged: readonly (OptionVerdict | null)[] = sheet.optionVerdicts;
 sheet.optionChecking = true;
 export const checking: boolean = sheet.optionChecking;
 sheet.addEventListener("optiontap", (event: OptionTapEvent) => event.detail.option);
+/**
+ * A module's widget on the tracing paper of a task of a module: its state and its failure told by
+ * events, its handles called in a batch, its step's view and who takes the pointers set by the step.
+ */
+const bundle: WidgetBundle = {
+  kind: "cards",
+  kind_version: "1.0",
+  protocol: "1.2",
+  digest: "sha256:00",
+  script: "'sha256-0'",
+  style: "'sha256-0'",
+};
+const segmentWidget: Widget = {
+  src: "https://widgets.example/cards.html",
+  bundle,
+  segment: { scenes: { start: {} }, steps: [{ scene: "start", moves: [] }] },
+  seed: "7",
+};
+sheet.widget = segmentWidget;
+sheet.widgetMode = "grown_up";
+sheet.widgetView = { step: 0 };
+sheet.widgetActive = true;
+export const widgetStatus: WidgetStatus | undefined = sheet.widgetStatus;
+export const resumeFrom: WidgetResume | undefined = sheet.widget?.resume;
+export const stepLaid: WidgetView | undefined = sheet.widgetView;
+const calls: readonly WidgetCall[] = [{ handle: "show", arguments: { parts: ["A"] } }];
+export const outcomes: Promise<readonly WidgetCallOutcome[]> = sheet.callWidget(calls);
+sheet.closeWidget();
+sheet.addEventListener("widgetstate", (event: WidgetStateEvent) => {
+  const change: WidgetStateChange = event.detail;
+  return change.version;
+});
+document.addEventListener("widgetfail", (event: WidgetFailEvent) => {
+  const fail: WidgetFail = event.detail;
+  return fail.code;
+});
+// @ts-expect-error widgetStatus is the element's to tell.
+sheet.widgetStatus = "ready";
+// @ts-expect-error The mode is a child's or a grown-up's.
+sheet.widgetMode = "teacher";
 document.addEventListener("optiontap", (event) => {
   const tap: OptionTap = event.detail;
   sheet.chosen = tap.option;

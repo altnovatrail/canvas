@@ -356,9 +356,10 @@ function undrawn(view: Record<string, unknown>): string | undefined {
 
 /**
  * What a field of the open view holds: a text, a number or a truth value ("leaf"), a list of texts
- * ("leaves"), one object of a shape, or a list of such objects.
+ * ("leaves"), any JSON whose schema is another's, as a widget's scene by its kind ("json"), one
+ * object of a shape, or a list of such objects.
  */
-type Field = "leaf" | "leaves" | { readonly one: Shape } | { readonly each: Shape };
+type Field = "leaf" | "leaves" | "json" | { readonly one: Shape } | { readonly each: Shape };
 
 /** The fields of an object of the open view, by name. */
 interface Shape {
@@ -399,10 +400,15 @@ const CANVAS = { kind: "leaf", grid: "leaf", grid_step: "leaf" } as const satisf
   keyof open.Canvas,
   Field
 >;
+const WIDGET = { kind: "leaf", scene_schema: "leaf", scene: "json" } as const satisfies Record<
+  keyof open.Widget,
+  Field
+>;
 const TASK = {
   id: "leaf",
   statement: { each: STATEMENT_PART },
   canvas: { one: CANVAS },
+  widget: { one: WIDGET },
   items: { each: ITEM },
   givens: "leaves",
   unknown: "leaf",
@@ -446,6 +452,9 @@ function openOf(
         throw new TypeError(`${at} is no list of texts`);
       }
       view[name] = [...given];
+    } else if (field === "json") {
+      // A copy, as of every field: the view is the caller's, the task the file's.
+      view[name] = JSON.parse(JSON.stringify(given));
     } else if ("one" in field) {
       view[name] = openOf(given, field.one, at, closed);
     } else {

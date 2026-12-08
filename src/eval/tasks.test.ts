@@ -137,6 +137,7 @@ test.each<readonly [string, Place, unknown, string]>([
   ["an object for a list", ["items"], {}, "items is no list"],
   ["a text for a list of texts", ["givens"], "5", "givens is no list of texts"],
   ["a list for an object", ["canvas"], [], "canvas is no object"],
+  ["a key in a widget", ["widget"], { kind: "dots", key: 1 }, "widget key is no field"],
   ["a name no object owns", ["constructor"], 1, "constructor is no field"],
 ])("a task with %s is refused", (_, place, value, message) => {
   expect(opened(changed([place, value]))).toThrow(message);
@@ -150,6 +151,7 @@ test("every open field the format has passes", () => {
     [["canvas", "grid_step"], 50],
     [["items", 0, "text"], "t"],
     [["items", 0, "answer_slots"], [{ binding: "choice", options: ["a"] }]],
+    [["widget"], { kind: "dots", scene_schema: 1, scene: { cells: [[1, 2]], goal: null } }],
   );
   expect(opened(file)).not.toThrow();
 });

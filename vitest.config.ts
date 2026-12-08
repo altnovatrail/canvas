@@ -48,6 +48,9 @@ export default defineConfig({
           name: "browser",
           include: ["src/element/**/*.test.ts"],
           exclude: [...defaultExclude, FORCED_COLOURS],
+          // The widgets' domain, an origin of its own beside the runner's, for the widget host's
+          // tests: scripts/widgets.ts.
+          globalSetup: ["./scripts/widgets.ts"],
           browser: {
             enabled: true,
             provider: playwright(),

@@ -1,7 +1,7 @@
 // The labels of the element's own buttons, of the popovers of the pen, the eraser and Select, of
-// Select's bar, of the group of a task of a module's options, of a workbook's boxes and of the
-// parts of a worked example's demo, in the languages of the interface, English and Russian, by the
-// shared rules of the packages' translations:
+// Select's bar, of the group of a task of a module's options, of a workbook's boxes, of the
+// parts of a worked example's demo and of a module's widget's panel, in the languages of the
+// interface, English and Russian, by the shared rules of the packages' translations:
 // - the language is the element's own `lang`, looked up as RFC 4647 does it, and English stands for
 //   any other, under a `lang` of its own;
 // - a label with a number or a word in it is one string with named places, «Часть {n} из {total}.»,
@@ -152,6 +152,11 @@ export interface Labels {
   readonly selectionButtons: string;
   readonly copy: string;
   readonly remove: string;
+  /** A module's widget on the tracing paper: its frame's name, and what its panel says in its stead. */
+  readonly widget: string;
+  readonly widgetLoading: string;
+  readonly widgetFailed: string;
+  readonly widgetClosed: string;
 }
 
 /** The labels in English, the code's own language: those of any language the table has not. */
@@ -246,6 +251,10 @@ const ENGLISH: Labels = Object.freeze({
   selectionButtons: "Selected strokes",
   copy: "Copy",
   remove: "Delete",
+  widget: "The task's widget",
+  widgetLoading: "The widget is loading",
+  widgetFailed: "The widget could not be shown",
+  widgetClosed: "This widget is no longer available",
 });
 
 /**
@@ -347,6 +356,10 @@ const LABELS: ReadonlyMap<string, Labels> = new Map([
       selectionButtons: "Выделенные штрихи",
       copy: "Копировать",
       remove: "Удалить",
+      widget: "Виджет задачи",
+      widgetLoading: "Виджет загружается",
+      widgetFailed: "Виджет не удалось показать",
+      widgetClosed: "Этот виджет больше недоступен",
     }),
   ],
 ]);

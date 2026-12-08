@@ -156,6 +156,19 @@ const SMALLEST = 4;
 /** How long the wheel rests before a scale by it is over, ms. */
 const WHEEL_REST = 300;
 
+/**
+ * Where a widget's panel stands: `left` and `top` on the stage, CSS pixels; `by`, the stage's
+ * pixels a unit of the paper; `width`, the paper's width in its units; `top0`, the panel's top on the
+ * paper, in its units.
+ */
+export interface PanelPlace {
+  readonly left: number;
+  readonly top: number;
+  readonly by: number;
+  readonly width: number;
+  readonly top0: number;
+}
+
 /** The crop's picture as the element read it: its size on the sheet and its grey pixels. */
 interface Read {
   readonly size: Size;
@@ -167,8 +180,13 @@ export class TracingPaper {
   /** The layer, in sheet units by its view box, which says nothing to a screen reader. */
   readonly layer = document.createElementNS(SVG, "svg");
   readonly #image = document.createElementNS(SVG, "image");
-  /** Under the picture, the whole paper: white for a task of a module, nothing for a photo. */
+  /**
+   * Under the picture, the whole paper: white for a task of a module, nothing for a photo. Where a
+   * widget's panel stands, between the picture and the options, the ground leaves it a hole, its
+   * part under the options a rect of its own: the panel lies under the paper's layer.
+   */
   readonly #ground = document.createElementNS(SVG, "rect");
+  readonly #groundBelow = document.createElementNS(SVG, "rect");
   readonly #edge = document.createElementNS(SVG, "rect");
   /** The grip, a button of the stage's own, which takes the pointer as the canvas does. */
   readonly grip = document.createElement("button");
@@ -288,6 +306,12 @@ export class TracingPaper {
   /** The picture's size on the sheet, and the paper's, with its options under the picture. */
   #picture: Size = LARGEST;
   #size: Size = LARGEST;
+  /** The height of a widget's panel under the picture, in the paper's units: 0 without one. */
+  #panel = 0;
+  /** A widget's panel's height at a width of the paper, both in its units; none without a widget. */
+  #panelAt: ((width: number) => number) | undefined;
+  /** Where the panel stood on the stage as the paper was last placed; none while it is out of sight. */
+  #panelPlace: PanelPlace | undefined;
   /** The picture is read, or could not be: till then the paper is neither shown nor written on. */
   #ready = false;
   /** A drag under way: its pointer, where it began on the screen and the paper then. */
@@ -320,8 +344,9 @@ export class TracingPaper {
     this.layer.setAttribute("aria-hidden", "true");
     this.#image.setAttribute("preserveAspectRatio", "none");
     this.#ground.setAttribute("class", "ground");
+    this.#groundBelow.setAttribute("class", "ground");
     this.#edge.setAttribute("class", "edge");
-    this.layer.append(this.#ground, this.#image, this.#edge);
+    this.layer.append(this.#ground, this.#groundBelow, this.#image, this.#edge);
     this.layer.setAttribute("display", "none");
     this.grip.type = "button";
     this.grip.className = "grip";
@@ -745,23 +770,31 @@ export class TracingPaper {
     const chosen = shown && this.#chosen;
     for (const part of [this.frame, this.bar]) if (part.hidden === chosen) part.hidden = !chosen;
     if (!shown) {
+      this.#panelPlace = undefined;
       this.#showTip();
       return;
     }
     const [x, y] = this.#at;
     const width = this.#size.width * scale;
     const height = this.#size.height * scale;
-    // The picture above, and the edge round it and the options under it.
+    // The picture above, the edge round it and the options under it, and between the picture and
+    // the options a widget's panel, which the ground leaves clear.
     const pictured = this.#picture.height * scale;
-    for (const [shape, tall] of [
-      [this.#ground, height],
-      [this.#image, pictured],
-      [this.#edge, height],
+    const paneled = this.#panel * scale;
+    for (const [shape, top, tall] of [
+      [this.#ground, y, this.#panel > 0 ? pictured : height],
+      [
+        this.#groundBelow,
+        y + pictured + paneled,
+        this.#panel > 0 ? height - pictured - paneled : 0,
+      ],
+      [this.#image, y, pictured],
+      [this.#edge, y, height],
     ] as const) {
       write(shape, "x", String(x));
-      write(shape, "y", String(y));
+      write(shape, "y", String(top));
       write(shape, "width", String(width));
-      write(shape, "height", String(tall));
+      write(shape, "height", String(Math.max(tall, 0)));
     }
     const { k } = view;
     const box = {
@@ -770,7 +803,17 @@ export class TracingPaper {
       width: width * k,
       height: height * k,
     };
-    if (offered) this.#placeChoices(box.left, box.top + pictured * k, k * scale);
+    if (offered) this.#placeChoices(box.left, box.top + (pictured + paneled) * k, k * scale);
+    this.#panelPlace =
+      this.#panelAt !== undefined
+        ? Object.freeze({
+            left: box.left,
+            top: box.top + pictured * k,
+            by: k * scale,
+            width: this.#picture.width,
+            top0: this.#picture.height,
+          })
+        : undefined;
     const left = box.left + box.width / 2 - GRIP.width / 2;
     const top = box.top - GRIP.over;
     this.grip.style.transform = `translate(${left}px, ${top}px)`;
@@ -832,13 +875,41 @@ export class TracingPaper {
     this.#showTip();
   }
 
-  /** The paper's size: its picture's, and its options' under it, in their letters' size. */
+  /**
+   * The paper's size: its picture's, a widget's panel under it, and its options' under that, in
+   * their letters' size.
+   */
   #resize(): void {
     const { width, height } = this.#picture;
+    const panel = this.#panelAt?.(width) ?? 0;
+    this.#panel = Number.isFinite(panel) && panel > 0 ? panel : 0;
     this.#size =
-      this.#band === 0
+      this.#band === 0 && this.#panel === 0
         ? this.#picture
-        : Object.freeze({ width, height: height + this.#band * this.#font() });
+        : Object.freeze({ width, height: height + this.#panel + this.#band * this.#font() });
+  }
+
+  /**
+   * A widget's panel under the picture, as high as `heightAt` gives at the picture's width, both in
+   * the paper's units, or none: the paper grows to hold it, which `sized` hears once the picture is
+   * read, and again as another picture or another height comes.
+   */
+  setPanel(heightAt: ((width: number) => number) | undefined): void {
+    this.#panelAt = heightAt;
+    const before = this.#size;
+    this.#resize();
+    if (this.#ready && (this.#size.width !== before.width || this.#size.height !== before.height)) {
+      this.#sized();
+    }
+  }
+
+  /**
+   * Where a widget's panel stands on the stage as the paper was last placed — its corner, CSS
+   * pixels of the stage a unit of the paper, the paper's width in its units and the panel's top on
+   * the paper —, or none while the paper is out of sight or holds no panel.
+   */
+  get panel(): PanelPlace | undefined {
+    return this.#panelPlace;
   }
 
   /** The size of the options' letters on the paper, in its units. */

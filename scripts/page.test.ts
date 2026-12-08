@@ -442,6 +442,8 @@ describe("the file", () => {
     const page = readFileSync(built.path, "utf8");
     expect(built.packages.map(({ name }) => name)).toEqual([
       "@altnovatrail/contracts",
+      // The widget protocol's schemas, which the element's widget host reads messages by.
+      "@altnovatrail/spec",
       "@bufbuild/protobuf",
       "perfect-freehand",
       "quickselect",

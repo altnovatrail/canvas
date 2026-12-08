@@ -1,6 +1,6 @@
 // What a test sees of an element beyond its interface: its strokes, the stroke under way, what the
 // eraser is about to take, its view of the sheet, how many outlines it has drawn and strokes it
-// has filled, the tutor's marks it shows and what each pointer down on it does. The history of writing is not here:
+// has filled, the tutor's marks it shows, what each pointer down on it does and its widget's parts. The history of writing is not here:
 // it is the element's own property. This module is no entry point of the package, so the
 // element's interface stays what its decisions make it.
 
@@ -8,6 +8,7 @@ import type { Box } from "../core/geometry.js";
 import type { Role } from "../core/hands.js";
 import type { Stroke } from "../core/ink.js";
 import type { View } from "../core/screen.js";
+import type { PaperPart } from "../core/widget.js";
 
 /** An element's state, as its test reads it. */
 export interface Probe {
@@ -35,6 +36,8 @@ export interface Probe {
   }[];
   /** What each pointer down on the sheet does, by its `pointerId`. */
   readonly roles: ReadonlyMap<number, Role>;
+  /** The widget's parts in the tracing paper's frame, as the reading of marks would take them. */
+  readonly widgetParts: readonly PaperPart[];
 }
 
 const probes = new WeakMap<object, () => Probe>();

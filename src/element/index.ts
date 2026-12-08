@@ -74,6 +74,11 @@ import type {
   ToolChange,
   TracingReading,
   TracingState,
+  Widget,
+  WidgetCall,
+  WidgetCallOutcome,
+  WidgetStatus,
+  WidgetView,
 } from "@altnovatrail/spec/canvas";
 import type { Vec2 } from "perfect-freehand";
 import { type Cell, cellOf, cellsOf, type Filled, filledOf, sheetFilledOf } from "../core/boxes.js";
@@ -216,6 +221,14 @@ import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
 import { type DemoControls, type RowKind, Tools } from "./tools.js";
 import { ABOVE, SIGN, TracingPaper } from "./tracing.js";
+import {
+  checkCalls,
+  checkView,
+  checkWidget,
+  protocolLanguage,
+  sameWidget,
+  WidgetHost,
+} from "./widget.js";
 
 /**
  * The types of the contract of canvas and app are spec's: the element as
@@ -260,6 +273,17 @@ export type {
   TracingReading,
   TracingState,
   TutorAct,
+  Widget,
+  WidgetBundle,
+  WidgetCall,
+  WidgetCallOutcome,
+  WidgetFail,
+  WidgetFailEvent,
+  WidgetResume,
+  WidgetStateChange,
+  WidgetStateEvent,
+  WidgetStatus,
+  WidgetView,
 } from "@altnovatrail/spec/canvas";
 export type { Filled, Filling } from "../core/boxes.js";
 export type { Crop, Frame } from "../core/crop.js";
@@ -309,6 +333,9 @@ const TRACING_CHANGE = "tracingchange";
 const TRACING_READ = "tracingread";
 /** The event the element sends when the learner presses an option on the tracing paper. */
 const OPTION_TAP = "optiontap";
+/** The events the element sends from the widget it hosts: its state changed, and it failed. */
+const WIDGET_STATE = "widgetstate";
+const WIDGET_FAIL = "widgetfail";
 /**
  * How far a new task's tracing paper stands off the right edge of the sheet in sight and off the
  * bar of tools, CSS pixels: as far as the bar stands off the left edge.
@@ -608,6 +635,20 @@ canvas {
   touch-action: none;
 }
 .sheet.example canvas { pointer-events: none; touch-action: auto; }
+/* A step that waits on the widget gives it every pointer over its panel; the layer inherits, so that
+   a consumer's none on the element still holds. */
+.sheet.widget-active canvas { pointer-events: none; touch-action: auto; }
+.sheet.widget-active > .stage > .widget { pointer-events: inherit; }
+.widget-panel {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #fff;
+}
+.widget-panel[hidden], .widget-phrase[hidden] { display: none; }
+.widget-frame { display: block; width: 100%; height: 100%; border: 0; }
+.widget-phrase {
+  position: absolute; inset: 0; box-sizing: border-box; padding: 16px; display: flex;
+  align-items: center; justify-content: center; text-align: center; font-size: 16px;
+  line-height: 1.3; color: #636366; background: #f2f2f4;
+}
 .sheet.hand canvas { cursor: grab; }
 .sheet.panning canvas { cursor: grabbing; }
 .tracing { mix-blend-mode: multiply; }
@@ -675,6 +716,7 @@ canvas {
 @keyframes novatrail-scan { from { left: -30%; } to { left: 100%; } }
 @keyframes novatrail-spin { to { transform: rotate(360deg); } }
 @keyframes novatrail-checking { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes novatrail-skeleton { 50% { opacity: 0.55; } }
 .tracing-frame {
   border: 1.5px solid var(--novatrail-canvas-accent, ${ACCENT}); border-radius: var(--round, 6px);
 }
@@ -830,14 +872,15 @@ canvas {
 }
 .tracing-scale .mode.back { background: #f2f2f7; color: var(--novatrail-canvas-ink, ${INK}); }
 /* The motions: a wait for the reading the learner asked for, the pulse of an option the consumer
-   checks, and the pop-in of a popover of the pen or the eraser (pens.ts), only to whom they are no
-   harm. */
+   checks, the skeleton of a widget that loads, and the pop-in of a popover of the pen or the eraser
+   (pens.ts), only to whom they are no harm. */
 @media (prefers-reduced-motion: no-preference) {
   .scan i { animation: novatrail-scan 1s ease-in-out infinite; }
   .spinner, .tracing-scale .mode.busy::before { animation: novatrail-spin 0.8s linear infinite; }
   .tracing-choices .options button[aria-busy="true"]::after {
     animation: novatrail-checking 1.2s ease-in-out infinite;
   }
+  .widget-phrase.loading { animation: novatrail-skeleton 1.6s ease-in-out infinite; }
 }
 .marks rect {
   fill: none; stroke: var(--novatrail-canvas-mark, ${MARK}); stroke-width: 2px;
@@ -870,6 +913,8 @@ canvas {
   .tracing { mix-blend-mode: normal; }
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
+  .widget-panel { background: Canvas; }
+  .widget-phrase { background: Canvas; color: CanvasText; border: 1px solid GrayText; }
   .grip .bar, .grip.dragging .bar { background: ButtonText; }
   .grip:focus-visible { outline-color: Highlight; }
   .tracing-frame { border-color: Highlight; }
@@ -1307,7 +1352,7 @@ function coverOf(cover: DrawingCover | undefined): Required<DrawingCover> {
   return sides;
 }
 
-/** An HTML layer of the sheet, for the module's widget from stage 4: empty till then. */
+/** An HTML layer of the sheet: the module's widget's, which holds its panel. */
 function htmlLayer(name: string): HTMLDivElement {
   const div = document.createElement("div");
   div.className = name;
@@ -1464,6 +1509,29 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
         }),
       ),
   });
+  /** The widget of a task of a module, in its panel on the tracing paper. */
+  readonly #host = new WidgetHost(
+    {
+      state: (change) =>
+        this.dispatchEvent(
+          new CustomEvent(WIDGET_STATE, { bubbles: true, composed: true, detail: change }),
+        ),
+      fail: (code) =>
+        this.dispatchEvent(
+          new CustomEvent(WIDGET_FAIL, {
+            bubbles: true,
+            composed: true,
+            detail: Object.freeze({ code }),
+          }),
+        ),
+      resized: () => this.#panelResized(),
+    },
+    labelsFor(null).labels,
+    { mode: "child", language: "en", reducedMotion: false },
+  );
+  #widgetMode: "child" | "grown_up" = "child";
+  #widgetActive = false;
+  #unwatchMotion: (() => void) | undefined;
   /** The reading of the statement of the task from paper, as the consumer gave it. */
   #reading: TracingReading | undefined;
   /** The task from paper as the consumer gave it, and where its tracing paper lies. */
@@ -1758,6 +1826,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     defs.append(this.#dotTile);
     this.#template.append(this.#grid, defs, this.#dots, this.#print);
     this.#show.append(this.#parts.layer);
+    this.#widget.append(this.#host.panel);
     this.#stage.append(
       this.#template,
       this.#widget,
@@ -1857,6 +1926,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       view: this.#view(),
       marks: this.#shown.map(({ name, placed, frame }) => ({ name, ids: placed.ids, frame })),
       roles: this.#hands.roles,
+      widgetParts: this.#host.parts,
     }));
 
     this.#adopt("pens");
@@ -1864,6 +1934,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#adopt("task");
     this.#adopt("workedExample");
     this.#adopt("paper");
+    // The widget after its paper, its mode before it, which init carries, and its view after it.
+    this.#adopt("widgetMode");
+    this.#adopt("widget");
+    this.#adopt("widgetView");
+    this.#adopt("widgetActive");
     // The demo's state after its example, and the tracing paper's after its task from paper: each
     // is a TypeError without it.
     this.#adopt("demoState");
@@ -2064,6 +2139,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#tracingPaper.goal = undefined;
       this.#offer(undefined);
       this.#tracingPaper.show(undefined, () => {});
+      this.#removeWidget();
       this.#whole = false;
       this.#present(NO_TASK);
       return;
@@ -2091,6 +2167,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     }
     const options = optionsOf(paper.options, source);
     const goal = goalOf(paper.goal, source);
+    // A widget stands on the paper of a module alone.
+    if (source !== "module") this.#removeWidget();
     this.#tracingPaper.source = source;
     this.#tracingPaper.goal = goal;
     // A consumer that renders the same crop anew in a new object keeps the paper where it lies, and
@@ -2117,6 +2195,96 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#whole = true;
     this.#present(PAPER_TEMPLATE);
     this.#request();
+  }
+
+  /**
+   * The module's widget the element hosts in one panel of the tracing paper of a task of a module,
+   * by the widget protocol, or none: see the contract. Its scene or segment, seed and state to go on
+   * from are checked against the protocol's `init` before anything is sent.
+   */
+  get widget(): Widget | undefined {
+    return this.#host.widget;
+  }
+
+  set widget(widget: Widget | undefined) {
+    if (widget === this.#host.widget) return;
+    const standing = this.#host.widget;
+    // A consumer that renders the same widget anew in a new object keeps it running.
+    if (widget !== undefined && standing !== undefined && sameWidget(widget, standing)) {
+      this.#host.keep(widget);
+      return;
+    }
+    if (widget === undefined) {
+      this.#removeWidget();
+      return;
+    }
+    if (this.#paper?.source !== "module") {
+      throw new TypeError(
+        `<${TAG}> shows no task of a module: a widget stands on the tracing paper of one`,
+      );
+    }
+    const settings = this.#widgetSettings();
+    checkWidget(widget, settings);
+    this.#host.settle(settings);
+    this.#host.open(widget);
+    this.#activate();
+  }
+
+  /** Where the widget stands, or `undefined` without one. */
+  get widgetStatus(): WidgetStatus | undefined {
+    return this.#host.status;
+  }
+
+  /** The mode the widget runs in, "child" as an element comes. */
+  get widgetMode(): "child" | "grown_up" {
+    return this.#widgetMode;
+  }
+
+  set widgetMode(mode: "child" | "grown_up") {
+    if (mode !== "child" && mode !== "grown_up") {
+      throw new TypeError(`widgetMode: "child" or "grown_up", not ${String(mode)}`);
+    }
+    this.#widgetMode = mode;
+    this.#host.settle(this.#widgetSettings());
+  }
+
+  /** The step of the widget's segment it lays, told it as the protocol's `view`. */
+  get widgetView(): WidgetView | undefined {
+    return this.#host.view;
+  }
+
+  set widgetView(view: WidgetView | undefined) {
+    if (view !== undefined) {
+      if (this.#host.widget?.segment === undefined) {
+        throw new TypeError(`<${TAG}> hosts no widget of a lesson's segment: it lays no step`);
+      }
+      checkView(view);
+    }
+    this.#host.setView(view === undefined ? undefined : Object.freeze({ ...view }));
+  }
+
+  /** Whether the pointers over the panel are the widget's, as the step waits: see the contract. */
+  get widgetActive(): boolean {
+    return this.#widgetActive;
+  }
+
+  set widgetActive(active: boolean) {
+    if (typeof active !== "boolean") {
+      throw new TypeError(`widgetActive: a boolean, not ${typeof active}`);
+    }
+    this.#widgetActive = active;
+    this.#activate();
+  }
+
+  /** One batch of calls of the widget's handles: see the contract. */
+  callWidget(calls: readonly WidgetCall[]): Promise<readonly WidgetCallOutcome[]> {
+    checkCalls(calls);
+    return this.#host.call(calls);
+  }
+
+  /** Closes the widget at once, sending it nothing, with a neutral phrase in its panel. */
+  closeWidget(): void {
+    this.#host.close();
   }
 
   /**
@@ -2494,6 +2662,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#resize.observe(this.#parts.list);
     this.#watchDensity();
     this.#watchColours();
+    const motion = matchMedia(REDUCED_MOTION);
+    const moved = (): void => this.#host.settle(this.#widgetSettings());
+    motion.addEventListener("change", moved);
+    this.#unwatchMotion = () => motion.removeEventListener("change", moved);
+    moved();
     this.#pictures.connect();
     this.#tracingPaper.connect();
     // The page's pen mode, on every sheet of it. The bar shows a change once the event that
@@ -2567,6 +2740,39 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #nameGrip(tag: string | null = this.getAttribute("lang")): void {
     const { lang, labels } = labelsFor(tag);
     this.#tracingPaper.label(labels, lang);
+    this.#host.label(labels);
+    this.#host.settle(this.#widgetSettings(tag));
+  }
+
+  /** The settings the widget runs with: its mode, the element's language and the reduced motion. */
+  #widgetSettings(tag: string | null = this.getAttribute("lang")) {
+    return {
+      mode: this.#widgetMode,
+      language: protocolLanguage(tag),
+      reducedMotion: matchMedia(REDUCED_MOTION).matches,
+    } as const;
+  }
+
+  /** The widget's panel on the paper, as high as its size asks, or none. */
+  #panelResized(): void {
+    // The widget's frame and phrases are read by a screen reader while a widget stands.
+    write(this.#widget, "aria-hidden", this.#host.hosts ? null : "true");
+    this.#tracingPaper.setPanel(
+      this.#host.hosts ? (width: number) => this.#host.height(width) : undefined,
+    );
+    this.#request();
+  }
+
+  #removeWidget(): void {
+    if (!this.#host.hosts) return;
+    this.#host.remove();
+    this.#panelResized();
+    this.#activate();
+  }
+
+  /** The pointers over the panel are the widget's while its step waits on it and one stands. */
+  #activate(): void {
+    this.#sheet.classList.toggle("widget-active", this.#widgetActive && this.#host.hosts);
   }
 
   /**
@@ -3699,6 +3905,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#unwatchDensity = undefined;
     this.#unwatchColours?.();
     this.#unwatchColours = undefined;
+    this.#unwatchMotion?.();
+    this.#unwatchMotion = undefined;
+    // Its iframe leaves the page with it, and a browser would load it anew where it comes back.
+    this.#host.suspend();
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     this.#flash?.stop();
@@ -3722,6 +3932,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       | "task"
       | "workedExample"
       | "paper"
+      | "widget"
+      | "widgetMode"
+      | "widgetView"
+      | "widgetActive"
       | "demoState"
       | "tracing"
       | "grid"
@@ -5447,6 +5661,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       floor: this.#floor(screen) - screen.top,
       fit: screen.k / this.#zoom,
     });
+    this.#host.place(this.#tracingPaper.panel);
     if (viewBox === this.#viewBox) return;
     this.#viewBox = viewBox;
     for (const layer of [
