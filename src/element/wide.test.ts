@@ -4,9 +4,9 @@ import { budget } from "../core/budget.fixture.js";
 import { gridPath, thinned } from "../core/grid.js";
 import { SLOP_PX } from "../core/hands.js";
 import type { HistoryEvent } from "../core/history.js";
-import { INK_REACH } from "../core/outline.js";
 import type { View } from "../core/screen.js";
 import { pictureOf, REACH, SHEET } from "../core/sheet.js";
+import { reachOf } from "../core/style.js";
 import { sheetTask, workedExample } from "../core/tasks.fixture.js";
 import { rulingsOf } from "../core/tracing.js";
 import { axeOf } from "./axe.fixture.js";
@@ -286,9 +286,9 @@ test("a stroke on a sheet scrolled across lands in sheet units past the page, wi
   // The picture is the page and the ink past it, scaled down to the page's bytes.
   const picture = await createImageBitmap(await element.exportPicture());
   const right = Math.max(
-    ...probe(element).strokes.flatMap((each) => each.points.map(({ x }) => x)),
+    ...probe(element).strokes.flatMap((each) => each.points.map(({ x }) => x + reachOf(each))),
   );
-  const want = pictureOf({ maxX: right + INK_REACH, maxY: 0 });
+  const want = pictureOf({ maxX: right, maxY: 0 });
   expect([picture.width, picture.height]).toEqual([want.width, want.height]);
   expect(want.width).toBeGreaterThan(want.height * (SHEET.width / SHEET.height));
   const drawn = new OffscreenCanvas(picture.width, picture.height).getContext("2d");

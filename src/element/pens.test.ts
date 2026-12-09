@@ -276,6 +276,30 @@ test("a press on the sheet closes the popover and writes its stroke; so a press 
   expect(root.activeElement).toBeNull();
 });
 
+test("a new element's pen writes the fourth of the five widths, black and opaque, and its popover shows that width pressed", async () => {
+  const { element } = await sheet();
+  expect(element.pens.pen).toBe("pen");
+  expect(element.pens.styles.pen).toEqual({
+    pen: "pen",
+    color: PALETTE[0],
+    width: PEN_WIDTHS[3],
+    opacity: 100,
+  });
+  element.lang = "ru";
+  await userEvent.click(buttonOf(element, "Перо"));
+  const { pop, choice } = popoverOf(element, "Настройки пера");
+  expect(pop.hidden).toBe(false);
+  expect(choice("Ручка").getAttribute("aria-pressed")).toBe("true");
+  const widths = [1, 2, 3, 4, 5].map((n) => choice(`Толщина ${n} из 5`));
+  expect(widths.map((button) => button.getAttribute("aria-pressed"))).toEqual([
+    "false",
+    "false",
+    "false",
+    "true",
+    "false",
+  ]);
+});
+
 test("each choice changes pens and sends penchange, frozen, bubbling and composed, a step of the slider too; a choice that changes nothing sends none, and each kind keeps its own style", async () => {
   const { element } = await sheet();
   const told = heard(document);
