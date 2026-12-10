@@ -12,12 +12,12 @@ import { moduleManifest, pathOf, refusal, under } from "./tasks.fixture.js";
 /** The places of a manifest the element reads. */
 const READ = ["#/module_format_version", "#/languages", "#/canvas"];
 
-/** What most examples share: the module of olympiad mathematics. */
-const OLYMPIAD = {
+/** What most examples share: the module of number puzzles. */
+const PUZZLES = {
   module_format_version: "0.7",
-  id: "novatrail/olympiad-math",
+  id: "example/number-puzzles",
   version: "0.1.0",
-  title: "Olympiad mathematics, grades 1–6",
+  title: "Number puzzles",
   subject: "mathematics",
   audience: { age_categories: ["under_13"] },
   languages: { explanation: "en" },
@@ -33,7 +33,7 @@ const RUNG_TEMPLATES = [
 
 /** The module of school mathematics for grade 3, and its one band. */
 const GRADE_3 = {
-  ...OLYMPIAD,
+  ...PUZZLES,
   id: "novatrail/school-math-grade-3",
   title: "School mathematics, grade 3",
   audience: { age_categories: ["under_13"], grades: [3] },
@@ -69,9 +69,9 @@ const VECTOR = {
 /** The valid examples and the open-view vector, and the settings the element makes of each. */
 const VALID: readonly (readonly [string, Manifest, { digit: number; lang: string }])[] = [
   [
-    "olympiad-math",
+    "number-puzzles",
     {
-      ...OLYMPIAD,
+      ...PUZZLES,
       audience: { age_categories: ["under_13"], grades: [1, 2, 3, 4, 5, 6] },
       bands: [
         { id: "grades-1-2", title: "Grades 1–2", grades: [1, 2] },
@@ -91,7 +91,7 @@ const VALID: readonly (readonly [string, Manifest, { digit: number; lang: string
   [
     "short-essays",
     {
-      ...OLYMPIAD,
+      ...PUZZLES,
       id: "novatrail/short-essays",
       title: "Short essays in English",
       subject: "writing",
@@ -153,9 +153,9 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   [
     "age-category-twice",
     "#/audience/age_categories",
-    { ...OLYMPIAD, audience: { age_categories: ["under_13", "under_13"] } },
+    { ...PUZZLES, audience: { age_categories: ["under_13", "under_13"] } },
   ],
-  ["author-without-name", "#/authors/0", { ...OLYMPIAD, authors: [{}] }],
+  ["author-without-name", "#/authors/0", { ...PUZZLES, authors: [{}] }],
   [
     "band-grade-thirteen",
     "#/bands/0/grades/1",
@@ -165,14 +165,14 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   [
     "dependency-twice",
     "#/dependencies",
-    { ...OLYMPIAD, dependencies: ["core.fractions-of-a-whole", "core.fractions-of-a-whole"] },
+    { ...PUZZLES, dependencies: ["core.fractions-of-a-whole", "core.fractions-of-a-whole"] },
   ],
   [
     "dependency-with-subject",
     "#/dependencies/0",
     { ...OPTICS, dependencies: ["core.math.linear-equations"] },
   ],
-  ["device-name-in-id", "#/id", { ...OLYMPIAD, id: "novatrail/con" }],
+  ["device-name-in-id", "#/id", { ...PUZZLES, id: "novatrail/con" }],
   [
     "digit-height-zero",
     "#/canvas/digit_height",
@@ -182,55 +182,55 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   [
     "empty-dependencies",
     "#/dependencies",
-    { ...OLYMPIAD, id: GRADE_3.id, title: GRADE_3.title, dependencies: [] },
+    { ...PUZZLES, id: GRADE_3.id, title: GRADE_3.title, dependencies: [] },
   ],
   [
     "format-version-as-number",
     "#/module_format_version",
-    { ...OLYMPIAD, module_format_version: 0.3 },
+    { ...PUZZLES, module_format_version: 0.3 },
   ],
   [
     "grade-zero",
     "#/audience/grades/0",
     { ...GRADE_3, audience: { age_categories: ["under_13"], grades: [0] } },
   ],
-  ["id-without-publisher", "#/id", { ...OLYMPIAD, id: "olympiad-math" }],
+  ["id-without-publisher", "#/id", { ...PUZZLES, id: "number-puzzles" }],
   [
     "language-in-capitals",
     "#/languages/explanation",
-    { ...OLYMPIAD, languages: { explanation: "EN" } },
+    { ...PUZZLES, languages: { explanation: "EN" } },
   ],
   // No license: a field left out by undefined is no field, as the element reads it.
-  ["missing-license", "#", { ...OLYMPIAD, license: undefined }],
+  ["missing-license", "#", { ...PUZZLES, license: undefined }],
   [
     "no-age-category",
     "#/audience/age_categories",
-    { ...OLYMPIAD, audience: { age_categories: [] } },
+    { ...PUZZLES, audience: { age_categories: [] } },
   ],
   [
     "one-rung-template",
     "#/rung_templates",
     {
-      ...OLYMPIAD,
+      ...PUZZLES,
       id: "example/one-rung-template",
       title: "One rung template",
       rung_templates: RUNG_TEMPLATES.slice(0, 1),
     },
   ],
-  ["pre-release-version", "#/version", { ...OLYMPIAD, version: "1.0.0-beta.1" }],
-  ["presentation-style", "#", { ...OLYMPIAD, presentation_style: "playful" }],
+  ["pre-release-version", "#/version", { ...PUZZLES, version: "1.0.0-beta.1" }],
+  ["presentation-style", "#", { ...PUZZLES, presentation_style: "playful" }],
   [
     "rung-templates-alike",
     "#/rung_templates",
     {
-      ...OLYMPIAD,
+      ...PUZZLES,
       id: "example/rung-templates-alike",
       title: "Rung templates alike",
       rung_templates: [RUNG_TEMPLATES[0], RUNG_TEMPLATES[0]],
     },
   ],
-  ["unknown-dependency", "#/dependencies/0", { ...OLYMPIAD, dependencies: ["core.long-division"] }],
-  ["unknown-subject", "#/subject", { ...OLYMPIAD, subject: "chemistry" }],
+  ["unknown-dependency", "#/dependencies/0", { ...PUZZLES, dependencies: ["core.long-division"] }],
+  ["unknown-subject", "#/subject", { ...PUZZLES, subject: "chemistry" }],
 ];
 
 test("a valid example of the format gives the height of a digit, 24 unless given, and the explanation language", () => {
@@ -272,10 +272,10 @@ test("a manifest of a format version the element does not read is a TypeError, a
       manifest,
       `"${manifest.module_format_version}"`,
     ]),
-    ["1.0", { ...OLYMPIAD, module_format_version: "1.0" }, '"1.0"'],
-    ["0.7.0", { ...OLYMPIAD, module_format_version: "0.7.0" }, '"0.7.0"'],
-    ["the number 0.7", { ...OLYMPIAD, module_format_version: 0.7 }, "0.7"],
-    ["no version", { ...OLYMPIAD, module_format_version: undefined }, "undefined"],
+    ["1.0", { ...PUZZLES, module_format_version: "1.0" }, '"1.0"'],
+    ["0.7.0", { ...PUZZLES, module_format_version: "0.7.0" }, '"0.7.0"'],
+    ["the number 0.7", { ...PUZZLES, module_format_version: 0.7 }, "0.7"],
+    ["no version", { ...PUZZLES, module_format_version: undefined }, "undefined"],
   ];
   for (const [name, manifest, said] of cases) {
     expect(
@@ -291,25 +291,25 @@ test("a value the element reads that the schema refuses is a TypeError that name
   const wrong: [unknown, RegExp][] = [
     [null, /^manifest: an object, not null$/],
     [[], /^manifest: an object/],
-    [{ ...OLYMPIAD, languages: undefined }, /^manifest\.languages: an object, not undefined$/],
+    [{ ...PUZZLES, languages: undefined }, /^manifest\.languages: an object, not undefined$/],
     ...["en-us", "EN", "english", "e", "", "en_GB", "zh-hans", 7].map(
       (explanation): [unknown, RegExp] => [
-        { ...OLYMPIAD, languages: { explanation } },
+        { ...PUZZLES, languages: { explanation } },
         /^manifest\.languages\.explanation: a language tag/,
       ],
     ),
-    [{ ...OLYMPIAD, canvas: null }, /^manifest\.canvas: an object, not null$/],
+    [{ ...PUZZLES, canvas: null }, /^manifest\.canvas: an object, not null$/],
     [
-      { ...OLYMPIAD, canvas: {} },
+      { ...PUZZLES, canvas: {} },
       /^manifest\.canvas: the settings of the module's canvas, at least one, not \{\}$/,
     ],
-    [{ ...OLYMPIAD, canvas: { digit_height: undefined } }, /^manifest\.canvas: the settings/],
+    [{ ...PUZZLES, canvas: { digit_height: undefined } }, /^manifest\.canvas: the settings/],
     [
-      { ...OLYMPIAD, canvas: { digitHeight: 48 } },
+      { ...PUZZLES, canvas: { digitHeight: 48 } },
       /^manifest\.canvas\.digitHeight: no field of a module's canvas settings$/,
     ],
     ...[0, 257, 32.5, "32", null].map((digit_height): [unknown, RegExp] => [
-      { ...OLYMPIAD, canvas: { digit_height } },
+      { ...PUZZLES, canvas: { digit_height } },
       /^manifest\.canvas\.digit_height: a whole number from 1 to 256, not /,
     ]),
   ];
@@ -318,8 +318,8 @@ test("a value the element reads that the schema refuses is a TypeError that name
     expect(() => settingsOf(value)).toThrow(message);
   }
   for (const explanation of ["en", "ru", "zh-Hans", "pt-BR", "es-419", "sr-Latn-RS", "fil"]) {
-    expect(settingsOf({ ...OLYMPIAD, languages: { explanation } }).lang).toBe(explanation);
+    expect(settingsOf({ ...PUZZLES, languages: { explanation } }).lang).toBe(explanation);
   }
-  expect(settingsOf({ ...OLYMPIAD, canvas: { digit_height: 1 } }).digit).toBe(1);
-  expect(settingsOf({ ...OLYMPIAD, canvas: { digit_height: 256 } }).digit).toBe(256);
+  expect(settingsOf({ ...PUZZLES, canvas: { digit_height: 1 } }).digit).toBe(1);
+  expect(settingsOf({ ...PUZZLES, canvas: { digit_height: 256 } }).digit).toBe(256);
 });

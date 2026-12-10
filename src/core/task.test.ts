@@ -545,7 +545,7 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     {
       skills: {
         primary: ["counting-gaps"],
-        supporting: ["novatrail/olympiad-math/skill/time-calendar"],
+        supporting: ["example/number-puzzles/skill/time-calendar"],
       },
     },
   ],

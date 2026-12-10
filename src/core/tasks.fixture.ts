@@ -50,7 +50,7 @@ export function workbookTask(
 }
 
 /**
- * A module's manifest, whole, as app has its open view: the module of olympiad mathematics, in
+ * A module's manifest, whole, as app has its open view: the module of number puzzles, in
  * English unless the test says another, with the height of a digit only if the test gives one.
  */
 export function moduleManifest(
@@ -59,9 +59,9 @@ export function moduleManifest(
   const { digit_height, explanation = "en" } = change;
   return {
     module_format_version: FORMAT,
-    id: "novatrail/olympiad-math",
+    id: "example/number-puzzles",
     version: "0.1.0",
-    title: "Olympiad mathematics, grades 1–6",
+    title: "Number puzzles",
     subject: "mathematics",
     audience: { age_categories: ["under_13"] },
     languages: { explanation },

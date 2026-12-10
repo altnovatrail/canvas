@@ -77,9 +77,9 @@ const TASK: open.Task = {
  */
 const MODULE: open.Manifest = {
   module_format_version: "0.7",
-  id: "novatrail/olympiad-math",
+  id: "example/number-puzzles",
   version: "0.1.0",
-  title: "Olympiad mathematics, grades 1–6",
+  title: "Number puzzles",
   subject: "mathematics",
   audience: { age_categories: ["under_13"] },
   languages: { explanation: "en" },
