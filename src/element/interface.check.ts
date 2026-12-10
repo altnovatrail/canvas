@@ -288,7 +288,7 @@ export const stepLaid: WidgetView | undefined = sheet.widgetView;
 const calls: readonly WidgetCall[] = [{ handle: "show", arguments: { parts: ["A"] } }];
 export const outcomes: Promise<readonly WidgetCallOutcome[]> = sheet.callWidget(calls);
 sheet.closeWidget();
-// A step of a lesson: its picture with the words to underline, its marks judged, its hint shown.
+// A step of a lesson: its picture with the words to mark, its marks judged, its hint shown.
 sheet.paper = {
   statement,
   source: "lesson",

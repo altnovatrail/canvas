@@ -6,12 +6,12 @@ import type { Circled, Reading, ReadMark } from "./places.js";
 const read = (marks: readonly ReadMark[], lastLoop?: Circled): Reading => ({ marks, lastLoop });
 const on = (place: string, mark: ReadMark["mark"]): ReadMark => ({ place, mark }) as ReadMark;
 
-// The step Conclude of the lesson's key, as spec's mockup writes it: the signs underlined, the
+// The step Conclude of the lesson's key, as spec's mockup writes it: the signs marked, the
 // creatures without horns and those with a hat crossed out, and the one left circled.
 const conclude: ExpectedMarks = {
   places: [
-    { place: "horns", mark: "underline" },
-    { place: "no-hat", mark: "underline" },
+    { place: "horns", mark: "mark" },
+    { place: "no-hat", mark: "mark" },
     ...["C", "D", "A", "E"].map((place) => ({ place, mark: "cross_out" as const })),
     { place: "B", mark: "loop" },
   ],
@@ -23,7 +23,7 @@ const conclude: ExpectedMarks = {
     { place: "B", mark: "none", text: "Who is left? Circle it." },
   ],
 };
-const signs = [on("horns", "underline"), on("no-hat", "underline")];
+const signs = [on("horns", "mark"), on("no-hat", "mark")];
 const outs = (...ids: string[]) => ids.map((id) => on(id, "cross_out"));
 
 describe("the check marks", () => {
@@ -62,7 +62,7 @@ describe("the check marks", () => {
       places: [{ place: "A", mark: "cross_out" }],
       otherwise: "Cross out A.",
     };
-    const marks = [on("A", "cross_out"), on("C", "underline")];
+    const marks = [on("A", "cross_out"), on("C", "mark")];
     expect(judgeMarks(crossed, read(marks))).toEqual({
       right: false,
       text: "Cross out A.",

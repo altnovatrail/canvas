@@ -668,8 +668,11 @@ canvas {
 .tracing .edge {
   fill: none; stroke: rgba(60, 60, 67, 0.3); stroke-width: 1px; vector-effect: non-scaling-stroke;
 }
-/* Over a step of a lesson: the rings of «Not yet» round the places to look at again, and the dashed
-   outline of a hint round the parts it shows, with its label, in the paper's units as the mockup. */
+/* Over a step of a lesson: the marker under each word a stroke marks, multiplied over the picture
+   so that its letters stay black; the rings of «Not yet» round the places to look at again; and
+   the dashed outline of a hint round the parts it shows, with its label, in the paper's units as
+   the mockup. */
+.overlay .lit .word { fill: #ffeb99; mix-blend-mode: multiply; }
 .overlay .ring { fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
 .overlay .outline { fill: none; stroke: #0071e3; stroke-width: 2.5px; stroke-dasharray: 7 5; }
 .overlay .pill rect { fill: #0071e3; }
@@ -927,6 +930,7 @@ canvas {
   .tracing { mix-blend-mode: normal; }
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
+  .overlay .lit .word { fill: none; stroke: Highlight; stroke-width: 2px; mix-blend-mode: normal; }
   .overlay .ring { stroke: Highlight; }
   .overlay .outline { stroke: LinkText; }
   .overlay .pill rect { fill: Canvas; stroke: CanvasText; stroke-width: 1px; }
@@ -2215,6 +2219,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       if (!sameWords(words, this.#words)) this.#unlay();
       this.#paper = paper;
       this.#words = words;
+      this.#lightWords();
       this.#offer(options);
       this.#request();
       return;
@@ -2408,12 +2413,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       if (entry.mark === "tick" || entry.mark === "cross") roles.set(entry.place, "cell");
       if (entry.mark === "bar") roles.set(entry.place, "gap");
     }
-    const unit = this.#tracingPaper.unit;
-    const words: Place[] = this.#words.map(({ id, box }) => ({
-      id,
-      as: "word",
-      box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
-    }));
+    const words = this.#wordPlaces();
     const parts: Place[] = this.#host.parts.map(({ id, box, outline }) => {
       const role = roles.get(id);
       return {
@@ -2427,6 +2427,43 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       };
     });
     return [...words, ...parts];
+  }
+
+  /** The statement's words in the paper's units, from its picture's pixels. */
+  #wordPlaces(): Place[] {
+    const unit = this.#tracingPaper.unit;
+    return this.#words.map(({ id, box }) => ({
+      id,
+      as: "word",
+      box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
+    }));
+  }
+
+  /**
+   * The marker under each word of the statement that the strokes on the tracing paper mark, read
+   * by the words alone as Check reads them: a stroke on the statement lies on no part of the
+   * widget, which lies under it. It follows every change of the strokes, and judges nothing.
+   */
+  #lightWords(): void {
+    if (
+      this.#paper?.source !== "lesson" ||
+      this.#words.length === 0 ||
+      !this.#tracingPaper.pictured
+    ) {
+      this.#overlay.light([]);
+      return;
+    }
+    const work = this.#work;
+    const strokes = work.strokes
+      .filter(({ id }) => work.onTracing(id))
+      .map(({ points }) => points.map(({ x, y }) => [x, y] as const));
+    const words = this.#wordPlaces();
+    const marked = new Set(
+      readMarks(words, strokes).marks.flatMap((read) =>
+        "place" in read && read.mark === "mark" ? [read.place] : [],
+      ),
+    );
+    this.#overlay.light(words.filter(({ id }) => marked.has(id)).map(({ box }) => box));
   }
 
   /** The outline of the last hint round the parts it showed that have not changed since. */
@@ -2444,9 +2481,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.pipShows);
   }
 
-  /** What the element laid over a step goes: its rings, and its hint's outline. */
+  /** What the element laid over a step goes: its marked words, its rings, and its hint's outline. */
   #unlay(): void {
     this.#overlaid += 1;
+    this.#overlay.light([]);
     this.#overlay.clearRings();
     this.#hint = undefined;
     this.#overlay.clearOutline();
@@ -2767,8 +2805,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (erasing !== undefined) this.#eraser.cancel(erasing);
     this.#clock.resume(resumeOf(after));
     this.#work = work;
-    // Other strokes: a verdict's rings read none of them.
+    // Other strokes: a verdict's rings read none of them, and the words they mark are lit anew.
     this.#overlay.clearRings();
+    this.#lightWords();
     this.#fill();
     this.#told = after.length;
     this.#writing = undefined;
@@ -5153,8 +5192,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #changed(): void {
     // The work lies where the paper lay as it was written: the paper keeps its place from now on.
     this.#placing = false;
-    // A verdict holds for the strokes it read: any change of them takes its rings away.
+    // A verdict holds for the strokes it read: any change of them takes its rings away, and the
+    // words they mark lie under the marker at once.
     this.#overlay.clearRings();
+    this.#lightWords();
     this.#regrow();
     this.#request();
     // The boxes and the row before the event, and for an action a listener takes as well.
@@ -5354,6 +5395,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * state given did not.
    */
   #sized(): void {
+    // A picture read, or read anew: its words take the marker by the strokes already on the paper.
+    this.#lightWords();
     if (this.#placing && this.#tracingPaper.opened) this.#placing = false;
     if (this.#placing) {
       this.#placeAtStart();

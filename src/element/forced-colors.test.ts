@@ -415,18 +415,21 @@ test("with forced colours the ring round an option the consumer checks is the sy
   expect(getComputedStyle(chosen).opacity).toBe("1");
 });
 
-test("with forced colours a verdict's ring is the system's highlight, and a hint's outline and its label the colours of links and text", async () => {
+test("with forced colours a marked word and a verdict's ring are the system's highlight, and a hint's outline and its label the colours of links and text", async () => {
   const { element } = await placed(made, 500);
   element.paper = {
     statement: await paperCrop(),
     source: "lesson",
-    words: [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } }],
+    words: [
+      { id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } },
+      { id: "hat", box: { x: 50, y: 10, width: 30, height: 10 } },
+    ],
   };
   pin(element);
   const root = element.shadowRoot;
   const grip = root?.querySelector<HTMLElement>(".grip");
   await expect.poll(() => grip?.hidden, { timeout: GRIP_MS }).toBe(false);
-  // Across the word "horns", 40..160 × 40..80 of the paper's units: crossed out, not underlined.
+  // Across the word "hat", 200..320 × 40..80 of the paper's units: hat marked, not horns.
   element.history = [
     {
       kind: "write",
@@ -436,15 +439,19 @@ test("with forced colours a verdict's ring is the system's highlight, and a hint
         id: 1,
         kind: "pen",
         points: [
-          { x: 45, y: 60, t: 1, p: 0.5 },
-          { x: 155, y: 58, t: 2, p: 0.5 },
+          { x: 205, y: 60, t: 1, p: 0.5 },
+          { x: 315, y: 58, t: 2, p: 0.5 },
         ],
       },
     },
   ];
+  const word = root?.querySelector(".overlay .lit .word");
+  if (!word) throw new Error("no word marked");
+  expect(getComputedStyle(word).stroke).toBe(system("Highlight"));
+  expect(getComputedStyle(word).fill).toBe("none");
   const verdict = element.checkMarks({
-    places: [{ place: "horns", mark: "underline" }],
-    otherwise: "Underline the sign.",
+    places: [{ place: "horns", mark: "mark" }],
+    otherwise: "Mark the sign.",
   });
   expect(verdict.verdict).toBe("not_yet");
   const ring = root?.querySelector(".overlay .ring");

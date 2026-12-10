@@ -1,8 +1,9 @@
 // What the element lays over a step of a lesson, on the tracing paper in its units, over the
-// picture and the widget's panel and under the strokes: the rings «Not yet» of a verdict round the
-// places that hold a wrong mark, and the dashed outline of a hint round the parts it shows, with
-// its label. Neither says anything to a screen reader: the consumer tells the verdict and the hint
-// in its own words.
+// picture and the widget's panel and under the strokes: the marker under each word of the statement
+// that a stroke marks, as soon as the stroke lands; the rings «Not yet» of a verdict round the
+// places that hold a wrong mark; and the dashed outline of a hint round the parts it shows, with its
+// label. None says anything to a screen reader: the consumer tells the verdict and the hint in its
+// own words, and the learner's own stroke on a word tells its mark.
 
 import type { PlaceBox } from "../core/places.js";
 
@@ -10,6 +11,8 @@ const SVG = "http://www.w3.org/2000/svg";
 
 /** A ring of a verdict: this far out of its place's box, in the paper's units, rounded so. */
 const RING = Object.freeze({ out: 5, round: 14 });
+/** The marker under a word, out of its box, rounded so. */
+const LIT = Object.freeze({ out: 2, round: 6 });
 /** The outline of a hint, out of its part's box, and its label at its top left corner. */
 const SHOWN = Object.freeze({ out: 6, round: 14 });
 const LABEL = Object.freeze({ dx: 8, dy: -10, height: 20, pad: 8, font: 11.5, em: 0.62 });
@@ -41,15 +44,30 @@ function roundedAround(box: PlaceBox, out: number, round: number, name: string):
   return rect;
 }
 
-/** The rings and the outline of one tracing paper, in its overlay. */
+/** The marked words, the rings and the outline of one tracing paper, in its overlay. */
 export class Overlay {
+  readonly #lit = document.createElementNS(SVG, "g");
   readonly #rings = document.createElementNS(SVG, "g");
   readonly #shown = document.createElementNS(SVG, "g");
 
   constructor(overlay: SVGGElement) {
+    this.#lit.setAttribute("class", "lit");
     this.#rings.setAttribute("class", "rings");
     this.#shown.setAttribute("class", "shown");
-    overlay.append(this.#rings, this.#shown);
+    overlay.append(this.#lit, this.#rings, this.#shown);
+  }
+
+  /** How many words lie under the marker. */
+  get lit(): number {
+    return this.#lit.childElementCount;
+  }
+
+  /** The marker under each of these boxes of words, in place of any. */
+  light(boxes: readonly PlaceBox[]): void {
+    if (boxes.length === 0 && this.lit === 0) return;
+    this.#lit.replaceChildren(
+      ...boxes.map((box) => roundedAround(box, LIT.out, LIT.round, "word")),
+    );
   }
 
   /** Whether any ring stands. */

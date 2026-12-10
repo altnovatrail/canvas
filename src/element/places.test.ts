@@ -226,14 +226,50 @@ describe("a step of a lesson", () => {
     expect(rings()).toHaveLength(0);
   });
 
+  test("a word lies under the marker as soon as a stroke marks it, before any verdict, and leaves it with the stroke", async () => {
+    const { element, root, rings } = await lesson();
+    const lit = () => [...root.querySelectorAll<SVGRectElement>(".overlay .lit .word")];
+    expect(lit()).toHaveLength(0);
+    // A wave over the word "horns", 40..160 across, its top at 40: its mark, whatever its shape.
+    element.history = [
+      onPaper(1, [
+        [42, 36],
+        [72, 30],
+        [102, 38],
+        [132, 30],
+        [158, 36],
+      ]),
+    ];
+    expect(lit()).toHaveLength(1);
+    expect(Number(lit()[0]?.getAttribute("x"))).toBeCloseTo(38, 6);
+    expect(Number(lit()[0]?.getAttribute("width"))).toBeCloseTo(124, 6);
+    expect(rings()).toHaveLength(0);
+    expect(element.undo()).toBe(true);
+    expect(lit()).toHaveLength(0);
+    expect(element.redo()).toBe(true);
+    expect(lit()).toHaveLength(1);
+    expect(
+      element.checkMarks({
+        places: [{ place: "horns", mark: "mark" }],
+        otherwise: "Mark the sign.",
+      }),
+    ).toEqual({
+      verdict: "right",
+    });
+    // A stroke on the widget's part under the statement marks no word.
+    const a = partA(element);
+    element.history = [onPaper(2, loopRound(a.x, a.y, a.width, a.height))];
+    expect(lit()).toHaveLength(0);
+  });
+
   test("a mark only missing gets no ring: the words say it", async () => {
     const { element, rings } = await lesson();
     const underline: ExpectedMarks = {
       places: [
-        { place: "horns", mark: "underline" },
+        { place: "horns", mark: "mark" },
         { place: "a", mark: "loop" },
       ],
-      otherwise: "Underline the sign, then circle the cell.",
+      otherwise: "Mark the sign, then circle the cell.",
       wrong: [{ place: "a", mark: "none", text: "Now circle the cell." }],
     };
     // Under the word "horns": 40..160 across, its bottom at 80.
