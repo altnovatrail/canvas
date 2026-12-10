@@ -23,6 +23,7 @@ import {
   type CallOutcome,
   callable,
   type Effect,
+  fitsVersion,
   type InitParams,
   type PaperPart,
   panelHeight,
@@ -105,7 +106,8 @@ const MAJOR_MINOR = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
 /**
  * A widget the consumer gives, checked before anything is sent: an absolute http or https address,
- * a bundle this host speaks, one of a scene and a segment, and an `init` the protocol takes. A
+ * a bundle this host speaks, one of a scene and a segment, nothing in it the bundle's version lacks,
+ * and an `init` the protocol takes. A
  * mistake is a TypeError in the consumer's code, not a widget that fails on the learner's screen.
  */
 export function checkWidget(value: unknown, settings: WidgetSettings): asserts value is Widget {
@@ -129,7 +131,7 @@ export function checkWidget(value: unknown, settings: WidgetSettings): asserts v
   }
   if (!speaks(bundle.protocol)) {
     throw new TypeError(
-      `widget.bundle.protocol: a protocol version from 1.0 to 1.2, not ${String(bundle.protocol)}`,
+      `widget.bundle.protocol: a protocol version from 1.0 to 1.3, not ${String(bundle.protocol)}`,
     );
   }
   if (typeof bundle.kind !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(bundle.kind)) {
@@ -146,10 +148,13 @@ export function checkWidget(value: unknown, settings: WidgetSettings): asserts v
   if (typeof widget.seed !== "string") {
     throw new TypeError(`widget.seed: the decimal digits of a string, not ${typeof widget.seed}`);
   }
-  const init = new WidgetSession(
-    bundle as unknown as Widget["bundle"],
-    initOf(value as Widget, widget.resume as WidgetResume | undefined, settings),
-  ).init;
+  const params = initOf(value as Widget, widget.resume as WidgetResume | undefined, settings);
+  if (!fitsVersion(bundle.protocol as string, params)) {
+    throw new TypeError(
+      `widget.segment: a step that hides parts, hidden, for a bundle of 1.3 or later, not ${String(bundle.protocol)}`,
+    );
+  }
+  const init = new WidgetSession(bundle as unknown as Widget["bundle"], params).init;
   if (!sendable(init)) {
     throw new TypeError(
       "widget: its scene or segment, seed or state to go on from is not what the protocol's init takes",

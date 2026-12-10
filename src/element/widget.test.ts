@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 /** A bundle's file as a module package pins it: the host reads its kind and protocol. */
-function bundle(kind: string, protocol = "1.2") {
+function bundle(kind: string, protocol = "1.3") {
   return {
     kind,
     kind_version: "1.0",
@@ -195,7 +195,7 @@ test("sends init the scene, the seed, the mode, the language and the motion, and
   const { element } = await ready();
   const first = await told(element);
   expect(first.told).toMatchObject({
-    protocol: "1.2",
+    protocol: "1.3",
     scene: { cells: 3 },
     seed: "42",
     mode: "child",
@@ -315,12 +315,18 @@ test("takes a widget on the paper of a module alone, checked before anything is 
   for (const wrong of [
     { ...widgetOf("/probe.html", "probe"), src: "/probe.html" },
     { ...widgetOf("/probe.html", "probe"), src: "javascript:alert(1)" },
-    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.3") },
+    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.4") },
     { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "2.0") },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind_version: "1" } },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind: "Probe" } },
     { ...widgetOf("/probe.html", "probe"), segment: { scenes: { a: 1 }, steps: [{ scene: "a" }] } },
     { ...widgetOf("/probe.html", "probe"), scene: undefined },
+    {
+      ...widgetOf("/probe.html", "probe"),
+      bundle: bundle("probe", "1.2"),
+      scene: undefined,
+      segment: { scenes: { a: 1 }, steps: [{ scene: "a", moves: [], hidden: ["A"] }] },
+    },
     { ...widgetOf("/probe.html", "probe"), seed: 42 },
     { ...widgetOf("/probe.html", "probe"), seed: "042" },
     { ...widgetOf("/probe.html", "probe"), resume: { state: 1, version: -1 } },
@@ -337,6 +343,11 @@ test("takes a widget on the paper of a module alone, checked before anything is 
   element.widget = { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.0") };
   await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
   expect((await told(element)).told.protocol).toBe("1.0");
+  // A bundle of 1.3 gets a step that hides parts as the segment gives it.
+  const hiding = { scenes: { a: { cells: 3 } }, steps: [{ scene: "a", moves: [], hidden: ["A"] }] };
+  element.widget = { ...widgetOf("/probe.html", "probe"), scene: undefined, segment: hiding };
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  expect((await told(element)).told).toMatchObject({ protocol: "1.3", segment: hiding });
 });
 
 test("takes the widget away with its paper, or with a paper of a photo", async () => {

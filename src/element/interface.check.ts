@@ -267,7 +267,7 @@ sheet.addEventListener("optiontap", (event: OptionTapEvent) => event.detail.opti
 const bundle: WidgetBundle = {
   kind: "cards",
   kind_version: "1.0",
-  protocol: "1.2",
+  protocol: "1.3",
   digest: "sha256:00",
   script: "'sha256-0'",
   style: "'sha256-0'",

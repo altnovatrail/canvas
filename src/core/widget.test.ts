@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   callable,
+  fitsVersion,
   type InitParams,
   panelHeight,
   partsOnPaper,
@@ -12,7 +13,7 @@ import {
   WidgetSession,
 } from "./widget.js";
 
-const BUNDLE = { protocol: "1.2", kind: "cards", kind_version: "1.0" };
+const BUNDLE = { protocol: "1.3", kind: "cards", kind_version: "1.0" };
 const PARAMS: InitParams = {
   segment: { scenes: { key: {} }, steps: [{ scene: "key", moves: [] }] },
   mode: "child",
@@ -34,7 +35,7 @@ function ready(session: WidgetSession, version = 0, parts: readonly WidgetPart[]
     jsonrpc: "2.0",
     id,
     result: {
-      protocol: "1.2",
+      protocol: "1.3",
       kind: "cards",
       kind_version: "1.0",
       version,
@@ -51,11 +52,11 @@ const state = (version: number) => ({
 });
 
 describe("the host's session", () => {
-  test("speaks 1.0 to 1.2, and no other version", () => {
-    for (const v of ["1.0", "1.1", "1.2"]) expect(speaks(v)).toBe(true);
-    for (const v of ["1.3", "2.0", "0.9", "1", "01.0", 1.2, undefined])
+  test("speaks 1.0 to 1.3, and no other version", () => {
+    for (const v of ["1.0", "1.1", "1.2", "1.3"]) expect(speaks(v)).toBe(true);
+    for (const v of ["1.4", "2.0", "0.9", "1", "01.0", 1.3, undefined])
       expect(speaks(v)).toBe(false);
-    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.3" }, PARAMS)).toThrow();
+    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.4" }, PARAMS)).toThrow();
     expect(READY_WITHIN).toBeGreaterThanOrEqual(5000);
   });
 
@@ -69,6 +70,39 @@ describe("the host's session", () => {
     });
     expect(session.status).toBe("loading");
     expect(session.version).toBe(0);
+  });
+
+  test("sends a step that hides parts to a bundle of 1.3 alone, as it is given", () => {
+    const hiding: InitParams = {
+      ...PARAMS,
+      segment: {
+        scenes: { key: {} },
+        steps: [
+          { scene: "key", moves: [] },
+          { scene: "key", moves: [], hidden: ["B"] },
+        ],
+      },
+    };
+    const session = new WidgetSession(BUNDLE, hiding);
+    expect(session.init).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "init",
+      params: { protocol: "1.3", ...hiding },
+    });
+    expect(sendable(session.init)).toBe(true);
+    for (const v of ["1.0", "1.1", "1.2"]) {
+      expect(fitsVersion(v, hiding)).toBe(false);
+      expect(fitsVersion(v, PARAMS)).toBe(true);
+      expect(() => new WidgetSession({ ...BUNDLE, protocol: v }, hiding)).toThrow();
+    }
+    expect(fitsVersion("1.2", { ...PARAMS, segment: undefined, scene: {} })).toBe(true);
+    // The schema of 1.3 still bounds what a step hides.
+    const empty = {
+      ...PARAMS,
+      segment: { scenes: { key: {} }, steps: [{ scene: "key", moves: [], hidden: [] }] },
+    };
+    expect(sendable(new WidgetSession(BUNDLE, empty).init)).toBe(false);
   });
 
   test("is ready at a ready that matches the bundle and the version, its parts and size given", () => {
@@ -89,8 +123,8 @@ describe("the host's session", () => {
   test("fails a ready of another kind or protocol, or with a part changed after it", () => {
     for (const result of [
       { protocol: "1.1", kind: "cards", kind_version: "1.0" },
-      { protocol: "1.2", kind: "cells", kind_version: "1.0" },
-      { protocol: "1.2", kind: "cards", kind_version: "2.0" },
+      { protocol: "1.3", kind: "cells", kind_version: "1.0" },
+      { protocol: "1.3", kind: "cards", kind_version: "2.0" },
     ]) {
       const session = new WidgetSession(BUNDLE, PARAMS);
       const effects = session.receive({

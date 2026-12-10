@@ -19,7 +19,7 @@ import toWidget from "@altnovatrail/spec/widget-protocol/schemas/to-widget.schem
 import { Schemas } from "./widgetschema.js";
 
 /** The protocol version this host speaks: it loads a bundle of 1.0 up to it, and no other. */
-export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 2 });
+export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 3 });
 
 /**
  * How long the host waits for `ready`, in ms from the moment the iframe goes into the page, though
@@ -62,6 +62,21 @@ export function speaks(protocol: unknown): boolean {
   const found = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.exec(protocol);
   if (found === null) return false;
   return Number(found[1]) === HOST_PROTOCOL.major && Number(found[2]) <= HOST_PROTOCOL.minor;
+}
+
+/**
+ * Whether `init` holds nothing that a bundle of `protocol` lacks: a step of a segment that hides
+ * parts, `hidden`, goes to a bundle of 1.3 or later alone, as the host speaks to a bundle in its
+ * own version. `protocol` is one the host speaks.
+ */
+export function fitsVersion(protocol: string, params: InitParams): boolean {
+  const minor = Number(protocol.split(".")[1]);
+  if (minor >= 3) return true;
+  const steps = (params.segment as { readonly steps?: unknown } | undefined)?.steps;
+  return !(
+    Array.isArray(steps) &&
+    steps.some((step: unknown) => typeof step === "object" && step !== null && "hidden" in step)
+  );
 }
 
 /** A rectangle in a frame's units: its left and top edges, its width and height. */
@@ -153,6 +168,9 @@ export class WidgetSession {
     params: InitParams,
   ) {
     if (!speaks(bundle.protocol)) throw new Error(`a bundle of protocol ${bundle.protocol}`);
+    if (!fitsVersion(bundle.protocol, params)) {
+      throw new Error(`a segment that hides parts, for a bundle of protocol ${bundle.protocol}`);
+    }
     this.#protocol = bundle.protocol;
     this.#kind = bundle.kind;
     this.#kindVersion = bundle.kind_version;

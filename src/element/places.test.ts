@@ -46,7 +46,7 @@ const PROBE: Widget = {
   bundle: {
     kind: "probe",
     kind_version: "1.0",
-    protocol: "1.2",
+    protocol: "1.3",
     digest: `sha256:${"0".repeat(64)}`,
     script: `'sha256-${"A".repeat(43)}='`,
     style: `'sha256-${"A".repeat(43)}='`,
