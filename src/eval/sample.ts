@@ -94,8 +94,8 @@ const ADULTS = new Set([Writer.ADULT, Writer.ADULT_AS_CHILD]);
 /**
  * The sample of the input, checked as far as the input alone tells: a sample with
  * no purpose or no writer, a child's sample of an eval set, and a writer's code where its
- * composition has none, or none where it has one, and a history with an act of the tutor, are each
- * a TypeError. The rest — the shape of an
+ * composition has none, or none where it has one, and a history with an act of the tutor, a step
+ * of a lesson moved on or a mark of the program, are each a TypeError. The rest — the shape of an
  * ID, a code, a version, a digest, the markup against the strokes — is spec's sample-check's.
  */
 export function sampleOf(input: SampleInput): Sample {
@@ -120,9 +120,9 @@ export function sampleOf(input: SampleInput): Sample {
   if (history.some((event) => event.kind === "tutor")) {
     throw new TypeError("a sample holds no act of the tutor: its strokes are no one's writing");
   }
-  if (history.some((event) => event.kind === "keep")) {
+  if (history.some((event) => event.kind === "keep" || event.kind === "mark")) {
     throw new TypeError(
-      "a sample holds no step of a lesson moved on: a lesson's strokes leave no device",
+      "a sample holds no step of a lesson moved on and no mark of a lesson's: a lesson's work leaves no device",
     );
   }
   // The groups and the table of boxes are the device's, of the strokes as they came.
@@ -351,6 +351,8 @@ function eventField(
       throw new TypeError("a sample holds no act of the tutor");
     case "keep":
       throw new TypeError("a sample holds no step of a lesson moved on");
+    case "mark":
+      throw new TypeError("a sample holds no mark of the program on a lesson's part");
     default: {
       const { removed, restored } = event;
       return {

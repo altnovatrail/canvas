@@ -304,10 +304,22 @@ export const hinted: Promise<WidgetCallOutcome> = sheet.showHint({ handle: "show
 sheet.checkMarks({ otherwise: "Circle it." });
 // @ts-expect-error A hint is one call.
 sheet.showHint(calls);
-// The step moves on: its marked words stay lit, its strokes on words go.
-export const movedOn: boolean = sheet.keepWords(["horns"]);
+// A step of a tap: a tap crosses a card out, and the program rings the one left once right.
+sheet.tapMark = "cross_out";
+export const tapping: "cross_out" | "loop" | undefined = sheet.tapMark;
+// @ts-expect-error A tap puts a cross or a loop.
+sheet.tapMark = "tick";
+export const tapped: spec.MarksVerdict = sheet.checkMarks({
+  places: [{ place: "A", mark: "cross_out" }],
+  tap: "cross_out",
+  lays: [{ place: "B", mark: "loop" }],
+  otherwise: "Cross out A.",
+});
+sheet.tapMark = undefined;
+// The step moves on: its marked words stay lit, its strokes on words go, its marks are fixed.
+export const movedOn: boolean = sheet.keepStep(["horns"]);
 // @ts-expect-error The words kept are their IDs.
-sheet.keepWords("horns");
+sheet.keepStep("horns");
 sheet.addEventListener("widgetstate", (event: WidgetStateEvent) => {
   const change: WidgetStateChange = event.detail;
   return change.version;

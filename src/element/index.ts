@@ -219,7 +219,8 @@ import {
   timingsOf,
   tutorPlanOf,
 } from "../core/tutor.js";
-import { type Cutting, nextIdOf, resumeOf, Work } from "../core/work.js";
+import { partTapped } from "../core/widget.js";
+import { type Cutting, nextIdOf, type ProgramMark, resumeOf, Work } from "../core/work.js";
 import { ZOOM_MIN, ZOOM_STEP } from "../core/zoom.js";
 import { placeOver, SVG, write } from "./attributes.js";
 import { Flash } from "./flash.js";
@@ -228,7 +229,7 @@ import { Parts } from "./parts.js";
 import { pensStyle, samePens, screenColourOf } from "./pens.js";
 import { Pictures } from "./pictures.js";
 import { attachProbe } from "./probe.js";
-import { boxAround, Overlay } from "./rings.js";
+import { boxAround, Overlay, type PartMark } from "./rings.js";
 import { type Corner, Selection } from "./selection.js";
 import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
@@ -674,10 +675,14 @@ canvas {
 .tracing .edge {
   fill: none; stroke: rgba(60, 60, 67, 0.3); stroke-width: 1px; vector-effect: non-scaling-stroke;
 }
-/* Over a step of a lesson: the marker under each word a stroke marks, multiplied over the picture
-   so that its letters stay black; the rings of «Not yet» round the places to look at again; and
-   the dashed outline of a hint round the parts it shows, with its label, in the paper's units as
-   the mockup. */
+/* Over a step of a lesson: the program's marks on the parts, a part crossed out faded by the
+   paper's white under an even cross of red ink and a loop as a green ring; the marker under each
+   word a stroke marks, multiplied over the picture so that its letters stay black; the rings of
+   «Not yet» round the places to look at again; and the dashed outline of a hint round the parts
+   it shows, with its label, in the paper's units as the mockup. */
+.overlay .program .veil { fill: #fff; fill-opacity: 0.6; }
+.overlay .program line { stroke: #c2402a; stroke-width: 3.5px; stroke-linecap: round; }
+.overlay .program ellipse { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; }
 .overlay .lit .word { fill: #ffeb99; mix-blend-mode: multiply; }
 .overlay .ring { fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
 .overlay .outline { fill: none; stroke: #0071e3; stroke-width: 2.5px; stroke-dasharray: 7 5; }
@@ -936,6 +941,8 @@ canvas {
   .tracing { mix-blend-mode: normal; }
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
+  .overlay .program .veil { fill: Canvas; }
+  .overlay .program line, .overlay .program ellipse { stroke: CanvasText; }
   .overlay .lit .word { fill: none; stroke: Highlight; stroke-width: 2px; mix-blend-mode: normal; }
   .overlay .ring { stroke: Highlight; }
   .overlay .outline { stroke: LinkText; }
@@ -1211,6 +1218,9 @@ interface Resizing {
 
 /** How far the box round the strokes Select took keeps from their points, in CSS pixels. */
 const SELECT_PAD_PX = 10;
+
+/** How far on the screen, in CSS pixels, a press may stray from where it came down and be a tap. */
+const TAP_PX = 10;
 
 /**
  * The least change of size a grip's drag makes a scale of, as the mockup's: a hand that only
@@ -1568,6 +1578,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #hint: { readonly ids: readonly string[]; readonly version: number } | undefined;
   /** Counts what lays a step's overlay anew: a hint that comes back after it outlines nothing. */
   #overlaid = 0;
+  /** The mark a tap puts on a part on the step shown, as the consumer set it. */
+  #tapMark: ProgramMark | undefined;
+  /**
+   * The parts a "right" laid its marks on, till the next Check, step moved on, paper or history:
+   * the step's result, which a tap does not take back.
+   */
+  readonly #laidNow = new Set<string>();
   #unwatchMotion: (() => void) | undefined;
   /** The reading of the statement of the task from paper, as the consumer gave it. */
   #reading: TracingReading | undefined;
@@ -1606,10 +1623,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #told = 0;
   #telling = false;
   /** The input: a finished stroke goes onto the work, and the work has changed. */
-  readonly #recorder = new Recorder((stroke) => {
-    this.#work.write(stroke, this.#writeOn);
-    this.#changed();
-  }, this.#clock);
+  readonly #recorder = new Recorder((stroke) => this.#landed(stroke), this.#clock);
   /**
    * The eraser: what a press came near leaves the work when it lifts, if still on the sheet,
    * whole, or in the mode "part" cut into the pieces it leaves.
@@ -2168,6 +2182,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   set paper(paper: PaperTask | undefined) {
     if (paper === this.#paper) return;
+    this.#laidNow.clear();
     if (paper === undefined) {
       if (this.#work.traced || this.#work.tutored) {
         throw new TypeError(
@@ -2226,6 +2241,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#paper = paper;
       this.#words = words;
       this.#lightWords();
+      this.#drawProgram();
       this.#offer(options);
       this.#request();
       return;
@@ -2348,12 +2364,26 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#host.close();
   }
 
+  /** The mark a tap puts on a part of the widget on the step shown: see the contract. */
+  get tapMark(): ProgramMark | undefined {
+    return this.#tapMark;
+  }
+
+  set tapMark(mark: ProgramMark | undefined) {
+    if (mark !== undefined && mark !== "cross_out" && mark !== "loop") {
+      throw new TypeError(`tapMark: "cross_out", "loop" or undefined, not ${String(mark)}`);
+    }
+    this.#tapMark = mark;
+  }
+
   /** Judges the learner's marks on a step of a lesson by its check marks: see the contract. */
   checkMarks(check: ExpectedMarks): MarksVerdict {
     if (this.#paper?.source !== "lesson") {
       throw new TypeError(`<${TAG}> shows no step of a lesson: it has no marks to judge`);
     }
     const checked = marksCheckOf(check);
+    // On a step of a tap the strokes on the parts are scratch: the words alone are read.
+    const tapping = checked.tap !== undefined;
     const places = this.#placesFor(checked);
     const held = new Set(places.map(({ id }) => id));
     const missing = checked.places
@@ -2369,20 +2399,39 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       .filter(({ id }) => work.onTracing(id))
       .map(({ points }) => points.map(({ x, y }) => [x, y] as const));
     this.#overlay.clearRings();
+    this.#laidNow.clear();
     // A word a step moved on keeps is marked as the marker shows it, its strokes gone.
     const keeps = work.kept.filter((word) => this.#words.some(({ id }) => id === word));
-    if (strokes.length === 0 && keeps.length === 0) return Object.freeze({ verdict: "empty" });
-    const read = readMarks(places, strokes);
+    // The marks a step lays once right are its own result, not marks to judge on it again: a later
+    // step that expects them reads them as any. Another mark on the same part is judged.
+    const lays = new Map((checked.lays ?? []).map(({ place, mark }) => [place, mark]));
+    const program = [...work.marks]
+      .filter(([place, mark]) => lays.get(place) !== mark)
+      .map(([place, mark]) => Object.freeze({ place, mark }));
+    const read = readMarks(tapping ? this.#wordPlaces() : places, strokes);
+    // On a step of a tap only what is judged counts: the strokes on the parts are scratch.
+    const drawn = tapping ? read.marks.length > 0 : strokes.length > 0;
+    if (!drawn && keeps.length === 0 && program.length === 0) {
+      return Object.freeze({ verdict: "empty" });
+    }
     const marked = new Set(
       read.marks.flatMap((each) => ("place" in each && each.mark === "mark" ? [each.place] : [])),
     );
     const kept = keeps
       .filter((word) => !marked.has(word))
       .map((word) => Object.freeze({ place: word, mark: "mark" as const }));
-    const judged = judgeMarks(checked, { ...read, marks: [...read.marks, ...kept] });
+    const judged = judgeMarks(checked, { ...read, marks: [...read.marks, ...kept] }, program);
     if (judged.right) {
       this.#hint = undefined;
       this.#overlay.clearOutline();
+      let laid = false;
+      for (const [place, mark] of lays) {
+        if (!work.marks.has(place)) {
+          laid = work.mark(place, mark as ProgramMark, true, performance.now()) || laid;
+        }
+        if (work.marks.get(place) === mark) this.#laidNow.add(place);
+      }
+      if (laid) this.#changed();
       return Object.freeze({ verdict: "right" });
     }
     const boxes = new Map(places.map((place) => [place.id, place.box]));
@@ -2395,31 +2444,39 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     return Object.freeze({ verdict: "not_yet", text: judged.text, trap: judged.trap });
   }
 
-  /** A step of a lesson moves on: its words marked stay lit, its strokes on words go: see the contract. */
-  keepWords(words: readonly string[]): boolean {
+  /**
+   * A step of a lesson moves on: its words marked stay lit, its strokes on words go, and the
+   * program's marks put on it are fixed: see the contract.
+   */
+  keepStep(words: readonly string[]): boolean {
     if (this.#paper?.source !== "lesson") {
-      throw new TypeError(`<${TAG}> shows no step of a lesson: it keeps no words`);
+      throw new TypeError(`<${TAG}> shows no step of a lesson: it keeps no step`);
     }
     if (!Array.isArray(words) || words.some((word) => typeof word !== "string")) {
       throw new TypeError(
-        `keepWords: a list of the IDs of the statement's words, not ${String(words)}`,
+        `keepStep: a list of the IDs of the statement's words, not ${String(words)}`,
       );
     }
-    if (!this.#tracingPaper.pictured || this.#words.length === 0) return false;
     const work = this.#work;
-    const places = this.#wordPlaces();
-    const traced = work.strokes
-      .filter(({ id }) => work.onTracing(id))
-      .map(({ id, points }) => ({ id, points: points.map(({ x, y }) => [x, y] as const) }));
-    const marked = new Set(
-      readMarks(
-        places,
-        traced.map(({ points }) => points),
-      ).marks.flatMap((read) => ("place" in read && read.mark === "mark" ? [read.place] : [])),
-    );
-    const off = traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id);
-    const kept = words.filter((word) => marked.has(word));
+    let off: number[] = [];
+    let kept: string[] = [];
+    // While the picture is still read no word is known: the marks of the program are fixed alone.
+    if (this.#tracingPaper.pictured && this.#words.length > 0) {
+      const places = this.#wordPlaces();
+      const traced = work.strokes
+        .filter(({ id }) => work.onTracing(id))
+        .map(({ id, points }) => ({ id, points: points.map(({ x, y }) => [x, y] as const) }));
+      const marked = new Set(
+        readMarks(
+          places,
+          traced.map(({ points }) => points),
+        ).marks.flatMap((read) => ("place" in read && read.mark === "mark" ? [read.place] : [])),
+      );
+      off = traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id);
+      kept = words.filter((word) => marked.has(word));
+    }
     if (!work.keep(off, kept, performance.now())) return false;
+    this.#laidNow.clear();
     this.#endDrawing();
     this.#changed();
     return true;
@@ -2515,6 +2572,70 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     );
   }
 
+  /**
+   * The program's marks on the widget's parts as it last reported them, over the widget: a widget
+   * whose parts move, or that is not ready, shows none until it reports them again.
+   */
+  #drawProgram(): void {
+    const marks = this.#work.marks;
+    if (this.#paper?.source !== "lesson" || marks.size === 0) {
+      this.#overlay.mark([]);
+      return;
+    }
+    const parts = this.#host.parts;
+    this.#overlay.mark(
+      [...marks].flatMap(([id, mark]): PartMark[] => {
+        const part = parts.find((each) => each.id === id);
+        return part === undefined ? [] : [{ box: part.box, mark }];
+      }),
+    );
+  }
+
+  /**
+   * A stroke the recorder finished lands: on the tracing paper of a lesson's step of a tap, a press
+   * that lifted near where it came down, over a part that takes a tap, is the tap and writes no
+   * stroke; anything else is written.
+   */
+  #landed(stroke: Stroke): void {
+    const part = this.#tapOf(stroke);
+    if (part === undefined) {
+      this.#work.write(stroke, this.#writeOn);
+      this.#changed();
+      return;
+    }
+    // The stroke under way was painted as it went: the sheet is drawn without it.
+    this.#request();
+    const mark = this.#tapMark;
+    const work = this.#work;
+    if (mark === undefined || work.fixed.has(part) || this.#laidNow.has(part)) return;
+    const held = work.marks.get(part);
+    const time = performance.now();
+    if (
+      held === undefined ? work.mark(part, mark, true, time) : work.mark(part, held, false, time)
+    ) {
+      this.#changed();
+    }
+  }
+
+  /**
+   * The part a finished stroke taps, by its ID, or `undefined` when it is a stroke: a tap is a
+   * press on the tracing paper of a lesson's step that sets `tapMark`, its every point within
+   * `TAP_PX` on the screen of where it came down, and over a part that holds the middle of no
+   * other part.
+   */
+  #tapOf(stroke: Stroke): string | undefined {
+    if (this.#tapMark === undefined || this.#paper?.source !== "lesson") return undefined;
+    if (this.#writeOn !== "tracing") return undefined;
+    const screen = this.#view();
+    const [first] = stroke.points;
+    if (screen === undefined || first === undefined) return undefined;
+    const reach = TAP_PX / (screen.k * this.#layerScale("tracing"));
+    if (stroke.points.some(({ x, y }) => Math.hypot(x - first.x, y - first.y) > reach)) {
+      return undefined;
+    }
+    return partTapped(this.#host.parts, first)?.id;
+  }
+
   /** The outline of the last hint round the parts it showed that have not changed since. */
   #drawHint(): void {
     const hint = this.#hint;
@@ -2530,10 +2651,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.pipShows);
   }
 
-  /** What the element laid over a step goes: its marked words, its rings, and its hint's outline. */
+  /**
+   * What the element laid over a step goes: its marked words, its rings, and its hint's outline.
+   * The program's marks are the history's, and are drawn anew by what the parts are now.
+   */
   #unlay(): void {
     this.#overlaid += 1;
     this.#overlay.light([]);
+    this.#drawProgram();
     this.#overlay.clearRings();
     this.#hint = undefined;
     this.#overlay.clearOutline();
@@ -2542,6 +2667,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** The widget's parts changed or move: the rings go, and the outline follows what is left. */
   #partsMoved(): void {
     this.#overlay.clearRings();
+    this.#drawProgram();
     if (this.#hint !== undefined) this.#drawHint();
   }
 
@@ -2854,9 +2980,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (erasing !== undefined) this.#eraser.cancel(erasing);
     this.#clock.resume(resumeOf(after));
     this.#work = work;
+    this.#laidNow.clear();
     // Other strokes: a verdict's rings read none of them, and the words they mark are lit anew.
     this.#overlay.clearRings();
     this.#lightWords();
+    this.#drawProgram();
     this.#fill();
     this.#told = after.length;
     this.#writing = undefined;
@@ -5245,6 +5373,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     // words they mark lie under the marker at once.
     this.#overlay.clearRings();
     this.#lightWords();
+    this.#drawProgram();
     this.#regrow();
     this.#request();
     // The boxes and the row before the event, and for an action a listener takes as well.
@@ -5446,6 +5575,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #sized(): void {
     // A picture read, or read anew: its words take the marker by the strokes already on the paper.
     this.#lightWords();
+    this.#drawProgram();
     if (this.#placing && this.#tracingPaper.opened) this.#placing = false;
     if (this.#placing) {
       this.#placeAtStart();

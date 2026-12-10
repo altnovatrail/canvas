@@ -321,13 +321,14 @@ describe("a cut", () => {
 
 describe("a step of a lesson moved on", () => {
   const written = { kind: "write", t: 10, stroke: stroke(1, 0, 10), on: "tracing" };
-  const keep = { kind: "keep", t: 20, ids: [1], words: ["horns"] };
+  const keep = { kind: "keep", t: 20, ids: [1], words: ["horns"], places: ["C"] };
 
   test("is read on a task from paper alone, frozen through, and takes its strokes off", () => {
     const [, event] = historyOf([written, keep], true);
     expect(event).toEqual(keep);
     expect(Object.isFrozen(event)).toBe(true);
     expect(Object.isFrozen((event as typeof keep).words)).toBe(true);
+    expect(Object.isFrozen((event as typeof keep).places)).toBe(true);
     expect(replay([written, keep] as HistoryEvent[])).toEqual([]);
     expect(writtenBy(keep as HistoryEvent)).toEqual([]);
     expect(
@@ -336,6 +337,22 @@ describe("a step of a lesson moved on", () => {
     expect(
       sameHistory([written, { ...keep, words: ["hat"] }], historyOf([written, keep], true)),
     ).toBe(false);
+    expect(
+      sameHistory([written, { ...keep, places: ["D"] }], historyOf([written, keep], true)),
+    ).toBe(false);
+    // One that fixes none leaves its parts out, as histories written before parts were fixed do,
+    // and says the same as one that names none.
+    const { places: _, ...unfixed } = keep;
+    const [, read] = historyOf([written, unfixed], true);
+    expect(read).toEqual(unfixed);
+    expect(replay([written, read] as HistoryEvent[])).toEqual([]);
+    expect(
+      sameHistory([written, { ...unfixed, places: [] }], [written, read] as HistoryEvent[]),
+    ).toBe(true);
+    // A step that only fixes the program's marks is one too.
+    expect(historyOf([{ ...keep, ids: [], words: [] }], true)).toEqual([
+      { ...keep, ids: [], words: [] },
+    ]);
     expect(() => historyOf([{ ...written, on: undefined }, keep])).toThrow(
       /^history\[1\]\.kind: .* on a sheet with no task from paper, not "keep"$/,
     );
@@ -344,9 +361,14 @@ describe("a step of a lesson moved on", () => {
   test("that the sheet could not have written is a TypeError that names the field", () => {
     const cases: [unknown, RegExp][] = [
       [
-        { ...keep, ids: [], words: [] },
-        /^history\[1\]: a step moved on takes off a stroke or keeps a word/,
+        { ...keep, ids: [], words: [], places: undefined },
+        /^history\[1\]: a step moved on takes off a stroke, keeps a word or fixes a part's mark/,
       ],
+      // Writing never gives an empty list: a step that fixes none leaves the field out.
+      [{ ...keep, places: [] }, /^history\[1\]\.places: one part at least, or none given/],
+      [{ ...keep, places: "C" }, /^history\[1\]\.places: a list of the IDs of parts/],
+      [{ ...keep, places: ["C", "C"] }, /^history\[1\]\.places\[1\]: the ID of a part/],
+      [{ ...keep, places: ["a b"] }, /^history\[1\]\.places\[0\]: the ID of a part/],
       [{ ...keep, words: "horns" }, /^history\[1\]\.words: a list of the IDs of words/],
       [{ ...keep, words: ["horns", "horns"] }, /^history\[1\]\.words\[1\]: the ID of a word/],
       [{ ...keep, words: ["-x"] }, /^history\[1\]\.words\[0\]: the ID of a word/],
@@ -355,6 +377,41 @@ describe("a step of a lesson moved on", () => {
     ];
     for (const [event, message] of cases) {
       expect(() => historyOf([written, event], true), JSON.stringify(event)).toThrow(message);
+    }
+  });
+});
+
+describe("a mark of the program", () => {
+  const mark = { kind: "mark", t: 20, place: "C", mark: "cross_out", on: true };
+  const off = { ...mark, t: 30, on: false };
+
+  test("is read on a task from paper alone, frozen, and leaves the strokes as they are", () => {
+    const written = { kind: "write", t: 10, stroke: stroke(1, 0, 10), on: "tracing" };
+    const history = historyOf([written, mark, off, { ...mark, t: 40, mark: "loop" }], true);
+    expect(history.slice(1)).toEqual([mark, off, { ...mark, t: 40, mark: "loop" }]);
+    expect(history.every((event) => Object.isFrozen(event))).toBe(true);
+    expect(replay(history)).toEqual(replay([history[0] as HistoryEvent]));
+    expect(writtenBy(mark as HistoryEvent)).toEqual([]);
+    expect(sameHistory([written, mark], historyOf([written, mark], true))).toBe(true);
+    for (const other of [{ place: "D" }, { mark: "loop" }, { on: false }]) {
+      expect(sameHistory([written, { ...mark, ...other }], historyOf([written, mark], true))).toBe(
+        false,
+      );
+    }
+    expect(() => historyOf([mark])).toThrow(
+      /^history\[0\]\.kind: .* on a sheet with no task from paper, not "mark"$/,
+    );
+  });
+
+  test("that is not one is a TypeError that names the field", () => {
+    const cases: [unknown, RegExp][] = [
+      [{ ...mark, place: "-C" }, /^history\[0\]\.place: the ID of a part/],
+      [{ ...mark, place: 3 }, /^history\[0\]\.place: the ID of a part/],
+      [{ ...mark, mark: "tick" }, /^history\[0\]\.mark: "cross_out" or "loop"/],
+      [{ ...mark, on: "yes" }, /^history\[0\]\.on: whether the mark is put on/],
+    ];
+    for (const [event, message] of cases) {
+      expect(() => historyOf([event], true), JSON.stringify(event)).toThrow(message);
     }
   });
 });

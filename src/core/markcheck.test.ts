@@ -1,6 +1,6 @@
 import type { ExpectedMarks } from "@altnovatrail/spec/formatv0/open";
 import { describe, expect, test } from "vitest";
-import { judgeMarks } from "./markcheck.js";
+import { judgeMarks, marksCheckOf } from "./markcheck.js";
 import type { Circled, Reading, ReadMark } from "./places.js";
 
 const read = (marks: readonly ReadMark[], lastLoop?: Circled): Reading => ({ marks, lastLoop });
@@ -101,5 +101,49 @@ describe("the check marks", () => {
       trap: false,
       rings: [["A", "B", "C"]],
     });
+  });
+});
+
+describe("a step of a tap", () => {
+  const tap: ExpectedMarks = {
+    places: [...["C", "D", "A", "E"].map((place) => ({ place, mark: "cross_out" as const }))],
+    tap: "cross_out",
+    lays: [{ place: "B", mark: "loop" }],
+    otherwise: "Look at each card again.",
+  };
+
+  test("is a check, its tap a cross as the format has it and its lays a part each once with a loop", () => {
+    expect(marksCheckOf(tap)).toBe(tap);
+    const wrong: unknown[] = [
+      { ...tap, tap: "tick" },
+      { ...tap, tap: "loop" },
+      { ...tap, tap: undefined },
+      { ...tap, lays: [] },
+      { ...tap, lays: [{ place: "B", mark: "cross_out" }] },
+      { ...tap, lays: [{ place: "-B", mark: "loop" }] },
+      {
+        ...tap,
+        lays: [
+          { place: "B", mark: "loop" },
+          { place: "B", mark: "loop" },
+        ],
+      },
+    ];
+    for (const check of wrong) {
+      expect(() => marksCheckOf(check), JSON.stringify(check)).toThrow(TypeError);
+    }
+  });
+
+  test("the program's marks stand beside those read, and the last loop drawn drops no loop of the program", () => {
+    expect(judgeMarks(tap, read([]), outs("C", "D", "A", "E"))).toEqual({ right: true });
+    // The ring round the one card left is the program's: a loop drawn after it is a loop of its own.
+    const ring: ExpectedMarks = { places: [{ place: "B", mark: "loop" }], otherwise: "Circle it." };
+    const drawn = read([on("A", "loop")], { place: "A" });
+    expect(judgeMarks(ring, drawn, [on("B", "loop")])).toMatchObject({
+      right: false,
+      rings: [["A"]],
+    });
+    expect(judgeMarks(ring, read([]), [on("B", "loop")])).toEqual({ right: true });
+    expect(judgeMarks(tap, read([]), outs("C", "D", "A"))).toMatchObject({ right: false });
   });
 });

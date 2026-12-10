@@ -43,6 +43,9 @@ type Action =
       readonly scaling?: Scaling;
     };
 
+/** A mark the program puts on a part of the widget on a step of a lesson. */
+export type ProgramMark = "cross_out" | "loop";
+
 /** What Select does with the strokes it took: moves them, copies them or scales them. */
 export type SelectAction = "move" | "copy" | "scale";
 
@@ -119,6 +122,10 @@ export class Work {
   readonly #cutOf = new Map<number, number>();
   /** The words the steps of a lesson moved on keep, in the order they were kept. */
   readonly #kept: string[] = [];
+  /** The marks of the program on the widget's parts, by part, in the order they were put on. */
+  readonly #marks = new Map<string, ProgramMark>();
+  /** The parts whose marks of the program a step moved on fixed: no tap takes them off. */
+  readonly #fixed = new Set<string>();
 
   constructor(clock = new Clock()) {
     this.#clock = clock;
@@ -131,8 +138,9 @@ export class Work {
    * time, and each must be what the work records for it: an erasing takes off strokes on the sheet,
    * in the sheet's order, and so does a cut, which leaves its pieces at their places, and the
    * tutor's act, which puts its strokes after every other; a clearing clears a sheet with strokes,
-   * all of them; a step moved on takes off strokes of the tracing paper and keeps words not kept
-   * before; an undo takes back the last action still in force and says what the stack says. A
+   * all of them; a step moved on takes off strokes of the tracing paper, keeps words not kept
+   * before and fixes every mark of the program not fixed yet; a mark of the program goes on a part
+   * that holds none, or off a part that holds it unfixed; an undo takes back the last action still in force and says what the stack says. A
    * history the sheet could not have written is a TypeError that names the event. The clock is not asked: it goes on as the sheet
    * that takes the work tells it (`Clock.resume`). On a task from paper, `paper`, a stroke may be
    * the tracing paper's.
@@ -192,6 +200,16 @@ export class Work {
     return this.#kept;
   }
 
+  /** The marks of the program on the widget's parts, by part, in the order they were put on. */
+  get marks(): ReadonlyMap<string, ProgramMark> {
+    return this.#marks;
+  }
+
+  /** The parts whose marks of the program a step moved on fixed. */
+  get fixed(): ReadonlySet<string> {
+    return this.#fixed;
+  }
+
   /** Whether the tutor has acted on the sheet, whether an undo took the act back or not. */
   get tutored(): boolean {
     return this.#events.some((event) => event.kind === "tutor");
@@ -239,12 +257,23 @@ export class Work {
 
   /**
    * A step of a lesson moves on, one action: the strokes of these IDs on the tracing paper leave
-   * the sheet, whole, and these words are kept from then on. Undo takes back neither it nor any
-   * action before it, and leaves nothing to redo. IDs not on the tracing paper are left out, and so
-   * are words kept before; if nothing is left, nothing is done.
+   * the sheet, whole, these words are kept from then on, and every mark of the program not fixed
+   * yet is fixed. Undo takes back neither it nor any action before it, and leaves nothing to redo.
+   * IDs not on the tracing paper are left out, and so are words kept before; if nothing is left and
+   * no mark is to fix, nothing is done.
    */
   keep(ids: Iterable<number>, words: readonly string[], time: number): boolean {
     return this.#keep(ids, words, () => this.#clock.at(time));
+  }
+
+  /**
+   * The program puts a mark on a part of the widget, `on`, or takes off the one it holds: no
+   * action of undo or redo, whose stacks it leaves as they are, for a second tap takes a tap back.
+   * A mark goes on a part that holds none of the program's, and off a part that holds this one
+   * and that no step moved on fixed; else nothing is done.
+   */
+  mark(place: string, mark: ProgramMark, on: boolean, time: number): boolean {
+    return this.#mark(place, mark, on, () => this.#clock.at(time));
   }
 
   /**
@@ -453,12 +482,28 @@ export class Work {
     const taken = (id: number) => wanted.has(id) && this.#tracing.has(id);
     const off = this.#strokes.filter(({ id }) => taken(id)).map(({ id }) => id);
     const fresh = [...new Set(words)].filter((word) => !this.#kept.includes(word));
-    if (off.length === 0 && fresh.length === 0) return false;
+    const places = [...this.#marks.keys()].filter((place) => !this.#fixed.has(place));
+    if (off.length === 0 && fresh.length === 0 && places.length === 0) return false;
     if (off.length > 0) this.#strokes = this.#strokes.filter(({ id }) => !taken(id));
     this.#kept.push(...fresh);
+    for (const place of places) this.#fixed.add(place);
     // Moving on is not undone: no action before it is taken back.
     this.#done.length = 0;
-    this.#record({ kind: "keep", t: at(), ids: off, words: fresh });
+    const t = at();
+    this.#record(
+      places.length === 0
+        ? { kind: "keep", t, ids: off, words: fresh }
+        : { kind: "keep", t, ids: off, words: fresh, places },
+    );
+    return true;
+  }
+
+  #mark(place: string, mark: ProgramMark, on: boolean, at: () => number): boolean {
+    const held = this.#marks.get(place);
+    if (on ? held !== undefined : held !== mark || this.#fixed.has(place)) return false;
+    if (on) this.#marks.set(place, mark);
+    else this.#marks.delete(place);
+    this.#record({ kind: "mark", t: at(), place, mark, on });
     return true;
   }
 
@@ -627,6 +672,7 @@ export class Work {
     else if (event.kind === "cut") done = this.#cut(cuttingsOf(event), at);
     else if (event.kind === "clear") done = this.#clear(at);
     else if (event.kind === "keep") done = this.#keep(event.ids, event.words, at);
+    else if (event.kind === "mark") done = this.#mark(event.place, event.mark, event.on, at);
     else if (event.kind === "tutor") {
       done = this.#tutor(event.strokes.length, () => event.strokes, event.ids, at, event.on);
     } else if (event.kind === "move" || event.kind === "copy") {
@@ -641,8 +687,9 @@ export class Work {
   }
 
   #record(event: HistoryEvent): void {
-    // Any other action is new work: what undo took back before it is no more to redo.
-    if (event.kind !== "undo" && !this.#redoing) {
+    // Any other action is new work: what undo took back before it is no more to redo. A mark of
+    // the program is no action of the stacks.
+    if (event.kind !== "undo" && event.kind !== "mark" && !this.#redoing) {
       this.#undone.length = 0;
       this.#renamed.clear();
     }
@@ -722,7 +769,9 @@ function what(event: HistoryEvent): string {
     case "clear":
       return `strokes ${shown(event.ids)} cleared`;
     case "keep":
-      return `a step moved on that takes off ${shown(event.ids)} and keeps ${shown(event.words)}`;
+      return `a step moved on that takes off ${shown(event.ids)}, keeps ${shown(event.words)} and fixes ${shown(event.places ?? [])}`;
+    case "mark":
+      return `the program's ${event.mark} ${event.on ? "put on" : "taken off"} ${event.place}`;
     case "tutor":
       return `the tutor's act that writes ${shown(event.strokes.map(({ id }) => id))} and takes off ${shown(event.ids)}`;
     case "move":
@@ -748,7 +797,7 @@ function instead(recorded: HistoryEvent | undefined): string {
     case "clear":
       return `where the sheet clears ${shown(recorded.ids)}`;
     case "keep":
-      return `where the sheet takes off ${shown(recorded.ids)} of the tracing paper and keeps ${shown(recorded.words)}, words not kept before`;
+      return `where the sheet takes off ${shown(recorded.ids)} of the tracing paper, keeps ${shown(recorded.words)}, words not kept before, and fixes ${shown(recorded.places ?? [])}, every mark of the program not fixed yet`;
     case "undo":
       return `where the last action still in force takes off ${shown(recorded.removed)} and brings back ${shown(recorded.restored)}`;
     default:
@@ -770,7 +819,11 @@ function unable(event: HistoryEvent): string {
     case "clear":
       return "but the sheet is empty";
     case "keep":
-      return "but none of the strokes is on the tracing paper, and every word is kept already";
+      return "but none of the strokes is on the tracing paper, every word is kept already and no mark of the program is to fix";
+    case "mark":
+      return event.on
+        ? "but the part holds a mark of the program already"
+        : "but the part holds no such mark of the program, or a step moved on fixed it";
     default:
       return "but there is nothing to take back";
   }

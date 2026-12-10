@@ -514,7 +514,7 @@ describe("a history given to the sheet", () => {
             true,
             true,
           ]);
-        } else {
+        } else if (event.kind !== "mark") {
           expect(Object.isFrozen(event.ids)).toBe(true);
         }
       }
@@ -865,7 +865,12 @@ describe("a step of a lesson moved on", () => {
   test("takes the tracing paper's strokes off and keeps the words, and undo reaches no further", () => {
     const work = lesson();
     expect(work.keep([1, 3, 9], ["horns", "horns"], 1010)).toBe(true);
-    expect(work.history.at(-1)).toEqual({ kind: "keep", t: 10, ids: [1], words: ["horns"] });
+    expect(work.history.at(-1)).toEqual({
+      kind: "keep",
+      t: 10,
+      ids: [1],
+      words: ["horns"],
+    });
     expect(ids(work)).toEqual([2, 3]);
     expect(work.kept).toEqual(["horns"]);
     expect(work.undoable).toBe(false);
@@ -911,7 +916,9 @@ describe("a step of a lesson moved on", () => {
     ).toThrow(/^history\[4\]: an undo .*, but there is nothing to take back$/);
     expect(() =>
       Work.restore([...at, { kind: "keep", t: 20, ids: [3], words: [] }], new Clock(), true),
-    ).toThrow(/^history\[3\]: a step moved on that takes off \[3\] and keeps \[\], but none/);
+    ).toThrow(
+      /^history\[3\]: a step moved on that takes off \[3\], keeps \[\] and fixes \[\], but none/,
+    );
     expect(() =>
       Work.restore(
         [
@@ -923,7 +930,99 @@ describe("a step of a lesson moved on", () => {
         true,
       ),
     ).toThrow(
-      /^history\[4\]: .*, where the sheet takes off \[2\] of the tracing paper and keeps \[\]/,
+      /^history\[4\]: .*, where the sheet takes off \[2\] of the tracing paper, keeps \[\]/,
     );
+  });
+});
+
+describe("the program's marks on a lesson's parts", () => {
+  function lesson() {
+    const clock = new Clock();
+    clock.at(1000);
+    const work = new Work(clock);
+    work.write(stroke(1), "tracing");
+    return work;
+  }
+
+  test("a tap puts a mark on and a second takes it off, and neither is an action of undo or redo", () => {
+    const work = lesson();
+    expect(work.mark("C", "cross_out", true, 1010)).toBe(true);
+    expect(work.history.at(-1)).toEqual({
+      kind: "mark",
+      t: 10,
+      place: "C",
+      mark: "cross_out",
+      on: true,
+    });
+    expect([...work.marks]).toEqual([["C", "cross_out"]]);
+    // A part holds one mark of the program, and only the one it holds goes off.
+    expect(work.mark("C", "loop", true, 1020)).toBe(false);
+    expect(work.mark("C", "loop", false, 1020)).toBe(false);
+    expect(work.mark("D", "cross_out", false, 1020)).toBe(false);
+    // Undo takes back the stroke, not the mark.
+    expect(work.undo(1030)).toBe(true);
+    expect(work.redoable).toBe(true);
+    expect(work.mark("C", "cross_out", false, 1040)).toBe(true);
+    expect(work.marks.size).toBe(0);
+    // A mark leaves the stack of redo as it was.
+    expect(work.redoable).toBe(true);
+    expect(work.undo(1050)).toBe(false);
+  });
+
+  test("a step moved on fixes the marks put since the last, which then take no tap", () => {
+    const work = lesson();
+    work.mark("C", "cross_out", true, 1010);
+    work.mark("D", "cross_out", true, 1020);
+    expect(work.keep([], [], 1030)).toBe(true);
+    expect(work.history.at(-1)).toEqual({
+      kind: "keep",
+      t: 30,
+      ids: [],
+      words: [],
+      places: ["C", "D"],
+    });
+    expect([...work.fixed]).toEqual(["C", "D"]);
+    expect(work.mark("C", "cross_out", false, 1040)).toBe(false);
+    expect(work.keep([], [], 1050)).toBe(false);
+    work.mark("A", "cross_out", true, 1060);
+    expect(work.keep([], [], 1070)).toBe(true);
+    expect(work.history.at(-1)).toMatchObject({ places: ["A"] });
+  });
+
+  test("of a history given to the sheet are replayed, and one the sheet could not have written is a TypeError", () => {
+    const work = lesson();
+    work.mark("C", "cross_out", true, 1010);
+    work.mark("D", "cross_out", true, 1020);
+    work.mark("D", "cross_out", false, 1030);
+    work.keep([], [], 1040);
+    work.mark("B", "loop", true, 1050);
+    const given = JSON.parse(JSON.stringify(work.history)) as HistoryEvent[];
+    const restored = Work.restore(given, new Clock(), true);
+    expect(restored.history).toEqual(work.history);
+    expect([...restored.marks]).toEqual([
+      ["C", "cross_out"],
+      ["B", "loop"],
+    ]);
+    expect([...restored.fixed]).toEqual(["C"]);
+    const at = given.slice(0, 2);
+    expect(() =>
+      Work.restore([...at, { ...(given[1] as HistoryEvent), t: 20 }], new Clock(), true),
+    ).toThrow(/^history\[2\]: the program's cross_out put on C, but the part holds a mark/);
+    expect(() =>
+      Work.restore(
+        [...given.slice(0, 5), { ...(given[1] as HistoryEvent), t: 60, on: false }],
+        new Clock(),
+        true,
+      ),
+    ).toThrow(
+      /^history\[5\]: the program's cross_out taken off C, but .* a step moved on fixed it$/,
+    );
+    expect(() =>
+      Work.restore(
+        [...given.slice(0, 4), { kind: "keep", t: 40, ids: [], words: [], places: ["D"] }],
+        new Clock(),
+        true,
+      ),
+    ).toThrow(/^history\[4\]: .*, where the sheet .* and fixes \["C"\]/);
   });
 });

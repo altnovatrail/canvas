@@ -247,6 +247,31 @@ describe("what a sample holds, by its purpose and its writer", () => {
     const kept: HistoryEvent = { kind: "keep", t, ids: [], words: ["horns"] };
     const surface = { sheet: { ...sheet.surface.sheet, history: [...history, kept] } };
     expect(() => sampleOf({ ...sheet, surface })).toThrow(/lesson/);
+    // Nor does a mark the program put on a lesson's part.
+    const mark: HistoryEvent = { kind: "mark", t, place: "C", mark: "cross_out", on: true };
+    const marked = { sheet: { ...sheet.surface.sheet, history: [...history, mark] } };
+    expect(() => sampleOf({ ...sheet, surface: marked })).toThrow(/lesson/);
+    // Whatever the sample keeps of the history: an eval set's and a child's keep the geometry.
+    const evalSet = sheetSample(Purpose.EVAL_SET, Writer.ADULT_AS_CHILD, "2");
+    if (!("sheet" in evalSet.surface)) throw new Error("no sheet");
+    const evalSheet = evalSet.surface.sheet;
+    const evalMarked = {
+      sheet: {
+        ...evalSheet,
+        history: [...evalSheet.history, { ...mark, t: (evalSheet.history.at(-1)?.t ?? 0) + 10 }],
+      },
+    };
+    expect(() => sampleOf({ ...evalSet, surface: evalMarked })).toThrow(/lesson/);
+    const child = workbookSample(Purpose.MEASUREMENT, Writer.CHILD, "3");
+    if (!("workbook" in child.surface)) throw new Error("no workbook");
+    const book = child.surface.workbook;
+    const childMarked = {
+      workbook: {
+        ...book,
+        history: [...book.history, { ...mark, t: (book.history.at(-1)?.t ?? 0) + 10 }],
+      },
+    };
+    expect(() => sampleOf({ ...child, surface: childMarked })).toThrow(/lesson/);
   });
 
   test("a person's sample names the page's texts and version; a synthetic one 'none' and 0.0.0, and its seed", () => {

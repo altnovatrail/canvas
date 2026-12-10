@@ -124,6 +124,198 @@ const circleA: ExpectedMarks = {
   wrong: [{ place: "a", mark: "cross_out", text: "Circle it, do not cross it out.", trap: true }],
 };
 
+describe("a step of a tap", () => {
+  /** The paper pinned at 180, 60 of the sheet, at its own scale: the middle of part "a" there. */
+  function middleOfA(element: NovatrailCanvas) {
+    const a = partA(element);
+    return { x: 180 + a.x + a.width / 2, y: 60 + a.y + a.height / 2 };
+  }
+  const crossed = (root: ShadowRoot) => root.querySelectorAll(".overlay .program .crossed line");
+  const looped = (root: ShadowRoot) => root.querySelectorAll(".overlay .program .loop ellipse");
+
+  test("a tap on a part puts the program's mark on and a second takes it off, no stroke written", async () => {
+    const { element, root, canvas, view } = await lesson();
+    const told: unknown[] = [];
+    element.addEventListener("historychange", (event) => told.push(...event.detail.events));
+    expect(element.tapMark).toBeUndefined();
+    expect(() => {
+      element.tapMark = "tick" as never;
+    }).toThrow(TypeError);
+    element.tapMark = "cross_out";
+    const { x, y } = middleOfA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    pen.down(x, y);
+    pen.up(x + 1, y);
+    const on = { kind: "mark", t: expect.any(Number), place: "a", mark: "cross_out", on: true };
+    expect(element.history).toEqual([on]);
+    expect(told).toEqual([on]);
+    expect(crossed(root)).toHaveLength(2);
+    expect(root.querySelectorAll(".overlay .program .veil")).toHaveLength(1);
+    // Undo has no tap to take back; a second tap does.
+    expect(element.undo()).toBe(false);
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history.at(-1)).toEqual({ ...on, on: false });
+    expect(crossed(root)).toHaveLength(0);
+    // A press that moves is a stroke, as any, and so is a tap where the step takes none.
+    pen.down(x, y);
+    pen.move(x + 30, y + 5);
+    pen.up(x + 30, y + 5);
+    expect(element.history.at(-1)).toMatchObject({ kind: "write", on: "tracing" });
+    element.tapMark = undefined;
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history.at(-1)).toMatchObject({ kind: "write", on: "tracing" });
+    expect(element.history.filter(({ kind }) => kind === "mark")).toHaveLength(2);
+  });
+
+  test("a step moved on fixes the marks: a tap there does nothing, and a history given again shows them", async () => {
+    const { element, root, canvas, view } = await lesson();
+    element.tapMark = "cross_out";
+    const { x, y } = middleOfA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.keepStep([])).toBe(true);
+    expect(element.history.at(-1)).toEqual({
+      kind: "keep",
+      t: expect.any(Number),
+      ids: [],
+      words: [],
+      places: ["a"],
+    });
+    expect(element.keepStep([])).toBe(false);
+    const before = element.history;
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history).toBe(before);
+    expect(crossed(root)).toHaveLength(2);
+    const saved = JSON.parse(JSON.stringify(before)) as HistoryEvent[];
+    element.history = [];
+    expect(crossed(root)).toHaveLength(0);
+    element.history = saved;
+    expect(crossed(root)).toHaveLength(2);
+  });
+
+  test("Check reads the words alone, the program's marks with them, and a right lays its loops", async () => {
+    const { element, root, canvas, view } = await lesson();
+    element.tapMark = "cross_out";
+    const crossA: ExpectedMarks = {
+      places: [{ place: "a", mark: "cross_out" }],
+      tap: "cross_out",
+      otherwise: "Cross out the cell.",
+    };
+    expect(element.checkMarks(crossA)).toEqual({ verdict: "empty" });
+    const a = partA(element);
+    // A stroke across the part is scratch on a step of a tap: it reads no mark, and the sheet is
+    // as empty as Check judges it.
+    element.history = [
+      onPaper(1, [
+        [a.x + 2, a.y + a.height / 2],
+        [a.x + a.width - 2, a.y + a.height / 2 + 3],
+      ]),
+    ];
+    expect(element.checkMarks(crossA)).toEqual({ verdict: "empty" });
+    const { x, y } = middleOfA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.checkMarks(crossA)).toEqual({ verdict: "right" });
+    // A wave over "horns" marks it still; once right, the program rings the part it lays.
+    element.history = [
+      onPaper(2, [
+        [42, 36],
+        [72, 30],
+        [102, 38],
+        [132, 30],
+        [158, 36],
+      ]),
+    ];
+    const told: unknown[] = [];
+    element.addEventListener("historychange", (event) => told.push(...event.detail.events));
+    const markHorns: ExpectedMarks = {
+      places: [{ place: "horns", mark: "mark" }],
+      tap: "cross_out",
+      lays: [{ place: "a", mark: "loop" }],
+      otherwise: "Mark the sign.",
+    };
+    expect(element.checkMarks(markHorns)).toEqual({ verdict: "right" });
+    const laid = { kind: "mark", t: expect.any(Number), place: "a", mark: "loop", on: true };
+    expect(element.history.at(-1)).toEqual(laid);
+    expect(told).toEqual([laid]);
+    expect(looped(root)).toHaveLength(1);
+    // The loop laid is the step's result: a tap on its part does nothing, and writes no stroke.
+    const before = element.history;
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history).toBe(before);
+    // Checked again on the same step, the loop it laid is its own result, no mark on a place it
+    // does not name, and is laid once; a later step that expects it reads it.
+    expect(element.checkMarks(markHorns)).toEqual({ verdict: "right" });
+    expect(told).toHaveLength(1);
+    const ringA: ExpectedMarks = {
+      places: [
+        { place: "horns", mark: "mark" },
+        { place: "a", mark: "loop" },
+      ],
+      otherwise: "Circle it.",
+    };
+    expect(element.checkMarks(ringA)).toEqual({ verdict: "right" });
+    expect(element.checkMarks({ ...markHorns, lays: undefined } as ExpectedMarks)).toMatchObject({
+      verdict: "not_yet",
+    });
+    // Past the Check that laid it, a tap takes the program's mark off as any.
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history.at(-1)).toEqual({ ...laid, on: false });
+  });
+
+  test("a mark tapped on a part the step lays a loop on is judged, and the loop is not laid", async () => {
+    const { element, canvas, view } = await lesson();
+    element.tapMark = "cross_out";
+    element.history = [
+      onPaper(1, [
+        [42, 36],
+        [72, 30],
+        [102, 38],
+        [132, 30],
+        [158, 36],
+      ]),
+    ];
+    const { x, y } = middleOfA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    pen.down(x, y);
+    pen.up(x, y);
+    const tapped = element.history.at(-1);
+    expect(tapped).toMatchObject({ kind: "mark", place: "a", mark: "cross_out", on: true });
+    expect(
+      element.checkMarks({
+        places: [{ place: "horns", mark: "mark" }],
+        tap: "cross_out",
+        lays: [{ place: "a", mark: "loop" }],
+        otherwise: "Mark the sign.",
+      }),
+    ).toMatchObject({ verdict: "not_yet" });
+    expect(element.history.at(-1)).toBe(tapped);
+  });
+
+  test("the program's marks of a history given before the widget is ready show once it is", async () => {
+    const { element, root } = await placed(made, 500);
+    element.paper = { statement: await paperCrop(), source: "lesson", words: WORDS };
+    pin(element);
+    const grip = root.querySelector<HTMLElement>(".grip");
+    await expect.poll(() => grip?.hidden, { timeout: GRIP_MS }).toBe(false);
+    element.history = [{ kind: "mark", t: 10, place: "a", mark: "cross_out", on: true }];
+    expect(crossed(root)).toHaveLength(0);
+    element.widget = PROBE;
+    await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+    await expect.poll(() => crossed(root).length).toBe(2);
+    // Parts of other IDs: the mark has no part to stand on.
+    await element.callWidget([{ handle: "grow", arguments: {} }]);
+    await expect.poll(() => crossed(root).length).toBe(0);
+  });
+});
+
 describe("a step of a lesson", () => {
   test("its paper shows no sign of a task, and keeps its place from step to step", async () => {
     const { element, root } = await lesson();
@@ -272,7 +464,7 @@ describe("a step of a lesson", () => {
       ...paper,
       words: [...WORDS, { id: "hat", box: { x: 50, y: 10, width: 30, height: 10 } }],
     };
-    expect(element.keepWords(["horns"])).toBe(false);
+    expect(element.keepStep(["horns"])).toBe(false);
     const a = partA(element);
     element.history = [
       // A wave over "horns", a line under "hat", and "a" crossed out.
@@ -296,14 +488,19 @@ describe("a step of a lesson", () => {
     const told: unknown[] = [];
     element.addEventListener("historychange", (event) => told.push(event.detail.events));
     // The step expects "horns" alone: "hat" goes with its stroke, "horns" stays lit without its own.
-    expect(element.keepWords(["horns"])).toBe(true);
-    const kept = { kind: "keep", t: expect.any(Number), ids: [1, 2], words: ["horns"] };
+    expect(element.keepStep(["horns"])).toBe(true);
+    const kept = {
+      kind: "keep",
+      t: expect.any(Number),
+      ids: [1, 2],
+      words: ["horns"],
+    };
     expect(element.history.at(-1)).toEqual(kept);
     expect(told).toEqual([[kept]]);
     expect(lit()).toHaveLength(1);
     expect(Number(lit()[0]?.getAttribute("x"))).toBeCloseTo(38, 6);
     expect(element.undo()).toBe(false);
-    expect(element.keepWords(["horns"])).toBe(false);
+    expect(element.keepStep(["horns"])).toBe(false);
     // The word kept reads marked, as the marker shows it, with no stroke on it; "hat" does not.
     const crossA: ExpectedMarks = {
       places: [
@@ -343,8 +540,8 @@ describe("a step of a lesson", () => {
     ).toEqual({
       verdict: "empty",
     });
-    expect(() => element.keepWords("horns" as never)).toThrow(TypeError);
-    expect(() => element.keepWords([1] as never)).toThrow(TypeError);
+    expect(() => element.keepStep("horns" as never)).toThrow(TypeError);
+    expect(() => element.keepStep([1] as never)).toThrow(TypeError);
   });
 
   test("a mark only missing gets no ring: the words say it", async () => {

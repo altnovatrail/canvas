@@ -16,6 +16,7 @@ import toHost from "@altnovatrail/spec/widget-protocol/schemas/to-host.schema.js
 import toWidget from "@altnovatrail/spec/widget-protocol/schemas/to-widget.schema.json" with {
   type: "json",
 };
+import { within } from "./places.js";
 import { Schemas } from "./widgetschema.js";
 
 /** The protocol version this host speaks: it loads a bundle of 1.0 up to it, and no other. */
@@ -484,4 +485,40 @@ export function partsOnPaper(
       }),
     ),
   );
+}
+
+/** Whether a part holds a point on the paper: within a polygon of its outline, or else its box. */
+function partHolds(part: PaperPart, { x, y }: WidgetPoint): boolean {
+  if (part.outline !== undefined) {
+    return part.outline.some((polygon) =>
+      within(
+        [x, y],
+        polygon.map((p) => [p.x, p.y] as const),
+      ),
+    );
+  }
+  const { box } = part;
+  return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+}
+
+/**
+ * The part a tap at a point on the paper lands on: one that holds the point and holds the middle
+ * of no part smaller than itself — a card, not the group round it, which takes no tap —, the least
+ * of them by its box's area should parts overlap, the later in the widget's order of two alike, so
+ * that two parts of one box still take a tap; or none.
+ */
+export function partTapped(parts: readonly PaperPart[], at: WidgetPoint): PaperPart | undefined {
+  const middle = ({ box }: PaperPart): WidgetPoint => ({
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+  });
+  const areaOf = ({ box }: PaperPart): number => box.width * box.height;
+  let found: PaperPart | undefined;
+  for (const part of parts) {
+    if (!partHolds(part, at)) continue;
+    const area = areaOf(part);
+    if (parts.some((other) => areaOf(other) < area && partHolds(part, middle(other)))) continue;
+    if (found === undefined || area <= areaOf(found)) found = part;
+  }
+  return found;
 }

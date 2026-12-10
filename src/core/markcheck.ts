@@ -43,9 +43,15 @@ function idsOf(entry: { readonly place?: string; readonly group?: readonly strin
  * another; unless others are ignored, a place not named is wrong when it holds a mark. The first
  * entry of `wrong` that matches a wrong place — its place, or any place of a group, and its mark or
  * any — gives the words, else `otherwise`. A ring goes round each place or group that holds a
- * wrong mark, and none round one that only lacks its mark: the ring would show the answer.
+ * wrong mark, and none round one that only lacks its mark: the ring would show the answer. The
+ * marks the program put, `program`, stand beside those read whatever the last loop: the program's
+ * loop is no loop drawn, and the last loop drawn drops none of them.
  */
-export function judgeMarks(check: ExpectedMarks, reading: Reading): Judgement {
+export function judgeMarks(
+  check: ExpectedMarks,
+  reading: Reading,
+  program: readonly ReadMark[] = [],
+): Judgement {
   const oneLoop = check.places.filter((entry) => entry.mark === "loop").length === 1;
   let got: readonly ReadMark[] = reading.marks;
   if (oneLoop) {
@@ -55,6 +61,7 @@ export function judgeMarks(check: ExpectedMarks, reading: Reading): Judgement {
       ...(last === undefined ? [] : [{ ...last, mark: "loop" } as ReadMark]),
     ];
   }
+  got = [...got, ...program];
   const held = new Map<string, MarkName[]>();
   const placesOf = new Map<string, readonly string[]>();
   for (const mark of got) {
@@ -101,6 +108,9 @@ export function judgeMarks(check: ExpectedMarks, reading: Reading): Judgement {
 }
 
 const MARKS: readonly unknown[] = ["loop", "cross_out", "mark", "bar", "tick", "cross"];
+/** The marks a tap puts on a part, by the format, and those the program lays once a step is right. */
+const TAPPED: readonly unknown[] = ["cross_out"];
+const LAID: readonly unknown[] = ["loop"];
 export const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const isPlace = (value: unknown): value is string =>
   typeof value === "string" && PLACE_ID.test(value);
@@ -109,8 +119,9 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
 /**
  * A step's check marks that a consumer gives, checked by the module format's schema as far as the
  * judging reads it: places, each one place or a group of two or more, with a mark; `others`;
- * `wrong`, each a place, a mark or "none", words and whether a trap; and `otherwise`. Anything
- * else is a TypeError.
+ * `wrong`, each a place, a mark or "none", words and whether a trap; `tap`, the mark a tap puts;
+ * `lays`, with a tap alone, one or more parts each once with the mark the program lays on it; and
+ * `otherwise`. Anything else is a TypeError.
  */
 export function marksCheckOf(value: unknown): ExpectedMarks {
   const fail = (what: string): never => {
@@ -118,7 +129,7 @@ export function marksCheckOf(value: unknown): ExpectedMarks {
   };
   if (typeof value !== "object" || value === null || Array.isArray(value)) fail("an object");
   const check = value as Record<string, unknown>;
-  const { places, others, wrong, otherwise } = check;
+  const { places, others, wrong, tap, lays, otherwise } = check;
   if (!Array.isArray(places) || places.length === 0) fail("its places a list of one or more");
   for (const entry of places as unknown[]) {
     const { place, group, mark } = (entry ?? {}) as Record<string, unknown>;
@@ -147,6 +158,20 @@ export function marksCheckOf(value: unknown): ExpectedMarks {
       ) {
         fail("each wrong a place, a mark or none, its words and whether a trap");
       }
+    }
+  }
+  if (tap !== undefined && !TAPPED.includes(tap)) fail('its tap "cross_out"');
+  if (lays !== undefined) {
+    if (tap === undefined || !Array.isArray(lays) || lays.length === 0) {
+      fail("its lays a list of one or more, with a tap");
+    }
+    const laid = new Set<unknown>();
+    for (const entry of lays as unknown[]) {
+      const { place, mark } = (entry ?? {}) as Record<string, unknown>;
+      if (!isPlace(place) || laid.has(place) || !LAID.includes(mark)) {
+        fail("each laid mark a part, once, with a loop");
+      }
+      laid.add(place);
     }
   }
   if (!isText(otherwise)) fail("its otherwise words");

@@ -5,6 +5,7 @@ import {
   type InitParams,
   panelHeight,
   partsOnPaper,
+  partTapped,
   READY_WITHIN,
   sendable,
   speaks,
@@ -453,4 +454,50 @@ test("checks what the host would send against the protocol's schema of the messa
   expect(viewable({ option: 1 })).toBe(false);
   expect(sendable({ jsonrpc: "2.0", method: "mode", params: { mode: "grown_up" } })).toBe(true);
   expect(sendable({ jsonrpc: "2.0", method: "mode", params: { mode: "teacher" } })).toBe(false);
+});
+
+describe("a tap on the parts", () => {
+  const part = (id: string, x: number, y: number, width: number, height: number) => ({
+    id,
+    label: id,
+    box: { x, y, width, height },
+    changed: 0,
+  });
+  // Two cards in a group round them, and a ring whose outline leaves its middle out.
+  const group = part("cards", 0, 0, 220, 100);
+  const a = part("A", 10, 10, 90, 80);
+  const b = part("B", 120, 10, 90, 80);
+  const ring = {
+    ...part("ring", 300, 0, 100, 100),
+    outline: [
+      [
+        { x: 300, y: 0 },
+        { x: 400, y: 0 },
+        { x: 400, y: 20 },
+        { x: 300, y: 20 },
+      ],
+    ],
+  };
+
+  test("lands on the card under it, never on the group that holds the cards' middles", () => {
+    const parts = [group, a, b, ring];
+    expect(partTapped(parts, { x: 50, y: 50 })?.id).toBe("A");
+    expect(partTapped(parts, { x: 150, y: 20 })?.id).toBe("B");
+    // Between the cards: the group alone holds the point, and takes no tap.
+    expect(partTapped(parts, { x: 110, y: 50 })).toBeUndefined();
+    // A part with an outline is tapped within it, not within the rest of its box.
+    expect(partTapped(parts, { x: 350, y: 10 })?.id).toBe("ring");
+    expect(partTapped(parts, { x: 350, y: 60 })).toBeUndefined();
+    expect(partTapped(parts, { x: 500, y: 50 })).toBeUndefined();
+  });
+
+  test("of overlapping parts that hold no other's middle, lands on the least", () => {
+    const big = part("big", 0, 0, 100, 100);
+    const small = part("small", 70, 70, 80, 80);
+    expect(partTapped([big, small], { x: 80, y: 80 })?.id).toBe("small");
+    // Two parts of one box hold each other's middle and are no containers: the later takes it.
+    const twin = part("twin", 0, 0, 100, 100);
+    expect(partTapped([big, twin], { x: 50, y: 50 })?.id).toBe("twin");
+    expect(partTapped([twin, big], { x: 50, y: 50 })?.id).toBe("big");
+  });
 });

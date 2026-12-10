@@ -528,6 +528,8 @@ export class WidgetHost {
         this.#size = effect.size;
         this.#showPhrase(undefined);
         this.#hooks.resized();
+        // Its first parts: what the element lays on them is laid now.
+        this.#hooks.parts();
         this.#tell();
         return;
       case "state":

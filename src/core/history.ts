@@ -37,6 +37,7 @@ export function writtenBy(event: HistoryEvent): readonly Stroke[] {
     case "erase":
     case "clear":
     case "keep":
+    case "mark":
     case "undo":
       return [];
   }
@@ -91,6 +92,8 @@ export function replay(history: readonly HistoryEvent[]): Stroke[] {
         for (const id of event.removed) visible.delete(id);
         for (const id of event.restored) visible.add(id);
         break;
+      case "mark":
+        break;
     }
   }
   const strokes: Stroke[] = [];
@@ -122,8 +125,10 @@ export function replay(history: readonly HistoryEvent[]): Stroke[] {
  * their IDs ascending above every ID before them, each of the pointer "tutor", of the pen "liner"
  * at full opacity, of two points at least, each at the event's time and of no pressure, and on the
  * tracing paper, `on: "tracing"`, as a stroke written there is. There alone a step of a lesson
- * moves on, `keep`: the IDs of the strokes it takes off and the words it keeps, place IDs by the
- * module format's pattern, none twice, one of either at least. Select moves strokes, `move`, or
+ * moves on, `keep`: the IDs of the strokes it takes off, the words it keeps and the parts whose
+ * marks of the program it fixes, place IDs by the module format's pattern, none twice in a list, one
+ * of the three at least, the parts absent where it fixes none and never an empty list; and there alone the program marks a part, `mark`: the part's ID by that
+ * pattern, "cross_out" or "loop", and whether it is put on or taken off. Select moves strokes, `move`, or
  * copies them, `copy`: the IDs of strokes written before, one at least, none twice, and as many
  * new strokes, their IDs ascending above every ID before them, each the stroke of the same place
  * with every point moved by one offset for all of them, its pointer, style, times and pressures as
@@ -195,13 +200,47 @@ export function historyOf(value: unknown, paper = false): HistoryEvent[] {
           );
         }
         const ids = idsOf(fields.ids, `${path}.ids`);
-        const words = keptOf(fields.words, `${path}.words`);
-        if (ids.length === 0 && words.length === 0) {
+        const words = keptOf(fields.words, `${path}.words`, "word");
+        // Absent where the step fixes none: histories written before parts were fixed hold none.
+        const places =
+          fields.places === undefined ? [] : keptOf(fields.places, `${path}.places`, "part");
+        if (fields.places !== undefined && places.length === 0) {
           throw new TypeError(
-            `${path}: a step moved on takes off a stroke or keeps a word, one at least`,
+            `${path}.places: one part at least, or none given, not an empty list`,
           );
         }
-        return frozen({ kind: "keep", t, ids, words });
+        if (ids.length === 0 && words.length === 0 && places.length === 0) {
+          throw new TypeError(
+            `${path}: a step moved on takes off a stroke, keeps a word or fixes a part's mark, one at least`,
+          );
+        }
+        return frozen(
+          places.length === 0
+            ? { kind: "keep", t, ids, words }
+            : { kind: "keep", t, ids, words, places },
+        );
+      }
+      case "mark": {
+        if (!paper) {
+          throw new TypeError(
+            `${path}.kind: "write", "erase", "cut", "clear" or "undo" on a sheet with no task from paper, not "mark"`,
+          );
+        }
+        const { place, mark, on } = fields;
+        if (typeof place !== "string" || !PLACE_ID.test(place)) {
+          throw new TypeError(
+            `${path}.place: the ID of a part, by the module format's pattern of a place's ID, not ${shown(place)}`,
+          );
+        }
+        if (mark !== "cross_out" && mark !== "loop") {
+          throw new TypeError(`${path}.mark: "cross_out" or "loop", not ${shown(mark)}`);
+        }
+        if (typeof on !== "boolean") {
+          throw new TypeError(
+            `${path}.on: whether the mark is put on, a boolean, not ${shown(on)}`,
+          );
+        }
+        return frozen({ kind: "mark", t, place, mark, on });
       }
       case "cut":
         return frozen(cutOf(fields, t, path, written, fresh));
@@ -216,7 +255,7 @@ export function historyOf(value: unknown, paper = false): HistoryEvent[] {
         });
       default:
         throw new TypeError(
-          `${path}.kind: "write", "erase", "cut", "clear", "move", "copy", "scale"${paper ? ', "tutor", "keep"' : ""} or "undo", not ${shown(fields.kind)}`,
+          `${path}.kind: "write", "erase", "cut", "clear", "move", "copy", "scale"${paper ? ', "tutor", "keep", "mark"' : ""} or "undo", not ${shown(fields.kind)}`,
         );
     }
   });
@@ -567,6 +606,7 @@ export function frozen(event: HistoryEvent): HistoryEvent {
   } else if (event.kind === "keep") {
     Object.freeze(event.ids);
     Object.freeze(event.words);
+    if (event.places !== undefined) Object.freeze(event.places);
   } else if (
     event.kind === "tutor" ||
     event.kind === "move" ||
@@ -577,7 +617,7 @@ export function frozen(event: HistoryEvent): HistoryEvent {
     Object.freeze(event.strokes);
     Object.freeze(event.ids);
     if (event.kind === "scale") Object.freeze(event.at);
-  } else {
+  } else if (event.kind !== "mark") {
     Object.freeze(event.ids);
     if (event.kind === "cut") {
       for (const piece of event.pieces) {
@@ -654,7 +694,13 @@ export function sameEvent(value: unknown, event: HistoryEvent): boolean {
         sameStrokes(given.strokes, event.strokes)
       );
     case "keep":
-      return sameIds(given.ids, event.ids) && sameIds(given.words, event.words);
+      return (
+        sameIds(given.ids, event.ids) &&
+        sameIds(given.words, event.words) &&
+        sameIds(given.places ?? [], event.places ?? [])
+      );
+    case "mark":
+      return given.place === event.place && given.mark === event.mark && given.on === event.on;
     case "undo":
       return sameIds(given.removed, event.removed) && sameIds(given.restored, event.restored);
   }
@@ -752,16 +798,19 @@ function strokeOf(value: unknown, path: string): Stroke {
     : { id, kind: fields.kind, style, points };
 }
 
-/** The words a step moved on keeps: place IDs by the module format's pattern, none twice. */
-function keptOf(value: unknown, path: string): readonly string[] {
+/**
+ * The words a step moved on keeps, or the parts whose marks it fixes: place IDs by the module
+ * format's pattern, none twice.
+ */
+function keptOf(value: unknown, path: string, what: "word" | "part"): readonly string[] {
   if (!Array.isArray(value)) {
-    throw new TypeError(`${path}: a list of the IDs of words, not ${shown(value)}`);
+    throw new TypeError(`${path}: a list of the IDs of ${what}s, not ${shown(value)}`);
   }
   const seen = new Set<string>();
   return Array.from(value, (id: unknown, n) => {
     if (typeof id !== "string" || !PLACE_ID.test(id) || seen.has(id)) {
       throw new TypeError(
-        `${path}[${n}]: the ID of a word, by the module format's pattern of a place's ID and once, not ${shown(id)}`,
+        `${path}[${n}]: the ID of a ${what}, by the module format's pattern of a place's ID and once, not ${shown(id)}`,
       );
     }
     seen.add(id);

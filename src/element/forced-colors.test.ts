@@ -466,4 +466,17 @@ test("with forced colours a marked word and a verdict's ring are the system's hi
   if (!outline || !text) throw new Error("no outline");
   expect(getComputedStyle(outline).stroke).toBe(system("LinkText"));
   expect(getComputedStyle(text).fill).toBe(system("CanvasText"));
+  // The program's marks on the parts, as a tap and a right lay them: the ink of the strokes, the
+  // veil of a part crossed out the canvas's.
+  new Overlay(overlay).mark([
+    { box: { x: 40, y: 240, width: 80, height: 60 }, mark: "cross_out" },
+    { box: { x: 160, y: 240, width: 80, height: 60 }, mark: "loop" },
+  ]);
+  const veil = root?.querySelector(".overlay .program .veil");
+  const cross = root?.querySelector(".overlay .program line");
+  const loop = root?.querySelector(".overlay .program ellipse");
+  if (!veil || !cross || !loop) throw new Error("no marks of the program");
+  expect(getComputedStyle(veil).fill).toBe(system("Canvas"));
+  expect(getComputedStyle(cross).stroke).toBe(system("CanvasText"));
+  expect(getComputedStyle(loop).stroke).toBe(system("CanvasText"));
 });

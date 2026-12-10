@@ -1,5 +1,6 @@
 // What the element lays over a step of a lesson, on the tracing paper in its units, over the
-// picture and the widget's panel and under the strokes: the marker under each word of the statement
+// picture and the widget's panel and under the strokes: the marks the program put on the widget's
+// parts, a part crossed out faded under an even cross and a loop as a ring round it; the marker under each word of the statement
 // that a stroke marks, as soon as the stroke lands; the rings «Not yet» of a verdict round the
 // places that hold a wrong mark; and the dashed outline of a hint round the parts it shows, with its
 // label. None says anything to a screen reader: the consumer tells the verdict and the hint in its
@@ -13,6 +14,13 @@ const SVG = "http://www.w3.org/2000/svg";
 const RING = Object.freeze({ out: 5, round: 14 });
 /** The marker under a word, out of its box, rounded so. */
 const LIT = Object.freeze({ out: 2, round: 6 });
+/**
+ * A part crossed out by the program: the share of its box the cross stands in from each corner,
+ * which keeps the cross even whatever the card's shape. A loop round a part: this far out of the
+ * ellipse through its box's corners, which goes round the whole part.
+ */
+const CROSS = Object.freeze({ inset: 0.14 });
+const LOOP = Object.freeze({ out: 3 });
 /** The outline of a hint, out of its part's box, and its label at its top left corner. */
 const SHOWN = Object.freeze({ out: 6, round: 14 });
 const LABEL = Object.freeze({ dx: 8, dy: -10, height: 20, pad: 8, font: 11.5, em: 0.62 });
@@ -44,17 +52,72 @@ function roundedAround(box: PlaceBox, out: number, round: number, name: string):
   return rect;
 }
 
-/** The marked words, the rings and the outline of one tracing paper, in its overlay. */
+/** A mark of the program on a part, and the part's box. */
+export interface PartMark {
+  readonly box: PlaceBox;
+  readonly mark: "cross_out" | "loop";
+}
+
+function line(x1: number, y1: number, x2: number, y2: number): SVGLineElement {
+  const stroke = document.createElementNS(SVG, "line");
+  stroke.setAttribute("x1", String(x1));
+  stroke.setAttribute("y1", String(y1));
+  stroke.setAttribute("x2", String(x2));
+  stroke.setAttribute("y2", String(y2));
+  return stroke;
+}
+
+/** A part crossed out, its veil over the box and its cross, or a loop round it. */
+function markOf({ box, mark }: PartMark): SVGGElement {
+  const group = document.createElementNS(SVG, "g");
+  group.setAttribute("class", mark === "loop" ? "loop" : "crossed");
+  const { x, y, width, height } = box;
+  if (mark === "loop") {
+    const ring = document.createElementNS(SVG, "ellipse");
+    ring.setAttribute("cx", String(x + width / 2));
+    ring.setAttribute("cy", String(y + height / 2));
+    ring.setAttribute("rx", String(width / Math.SQRT2 + LOOP.out));
+    ring.setAttribute("ry", String(height / Math.SQRT2 + LOOP.out));
+    group.append(ring);
+    return group;
+  }
+  const veil = document.createElementNS(SVG, "rect");
+  veil.setAttribute("class", "veil");
+  veil.setAttribute("x", String(x));
+  veil.setAttribute("y", String(y));
+  veil.setAttribute("width", String(width));
+  veil.setAttribute("height", String(height));
+  const dx = width * CROSS.inset;
+  const dy = height * CROSS.inset;
+  const [left, top, right, bottom] = [x + dx, y + dy, x + width - dx, y + height - dy];
+  group.append(veil, line(left, top, right, bottom), line(right, top, left, bottom));
+  return group;
+}
+
+/** The program's marks, the marked words, the rings and the outline of one tracing paper, in its overlay. */
 export class Overlay {
+  readonly #marks = document.createElementNS(SVG, "g");
   readonly #lit = document.createElementNS(SVG, "g");
   readonly #rings = document.createElementNS(SVG, "g");
   readonly #shown = document.createElementNS(SVG, "g");
 
   constructor(overlay: SVGGElement) {
+    this.#marks.setAttribute("class", "program");
     this.#lit.setAttribute("class", "lit");
     this.#rings.setAttribute("class", "rings");
     this.#shown.setAttribute("class", "shown");
-    overlay.append(this.#lit, this.#rings, this.#shown);
+    overlay.append(this.#marks, this.#lit, this.#rings, this.#shown);
+  }
+
+  /** How many marks of the program stand. */
+  get marked(): number {
+    return this.#marks.childElementCount;
+  }
+
+  /** The program's marks on these parts, in place of any. */
+  mark(marks: readonly PartMark[]): void {
+    if (marks.length === 0 && this.marked === 0) return;
+    this.#marks.replaceChildren(...marks.map(markOf));
   }
 
   /** How many words lie under the marker. */
