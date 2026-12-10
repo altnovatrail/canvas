@@ -79,11 +79,11 @@ export interface Zone {
 }
 
 /**
- * An answer slot of an item on a handwriting sheet: anywhere on the sheet, the whole sheet, a zone
- * of it, a choice of options, or, in a task on a widget, the widget's state.
+ * An answer slot of an item on a handwriting sheet: anywhere on the sheet, a zone of it, a choice
+ * of options, or, in a task on a widget, the widget's state.
  */
 export type AnswerSlot =
-  | { readonly binding: "anywhere" | "sheet" | "widget" }
+  | { readonly binding: "anywhere" | "widget" }
   | { readonly binding: "zone"; readonly zone: Zone }
   | { readonly binding: "choice"; readonly options: readonly string[] };
 
@@ -302,8 +302,8 @@ export function isSheet(task: CheckedTask): task is SheetTask {
 }
 
 /**
- * Whether a task's one answer slot is anywhere on the sheet or the whole sheet, which the strokes
- * on the sheet fill: not a sheet of choices, whose options app marks, nor a workbook.
+ * Whether a task's one answer slot is anywhere on the sheet, which the strokes on the sheet fill:
+ * not a sheet of choices, whose options app marks, nor a workbook.
  */
 export function wholeSheet(task: CheckedTask | undefined): boolean {
   return (
@@ -313,9 +313,9 @@ export function wholeSheet(task: CheckedTask | undefined): boolean {
   );
 }
 
-/** Whether an answer slot is anywhere on the sheet or the whole sheet: its task's only one. */
+/** Whether an answer slot is anywhere on the sheet: its task's only one. */
 function isWhole({ binding }: AnswerSlot): boolean {
-  return binding === "anywhere" || binding === "sheet";
+  return binding === "anywhere";
 }
 
 /**
@@ -334,7 +334,7 @@ export function templateOf(task: CheckedTask | undefined): Template {
     for (const [j, slot] of item.answer_slots.entries()) {
       if (slot.binding === "zone") {
         throw new TypeError(
-          `task.items[${i}].answer_slots[${j}].binding: the handwriting sheet takes no "zone" yet, only "anywhere", "sheet", "choice" and "widget"`,
+          `task.items[${i}].answer_slots[${j}].binding: the handwriting sheet takes no "zone" yet, only "anywhere", "choice" and "widget"`,
         );
       }
     }
@@ -527,8 +527,8 @@ function toolsOf(value: unknown, path: string): string[] {
 }
 
 /**
- * The items of a handwriting sheet. An answer anywhere on the sheet, the whole sheet or the
- * widget's state is the only answer slot of its task: AI could not tell two of the first apart,
+ * The items of a handwriting sheet. An answer anywhere on the sheet or the widget's state is the
+ * only answer slot of its task: AI could not tell two of the first apart,
  * and a widget has one state. A task on a widget has one item, of answer slots anywhere, of a
  * choice or of the widget's state; only such a task has the last.
  */
@@ -553,22 +553,22 @@ function sheetItemsOf(value: unknown, onWidget: boolean): SheetItem[] {
   if (!only && !onWidget) return items;
   if (items.length > 1) {
     const why = only
-      ? "an answer anywhere on the sheet, the whole sheet or the widget's state is its task's only answer slot"
+      ? "an answer anywhere on the sheet or the widget's state is its task's only answer slot"
       : "a task on a widget has one";
     throw new TypeError(`task.items: one item, for ${why}, not ${items.length}`);
   }
   const slots = items[0]?.answer_slots.length ?? 0;
   if (only && slots > 1) {
     throw new TypeError(
-      `task.items[0].answer_slots: one answer slot, for an answer anywhere on the sheet, the whole sheet or the widget's state is its task's only one, not ${slots}`,
+      `task.items[0].answer_slots: one answer slot, for an answer anywhere on the sheet or the widget's state is its task's only one, not ${slots}`,
     );
   }
   return items;
 }
 
-/** Whether an answer slot is its task's only one: anywhere, the whole sheet, the widget's state. */
+/** Whether an answer slot is its task's only one: anywhere, the widget's state. */
 function isOnly({ binding }: AnswerSlot): boolean {
-  return binding === "anywhere" || binding === "sheet" || binding === "widget";
+  return binding === "anywhere" || binding === "widget";
 }
 
 function sheetItemOf(value: unknown, path: string): SheetItem {
@@ -584,7 +584,6 @@ function slotOf(value: unknown, path: string): AnswerSlot {
   const what = `an answer slot bound ${shown(slot.binding)}`;
   switch (slot.binding) {
     case "anywhere":
-    case "sheet":
     case "widget":
       closed(slot, path, ["binding"], what);
       return { binding: slot.binding };
@@ -596,7 +595,7 @@ function slotOf(value: unknown, path: string): AnswerSlot {
       return { binding: "choice", options: optionsOf(slot.options, `${path}.options`) };
     default:
       throw new TypeError(
-        `${path}.binding: "anywhere", "sheet", "zone", "choice" or "widget", not ${shown(slot.binding)}`,
+        `${path}.binding: "anywhere", "zone", "choice" or "widget", not ${shown(slot.binding)}`,
       );
   }
 }

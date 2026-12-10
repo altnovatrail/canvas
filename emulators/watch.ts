@@ -15,10 +15,10 @@ import { hash } from "../scripts/csp.ts";
 export const TITLE = "NovaTrail — страница образцов";
 /** The save button's text, as the screen shows it. */
 export const SAVE = "Сохранить образец";
-/** The tasks the build offers before the start — every task of tutor's file, then the 1014 of
- * modules the copy of their open views gives a kind — and the first of the workbook among
- * them, after the banks of sheets of tutor's file (scripts/page.ts). */
-export const TASKS = 1070;
+/** The tasks the build offers before the start — every task of tutor's file but those bound
+ * to the whole sheet, then the 1009 of modules the copy of their open views gives a kind — and
+ * the first of the workbook among them, after the banks of sheets of tutor's file (scripts/page.ts). */
+export const TASKS = 1045;
 export const WORKBOOK = "16";
 
 /** The build the workflow's build job wrote with scripts/page.ts. */

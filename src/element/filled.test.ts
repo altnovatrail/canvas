@@ -5,11 +5,10 @@ import type { NovatrailCanvas } from "./index.js";
 import { level, placed, press } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
 
-// What filled tells on a handwriting sheet: a task's one answer anywhere on the sheet, or the
-// whole sheet, is filled by any stroke the work for checking would take, and a sheet of choices,
-// whose options app marks, of a widget's state, which the widget reports, or with no task has
-// nothing to say. The workbook's boxes are
-// workbook.test.ts's.
+// What filled tells on a handwriting sheet: a task's one answer anywhere on the sheet is filled
+// by any stroke the work for checking would take, and a sheet of choices, whose options app
+// marks, of a widget's state, which the widget reports, or with no task has nothing to say. The
+// workbook's boxes are workbook.test.ts's.
 
 const made: HTMLElement[] = [];
 afterEach(() => {
@@ -76,9 +75,9 @@ test("a sheet's answer anywhere is filled once a stroke lands: not by the stroke
   expect(other.element.filled).toBe(blank);
 });
 
-test("an answer of the whole sheet is filled as one anywhere is, and a sheet of choices, of a widget's state or with no task has nothing to say", async () => {
-  const essay = sheetTask({ grid: "lines", items: [{ answer_slots: [{ binding: "sheet" }] }] });
-  const { element, canvas, view } = await placed(made, 400, undefined, { task: essay });
+test("an answer anywhere on a ruled sheet is filled by any stroke, and a sheet of choices, of a widget's state or with no task has nothing to say", async () => {
+  const ruled = sheetTask({ grid: "lines", items: [{ answer_slots: [{ binding: "anywhere" }] }] });
+  const { element, canvas, view } = await placed(made, 400, undefined, { task: ruled });
   expect(element.filled).toEqual([[false]]);
   level(canvas, view(), 300, 100, 400);
   expect(element.filled).toEqual([[true]]);

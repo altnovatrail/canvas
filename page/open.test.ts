@@ -52,7 +52,6 @@ describe("a sample file of every composition", () => {
   test.each([
     "sheet-measurement",
     "page-sheet-measurement",
-    "page-essay-measurement",
     "workbook-measurement",
     "page-workbook-measurement",
   ])("%s, of a history, shows what the sheet showed at the end, and the erased apart", (name) => {
@@ -98,14 +97,6 @@ describe("a sample file of every composition", () => {
     );
     expect(view.crops[0]?.title).toMatch(/^Окошко \d+\.\d+$/);
     expect(view.about.find(({ name }) => name === OPEN.writer)?.value).toBe(OPEN.writerChild);
-  });
-
-  test("an essay's markup gives the marks of its criteria", () => {
-    const sample = example("page-essay-measurement");
-    const markup = viewOf(sample).markup;
-    const marks = sample.markup?.writing.case === "marks" ? sample.markup.writing.value.marks : [];
-    expect(markup?.marks).toHaveLength(marks.length);
-    expect(markup?.parts).toEqual([]);
   });
 });
 

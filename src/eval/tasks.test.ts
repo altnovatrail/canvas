@@ -4,7 +4,6 @@ import { expect, test } from "vitest";
 import { FORMAT, settingsOf } from "../core/manifest.js";
 import {
   asWorkbook,
-  ESSAYS,
   INVENTORY,
   type Json,
   movedToSeven,
@@ -216,37 +215,6 @@ test("a module's package gives each task the open view module-kit gives, by the 
   expect(page && "canvas" in page && page.canvas).toMatchObject({ workbook: { length: 4 } });
 });
 
-/** The digests of the open views of english-essays 0.4.0's tasks — five essays and three choices of
- * a first sentence, none of which the generator draws —, as module-kit open v0.5.0 gave them. */
-const MODULE_KIT_ESSAYS: Record<string, string> = {
-  "a-day-you-remember-1": "dc0a30faa03d13ad1c75d888037c5f9d5e2c8263d73c1a68219538722b54cc0a",
-  "best-first-sentence-1": "cc5418e741d51c3120837474b1393b8018752e68acc08e4c91a02fc650d89553",
-  "best-first-sentence-2": "08a1e90c6c5edf8be1aa8040fc5ebb5265f0d1b8d71d5e02a70dc592ff90d491",
-  "best-first-sentence-3": "090d28f5242e44a63951117b181ae0d05d02b00f3fe38c23c448bcd5096dd543",
-  "dragon-draft-1": "4a4e4c0a588dec8526dab00bc116c7a84da8a2b1ff53f5c3f3689427d697809b",
-  "talking-umbrella-1": "7b1deda9e232081c3bb887b738247791c8849919012080d78451c8ca8bb9b7a0",
-  "undiscovered-island-1": "543b8254c28d06f872ac6c6f223a8330740ed8b04310c2dbd959c3997a2e9454",
-  "weather-shop-1": "627510b403956275a3e1e9315d153e6a69d7117a9d290d9a664a78fdb470e6d4",
-};
-
-test("the essays and choices of english-essays 0.4.0 are refused with the digests module-kit gives their open views", () => {
-  const index = JSON.parse(readFileSync(new URL("module-index.json", RELEASE), "utf8"));
-  const inventory = readFileSync(new URL("inventory.json", ESSAYS), "utf8");
-  const server = readFileSync(new URL("server.json", ESSAYS), "utf8");
-  expect(`sha256:${sha256(inventory)}`).toBe(
-    index.modules["novatrail/english-essays"]["0.4.0"].package_digest,
-  );
-  const module = moduleTasksOf(inventory, server, TAG, sha256);
-  const digests = Object.fromEntries(
-    [...module.tasks].map(([id, task]) => {
-      const why = id.startsWith("best-first-sentence-") ? "a choice" : "an essay";
-      expect(task).toEqual({ refused: why, openViewDigest: expect.any(String) });
-      return [id, "openViewDigest" in task ? task.openViewDigest?.replace("sha256:", "") : ""];
-    }),
-  );
-  expect(digests).toEqual(MODULE_KIT_ESSAYS);
-});
-
 // What the generator draws no sample of: each kept, with why, and with the digest of its
 // open view, which a person's sample of it names, but a template, which has none.
 test.each([
@@ -258,14 +226,6 @@ test.each([
       task.items = [{ answer_slots: [{ binding: "choice", options: ["1", "2"] }] }];
     },
     "a choice",
-  ],
-  [
-    "an essay",
-    (task: Json) => {
-      task.canvas = { kind: "handwriting_sheet", grid: "lines" };
-      task.items = [{ answer_slots: [{ binding: "sheet" }] }];
-    },
-    "an essay",
   ],
   [
     "two answer slots",

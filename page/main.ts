@@ -14,7 +14,7 @@
 //
 // The writer writes, then marks the writing up: on a sheet, the parts of the solution — the
 // element's groups of strokes, which the writer joins — with their texts and flags, the final
-// answer and the first error; on an essay, its text as written; on a workbook, every box. The
+// answer and the first error; on a workbook, every box. The
 // element frames on the sheet what is being marked, and the page shows the crops the model would
 // see. A sample is saved only once its markup is whole (page/markup.ts). In a child's session the
 // child writes and the adult marks up, from what the child says. The page remembers nothing: not a
@@ -50,8 +50,6 @@ import type { OpenTask } from "../src/eval/tasks.js";
 import {
   type BoxForm,
   changed,
-  type EssayForm,
-  essayMarkup,
   type Group,
   joined,
   type Made,
@@ -172,14 +170,6 @@ type Marking =
       /** The crop the model would see, one picture for every drawing of the form. */
       readonly crop?: HTMLImageElement;
       form: SheetForm;
-    }
-  | {
-      readonly kind: "essay";
-      readonly at: number;
-      /** Whether the sheet shows a stroke: one that shows none is a blank essay. */
-      readonly shows: boolean;
-      readonly crop?: HTMLImageElement;
-      form: EssayForm;
     }
   | { readonly kind: "workbook"; readonly at: number; boxes: BoxForm[] };
 let marking: Marking | undefined;
@@ -306,7 +296,6 @@ function frame(marks: readonly Mark[]): void {
 function made(): Made | undefined {
   if (!marking) return undefined;
   if (marking.kind === "sheet") return sheetMarkup(marking.groups, marking.form);
-  if (marking.kind === "essay") return essayMarkup(marking.shows, marking.form);
   return workbookMarkup(marking.boxes);
 }
 
@@ -487,34 +476,6 @@ function sheetForm(mark: Extract<Marking, { kind: "sheet" }>, focus?: number): v
     list.querySelector<HTMLElement>(`[data-part="${focus}"] fieldset`)?.focus();
 }
 
-/** The form of an essay's markup: its crop, its text as written and whether it reads at all. */
-function essayForm(mark: Extract<Marking, { kind: "essay" }>): void {
-  form.replaceChildren();
-  if (mark.crop) form.append(make("p", TEXTS.crop), mark.crop);
-  if (!mark.shows) form.append(make("p", TEXTS.noStrokes));
-  const label = make("label", TEXTS.essayText);
-  const text = make("textarea", "", { "data-field": "essay", rows: "8" });
-  text.value = mark.form.text;
-  text.addEventListener("input", () => {
-    mark.form = { ...mark.form, text: text.value };
-    refresh();
-  });
-  label.append(make("br"), text);
-  const flags = make("div", "", { class: "flags" });
-  flags.append(
-    checkbox(
-      TEXTS.essayIllegible,
-      mark.form.illegible,
-      (on) => {
-        mark.form = { ...mark.form, illegible: on };
-      },
-      "illegible",
-    ),
-  );
-  form.append(label, flags, make("p", TEXTS.essayMarks));
-  form.hidden = false;
-}
-
 /** The form of a workbook's markup: every box of the page, each filled one with its crop. */
 function workbookForm(mark: Extract<Marking, { kind: "workbook" }>): void {
   form.replaceChildren();
@@ -595,19 +556,8 @@ async function markUp(): Promise<void> {
     return;
   }
   work = given;
-  const { open, kind } = chosen();
-  if (kind === "essay") {
-    const shows = work !== null && "png" in work && work.submission.groups.length > 0;
-    const mark: Extract<Marking, { kind: "essay" }> = {
-      kind: "essay",
-      at,
-      shows,
-      ...(work && "png" in work ? { crop: picture(work.png, TEXTS.crop) } : {}),
-      form: { illegible: false, text: "" },
-    };
-    marking = mark;
-    essayForm(mark);
-  } else if ("workbook" in open.canvas) {
+  const { open } = chosen();
+  if ("workbook" in open.canvas) {
     const filled = new Set(work && "cells" in work ? work.cells.map(placeOf) : []);
     const boxes = cellsOf(pageOf(open.canvas.workbook)).map(
       ({ item, slot }): BoxForm => ({
@@ -980,7 +930,6 @@ function markupShown(view: SampleView): Node[] {
     nodes.push(make("h4", OPEN.partsTitle), list);
   }
   if (markup.firstError) nodes.push(make("p", `${OPEN.firstError} ${markup.firstError}`));
-  if (markup.marks.length > 0) nodes.push(make("h4", OPEN.marksTitle), fields(markup.marks));
   return nodes;
 }
 

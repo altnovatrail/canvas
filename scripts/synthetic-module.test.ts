@@ -9,7 +9,6 @@ import { expect, test } from "vitest";
 import { budget } from "../src/core/budget.fixture.ts";
 import {
   asWorkbook,
-  ESSAYS,
   type Json,
   PACKAGE as MODULE_PACKAGE,
   movedToSeven,
@@ -220,17 +219,4 @@ test("a task the generator draws none of has a digest, but a template or a task 
       "no-such-task: novatrail/check-board has no task no-such-task",
     ],
   });
-});
-
-test("an essay has its digest, which the generator draws no sample of", () => {
-  const essays = fileURLToPath(ESSAYS);
-  const { lines, wrong } = moduleDigests(essays, ["weather-shop-1", "a-day-you-remember-1"]);
-  expect(wrong).toEqual([]);
-  expect(lines).toEqual([
-    "weather-shop-1\tsha256:627510b403956275a3e1e9315d153e6a69d7117a9d290d9a664a78fdb470e6d4",
-    "a-day-you-remember-1\tsha256:dc0a30faa03d13ad1c75d888037c5f9d5e2c8263d73c1a68219538722b54cc0a",
-  ]);
-  expect(() => writeModuleSamples(essays, TAG, temporary("eval"), ["weather-shop-1:1"])).toThrow(
-    "weather-shop-1:1: weather-shop-1 is an essay",
-  );
 });

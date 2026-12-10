@@ -216,7 +216,7 @@ sheet.marks = {
 };
 /**
  * Which answer slots the strokes fill, per item, per slot: a workbook's boxes, or a sheet's one
- * answer anywhere or the whole sheet; null for a sheet of choices or with no task.
+ * answer anywhere; null for a sheet of choices or with no task.
  */
 export const filled: Filled | null = sheet.filled;
 export const first: boolean | undefined = sheet.filled?.[0]?.[0];

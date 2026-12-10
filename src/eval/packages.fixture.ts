@@ -2,25 +2,19 @@
 // index ci-licenses verifies by release-verify, eleven sheets of one answer slot anywhere; and the
 // same package with its canonical view changed, its inventory naming the view anew, as module-kit
 // build would write it — a workbook page among them, which no module of the release has.
-// english-essays 0.4.0 of the same release too, whose essays and choices the generator draws none
-// of.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { canonicalText } from "./tasks.js";
 
-/** The release of modules the tree holds, its tag, the versions of its two packages, as the
- * justfile's modules_tag, module_version and essays_version name them, and the package of
- * check-board. */
+/** The release of modules the tree holds, its tag, the version of its package, as the justfile's
+ * modules_tag and module_version name them, and the package of check-board. */
 export const TAG = "v0.2.23";
-export const VERSIONS = Object.freeze({ board: "0.3.0", essays: "0.4.0" });
+export const VERSIONS = Object.freeze({ board: "0.3.0" });
 export const RELEASE = new URL(`../../tasks/modules-${TAG}/`, import.meta.url);
 export const PACKAGE = new URL(`novatrail-check-board-${VERSIONS.board}/`, RELEASE);
 export const INVENTORY = readFileSync(new URL("inventory.json", PACKAGE), "utf8");
 export const SERVER = readFileSync(new URL("server.json", PACKAGE), "utf8");
-
-/** The package of english-essays the same index names: five essays and three choices. */
-export const ESSAYS = new URL(`novatrail-english-essays-${VERSIONS.essays}/`, RELEASE);
 
 /** The SHA-256 of a text's UTF-8 bytes, in hexadecimal. */
 export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

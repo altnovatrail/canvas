@@ -255,8 +255,8 @@ export interface RefusedTask {
  * its digest and size; the package's digest is that of the inventory's text. Of the canonical view
  * the samples take each task's open view alone, which the walk of the open view projects from it, as
  * the server does. The generator draws a sheet whose one answer slot is anywhere on it and a page
- * of a workbook: a template, whose instance by a seed is module-kit's, and a choice, an essay or a
- * zone are refused, each with why. `sha256` gives the SHA-256 of a text's UTF-8 bytes in
+ * of a workbook: a template, whose instance by a seed is module-kit's, and a choice or a zone are
+ * refused, each with why. `sha256` gives the SHA-256 of a text's UTF-8 bytes in
  * hexadecimal. A package out of shape, or whose manifest names another version of the format than
  * its inventory, is a TypeError.
  */
@@ -365,7 +365,6 @@ function undrawn(view: Record<string, unknown>): string | undefined {
   const binding = items?.length === 1 && slots.length === 1 ? slots[0]?.binding : undefined;
   if (binding === "anywhere") return undefined;
   if (binding === "choice") return "a choice";
-  if (binding === "sheet") return "an essay";
   if (binding === "zone") return "an answer slot in a zone";
   return "not one answer slot anywhere on the sheet";
 }

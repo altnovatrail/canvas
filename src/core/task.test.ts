@@ -167,12 +167,6 @@ const VALID: Readonly<Record<string, Task>> = {
     "Луч света переходит из воздуха в стекло с показателем преломления 1,5. В воздухе свет проходит 300 тысяч км/с. Сколько тысяч км/с он проходит в стекле?",
     { binding: "anywhere" },
   ),
-  "best-first-sentence": oneSlot(
-    "best-first-sentence-1",
-    "Which first sentence makes a reader want to go on?",
-    { binding: "choice", options: FIRST_SENTENCES },
-    "lines",
-  ),
   "card-by-signs": CARD_BY_SIGNS,
   "divisible-by-3-and-4": {
     id: "divisible-by-3-and-4-1",
@@ -197,18 +191,6 @@ const VALID: Readonly<Record<string, Task>> = {
       },
     ],
   },
-  "essay-about-yourself": oneSlot(
-    "a-day-you-remember-1",
-    "Write a short essay about a day of your life that you remember well.",
-    { binding: "sheet" },
-    "lines",
-  ),
-  essay: oneSlot(
-    "undiscovered-island-1",
-    "Imagine an island that nobody has found yet. Write a short essay about your first morning there.",
-    { binding: "sheet" },
-    "lines",
-  ),
   "even-or-odd": oneSlot(
     "sum-even-or-odd-1",
     "Kate adds up the numbers from 1 to 9. Is the sum even or odd? Write even or odd.",
@@ -370,12 +352,6 @@ const OPEN_VIEWS: Readonly<Record<string, Task>> = {
     "a-day-you-remember-1",
     "Which first sentence makes a reader want to go on?",
     { binding: "choice", options: FIRST_SENTENCES.slice(0, 2) },
-    "lines",
-  ),
-  "essay-rubric-closed": oneSlot(
-    "undiscovered-island-1",
-    "Imagine an island that nobody has found yet. Write a short essay about your first morning there, in paragraphs.",
-    { binding: "sheet" },
     "lines",
   ),
   "hints-closed": {
@@ -629,11 +605,6 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   ["no-primary-skill", "#/skills", { skills: { supporting: ["time-calendar"] } }],
   ["no-solution", "#", { id: "gaps-ladder-1", solution: undefined }],
   [
-    "number-on-the-whole-sheet",
-    "#/items/0/answer_slots/0/check/kind",
-    { items: [{ answer_slots: [{ binding: "sheet", check: SEVEN }] }], solution: undefined },
-  ],
-  [
     "one-hundred-items",
     "#/items",
     {
@@ -731,25 +702,6 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     {
       statement: [{ text: "How fast does light go in glass?" }],
       ...checked({ kind: "quantity", key: "200000" }),
-    },
-  ],
-  [
-    "rubric-in-a-box",
-    "#/items/0/line/1/check/kind",
-    missing({ kind: "rubric", criteria: [{ text: "The number is written neatly." }] }),
-  ],
-  [
-    "rubric-without-criteria",
-    "#/items/0/answer_slots/0/check",
-    {
-      statement: [
-        {
-          text: "Write a short essay about your first morning on an island that nobody has found yet.",
-        },
-      ],
-      canvas: { kind: "handwriting_sheet", grid: "lines" },
-      items: [{ answer_slots: [{ binding: "sheet", check: { kind: "rubric" } }] }],
-      solution: undefined,
     },
   ],
   [
@@ -1023,7 +975,7 @@ function openOf(task: object): Record<string, unknown> {
 }
 
 test("the open view of every valid example and open-view vector of the format is a task: a copy of it", () => {
-  expect(EVERY).toHaveLength(20 + 9);
+  expect(EVERY).toHaveLength(17 + 8);
   for (const [name, task] of EVERY) {
     expect(taskOf(task), name).toStrictEqual(task);
     expect(taskOf(task), name).not.toBe(task);
@@ -1056,7 +1008,7 @@ test("an invalid example of the format is a TypeError at the place its first lin
     expect(under(message, pathOf(place, "task")), `${name}: ${message}`).toBe(true);
     refused++;
   }
-  expect(INVALID).toHaveLength(69);
+  expect(INVALID).toHaveLength(66);
   expect(refused).toBe(25);
 });
 
@@ -1124,13 +1076,11 @@ test("the names of the provisional type are no fields of the format's: a TypeErr
   for (const [value, message] of wrong) expect(() => taskOf(value)).toThrow(message);
 });
 
-test("a task's one answer anywhere on the sheet or the whole sheet is the sheet's to fill; choices, zones and a workbook's lines are not", () => {
+test("a task's one answer anywhere on the sheet is the sheet's to fill; choices, zones and a workbook's lines are not", () => {
   const whole = EVERY.filter(([, task]) => wholeSheet(taskOf(task))).map(([name]) => name);
   expect(whole).toEqual([
     "anchor-among-supporting-skills",
     "divisible-by-3-and-4",
-    "essay-about-yourself",
-    "essay",
     "heads-and-legs",
     "heads-and-legs-template",
     "hops-to-the-flag",
@@ -1140,7 +1090,6 @@ test("a task's one answer anywhere on the sheet or the whole sheet is the sheet'
     "who-is-shorter",
     "answer-anywhere",
     "class-closed",
-    "essay-rubric-closed",
     "hints-closed",
   ]);
   expect(wholeSheet(undefined)).toBe(false);
@@ -1193,15 +1142,8 @@ test("what the sheet shows of a task: its grid, its statement and its tools; a c
     ],
     tools: ["pen", "eraser"],
   });
-  for (const name of [
-    "anchor-among-supporting-skills",
-    "best-first-sentence",
-    "essay",
-    "essay-about-yourself",
-  ]) {
-    expect(() => templateOf(taskOf(VALID[name])), name).not.toThrow();
-  }
-  expect(sheetOf(templateOf(taskOf(VALID["best-first-sentence"]))).grid).toEqual({
+  expect(() => templateOf(taskOf(VALID["anchor-among-supporting-skills"]))).not.toThrow();
+  expect(sheetOf(templateOf(taskOf(OPEN_VIEWS["choice-for-adults"]))).grid).toEqual({
     kind: "lines",
     step: 50,
   });
@@ -1542,12 +1484,14 @@ function widgetsWrong(at: (change: object) => object): [unknown, RegExp][] {
       at({ canvas: { kind: "workbook" }, widget, items: [TIMES] }),
       /^task\.canvas\.kind: "handwriting_sheet", for a task on a widget stands on a handwriting sheet, not "workbook"$/,
     ],
-    ...["sheet", "zone"].map((binding): [unknown, RegExp] => [
-      on({}, [{ answer_slots: [{ binding, ...(binding === "zone" && { zone: ZONE }) }] }]),
-      new RegExp(
-        `^task\\.items\\[0\\]\\.answer_slots\\[0\\]\\.binding: "anywhere", "choice" or "widget", for the task stands on a widget, not "${binding}"$`,
-      ),
-    ]),
+    [
+      on({}, [{ answer_slots: [{ binding: "zone", zone: ZONE }] }]),
+      /^task\.items\[0\]\.answer_slots\[0\]\.binding: "anywhere", "choice" or "widget", for the task stands on a widget, not "zone"$/,
+    ],
+    [
+      at({ items: [{ answer_slots: [{ binding: "sheet" }] }] }),
+      /^task\.items\[0\]\.answer_slots\[0\]\.binding: "anywhere", "zone", "choice" or "widget", not "sheet"$/,
+    ],
     [
       at({ items: [{ answer_slots: [{ binding: "widget" }] }] }),
       /^task\.items\[0\]\.answer_slots\[0\]\.binding: "widget" binds the state of a task's widget, and the task has none$/,
@@ -1555,13 +1499,13 @@ function widgetsWrong(at: (change: object) => object): [unknown, RegExp][] {
     [on({}, many(choice)), /^task\.items: one item, for a task on a widget has one, not 2$/],
     [
       on({}, many({ binding: "widget" })),
-      /^task\.items: one item, for an answer anywhere on the sheet, the whole sheet or the widget's state is its task's only answer slot, not 2$/,
+      /^task\.items: one item, for an answer anywhere on the sheet or the widget's state is its task's only answer slot, not 2$/,
     ],
     [
       on({}, [
         { answer_slots: [{ binding: "widget" }, { binding: "choice", options: ["A", "B"] }] },
       ]),
-      /^task\.items\[0\]\.answer_slots: one answer slot, for an answer anywhere on the sheet, the whole sheet or the widget's state is its task's only one, not 2$/,
+      /^task\.items\[0\]\.answer_slots: one answer slot, for an answer anywhere on the sheet or the widget's state is its task's only one, not 2$/,
     ],
     [
       at({

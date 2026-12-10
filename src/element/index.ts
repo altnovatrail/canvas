@@ -1732,7 +1732,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #taken = new WeakMap<Stroke, number>();
   /** Which answer slots are filled, the same array until one changes, or null. */
   #filled: Filled | null = null;
-  /** Whether the task's one answer is anywhere on the sheet or the whole sheet. */
+  /** Whether the task's one answer is anywhere on the sheet. */
   #whole = false;
   /** The module's manifest as the consumer gave it, and what the element makes of it. */
   #manifest: Manifest | undefined;
@@ -2784,7 +2784,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * strokes `exportWork()` would take — not the stroke under way, but those under an eraser not
    * yet lifted. A workbook's boxes, each whether it holds one: a stroke is in one box
    * or in none, by the boxes' rule, and what is in none is the draft. A sheet's one answer anywhere
-   * on it or the whole sheet, whether the sheet holds one. `null` for a sheet of choices,
+   * on it, whether the sheet holds one. `null` for a sheet of choices,
    * whose options app marks, for one of the widget's state, which the widget reports, for a sheet
    * with no task, and for a worked example. Frozen, and the
    * same array until a slot changes. An action on the sheet changes it before its
@@ -4225,14 +4225,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * Which answer slots the strokes fill, and whether that changed. A workbook's boxes by the boxes'
    * rule, each stroke's box worked out once: a new array, and the frames marked anew, only if a
-   * box changed. A sheet's one answer anywhere on it or the whole sheet by any stroke on it, or
+   * box changed. A sheet's one answer anywhere on it by any stroke on it, or
    * nothing for a sheet of choices or with no task.
    */
   #fill(): boolean {
     const page = this.#laid;
     if (page === undefined) {
-      // A sheet: its one answer anywhere on it or the whole sheet is filled by any stroke the work
-      // for checking would take; a sheet of choices, whose options app marks, has nothing to say.
+      // A sheet: its one answer anywhere on it is filled by any stroke the work for checking would
+      // take; a sheet of choices, whose options app marks, has nothing to say.
       const filled = this.#whole ? sheetFilledOf(this.#work.strokes.length > 0) : null;
       const changed = filled !== this.#filled;
       this.#filled = filled;

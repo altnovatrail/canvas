@@ -20,17 +20,15 @@ export type ViewTask = Pick<open.Task, "id" | "statement" | "items"> &
 
 /**
  * The kind a task is on the page, or none for one the page could not mark up: a page of a workbook,
- * and a sheet by its one answer slot — anywhere on it, or the whole sheet, an essay. A task of more
- * slots, of a zone or a choice the learner taps, or on a widget, whose panel the page has not, has
- * none.
+ * and a sheet of one answer slot anywhere on it. A task of more slots, of a zone or a choice the
+ * learner taps, or on a widget, whose panel the page has not, has none.
  */
 export function kindOf(task: ViewTask): TaskKind | undefined {
   if (task.widget !== undefined) return undefined;
   if (task.canvas?.kind === "workbook") return "workbook";
   const slots = task.items.flatMap((item) => item.answer_slots ?? []);
   const binding = task.items.length === 1 && slots.length === 1 ? slots[0]?.binding : undefined;
-  if (binding === "anywhere") return "sheet";
-  return binding === "sheet" ? "essay" : undefined;
+  return binding === "anywhere" ? "sheet" : undefined;
 }
 
 /** The types of the pictures a module may carry, by the extension of their files, as the module

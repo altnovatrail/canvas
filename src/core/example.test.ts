@@ -17,10 +17,10 @@ import { pageOf } from "./page.js";
 import type { PicturePart } from "./task.js";
 import { DEMO, pathOf, REMAINDERS, refusal, under, workedExample } from "./tasks.fixture.js";
 
-// Copies of the worked examples of the lesson examples and vectors of the module format at spec
-// v0.14.0 (spec/format/examples/lesson/, spec/format/vectors/open-view/lesson/ and
-// spec/format/vectors/rules/: lesson.areas/, lesson.example-fills/ and lesson.workbook-page/): code
-// and tests read nothing of spec/, so a move to a new tag compares them with
+// Copies of the worked examples of the lesson examples and vectors of the module format at spec's
+// line 0.31, its version 0.7 (spec/format/examples/lesson/, spec/format/vectors/open-view/lesson/
+// and spec/format/vectors/rules/: lesson.areas/, lesson.example-fills/ and lesson.workbook-page/):
+// code and tests read nothing of spec/, so a move to a new tag compares them with
 // `git -C spec diff <old> <new> -- format/`. The element takes one segment of a lesson, its
 // worked example: the rest of a lesson is app's, and so are the faults of the invalid
 // examples that lie outside a worked example.
@@ -78,13 +78,7 @@ const VALID: Readonly<Record<string, WorkedExample>> = {
 };
 
 /** The valid lesson examples with no worked example: an explanation and a task are app's. */
-const PLAIN = [
-  "essays-for-adults",
-  "first-sentences",
-  "reading-model-essays",
-  "table-of-seven",
-  "the-worst-luck",
-];
+const PLAIN = ["table-of-seven", "the-worst-luck"];
 
 /** A picture of the path, the second part of the demo, changed as an invalid example changes it. */
 const path = (change: object) => ({ ...LAMPS, demo: [DRAW, { ...PATH, ...change }] });
@@ -201,9 +195,9 @@ test("the worked example of every valid lesson example and open-view vector of t
     expect(exampleOf(example), name).toStrictEqual(example);
     expect(exampleOf(example), name).not.toBe(example);
   }
-  // gaps-and-posts, remainders-on-a-workbook and five lessons without a worked example: seven valid
+  // gaps-and-posts, remainders-on-a-workbook and two lessons without a worked example: four valid
   // lesson examples.
-  expect(2 + PLAIN.length).toBe(7);
+  expect(2 + PLAIN.length).toBe(4);
 });
 
 test("an invalid lesson example whose fault is in its worked example is a TypeError at its place, or under it, and the rest are the lesson's", () => {

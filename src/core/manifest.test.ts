@@ -89,24 +89,6 @@ const VALID: readonly (readonly [string, Manifest, { digit: number; lang: string
     { digit: 24, lang: "en" },
   ],
   [
-    "short-essays",
-    {
-      ...PUZZLES,
-      id: "novatrail/short-essays",
-      title: "Short essays in English",
-      subject: "writing",
-      audience: {
-        age_categories: ["under_13", "from_13_to_consent", "from_consent_to_18", "adult"],
-      },
-      bands: [
-        { id: "first-steps", title: "First steps" },
-        { id: "whole-essays", title: "Whole essays" },
-      ],
-      rung_templates: RUNG_TEMPLATES,
-    },
-    { digit: 24, lang: "en" },
-  ],
-  [
     "third-party",
     {
       ...OPTICS,

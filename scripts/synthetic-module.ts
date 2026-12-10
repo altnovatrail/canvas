@@ -3,8 +3,8 @@
 // into — its inventory.json and server.json —, naming the newest release of modules by its tag.
 // Into the folder, the module's eval/, go synthetic-<seed>.json files. A file there already of the
 // same seed is written anew when it is a sample of the same task of the same module, which a change
-// of the task's open view re-makes; of any other, the call writes nothing. A template, a choice, an
-// essay or a zone has no sample: the call names each and writes nothing.
+// of the task's open view re-makes; of any other, the call writes nothing. A template, a choice or a
+// zone has no sample: the call names each and writes nothing.
 //
 // It needs nothing but its arguments, and scripts/generator.ts bundles it with its entry,
 // scripts/synthetic-module.main.ts, into the file every release carries,
