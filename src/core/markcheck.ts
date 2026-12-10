@@ -101,7 +101,7 @@ export function judgeMarks(check: ExpectedMarks, reading: Reading): Judgement {
 }
 
 const MARKS: readonly unknown[] = ["loop", "cross_out", "mark", "bar", "tick", "cross"];
-const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+export const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const isPlace = (value: unknown): value is string =>
   typeof value === "string" && PLACE_ID.test(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";

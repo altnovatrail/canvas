@@ -304,6 +304,10 @@ export const hinted: Promise<WidgetCallOutcome> = sheet.showHint({ handle: "show
 sheet.checkMarks({ otherwise: "Circle it." });
 // @ts-expect-error A hint is one call.
 sheet.showHint(calls);
+// The step moves on: its marked words stay lit, its strokes on words go.
+export const movedOn: boolean = sheet.keepWords(["horns"]);
+// @ts-expect-error The words kept are their IDs.
+sheet.keepWords("horns");
 sheet.addEventListener("widgetstate", (event: WidgetStateEvent) => {
   const change: WidgetStateChange = event.detail;
   return change.version;

@@ -120,6 +120,11 @@ export function sampleOf(input: SampleInput): Sample {
   if (history.some((event) => event.kind === "tutor")) {
     throw new TypeError("a sample holds no act of the tutor: its strokes are no one's writing");
   }
+  if (history.some((event) => event.kind === "keep")) {
+    throw new TypeError(
+      "a sample holds no step of a lesson moved on: a lesson's strokes leave no device",
+    );
+  }
   // The groups and the table of boxes are the device's, of the strokes as they came.
   const raw = replay(history);
   const groups = cells === null ? groupsOf(raw) : [];
@@ -344,6 +349,8 @@ function eventField(
     }
     case "tutor":
       throw new TypeError("a sample holds no act of the tutor");
+    case "keep":
+      throw new TypeError("a sample holds no step of a lesson moved on");
     default: {
       const { removed, restored } = event;
       return {

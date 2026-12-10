@@ -318,3 +318,43 @@ describe("a cut", () => {
     ).toThrow(/^history\[0\]\.stroke\.style\.width:/);
   });
 });
+
+describe("a step of a lesson moved on", () => {
+  const written = { kind: "write", t: 10, stroke: stroke(1, 0, 10), on: "tracing" };
+  const keep = { kind: "keep", t: 20, ids: [1], words: ["horns"] };
+
+  test("is read on a task from paper alone, frozen through, and takes its strokes off", () => {
+    const [, event] = historyOf([written, keep], true);
+    expect(event).toEqual(keep);
+    expect(Object.isFrozen(event)).toBe(true);
+    expect(Object.isFrozen((event as typeof keep).words)).toBe(true);
+    expect(replay([written, keep] as HistoryEvent[])).toEqual([]);
+    expect(writtenBy(keep as HistoryEvent)).toEqual([]);
+    expect(
+      sameHistory([written, { ...keep, words: ["horns"] }], historyOf([written, keep], true)),
+    ).toBe(true);
+    expect(
+      sameHistory([written, { ...keep, words: ["hat"] }], historyOf([written, keep], true)),
+    ).toBe(false);
+    expect(() => historyOf([{ ...written, on: undefined }, keep])).toThrow(
+      /^history\[1\]\.kind: .* on a sheet with no task from paper, not "keep"$/,
+    );
+  });
+
+  test("that the sheet could not have written is a TypeError that names the field", () => {
+    const cases: [unknown, RegExp][] = [
+      [
+        { ...keep, ids: [], words: [] },
+        /^history\[1\]: a step moved on takes off a stroke or keeps a word/,
+      ],
+      [{ ...keep, words: "horns" }, /^history\[1\]\.words: a list of the IDs of words/],
+      [{ ...keep, words: ["horns", "horns"] }, /^history\[1\]\.words\[1\]: the ID of a word/],
+      [{ ...keep, words: ["-x"] }, /^history\[1\]\.words\[0\]: the ID of a word/],
+      [{ ...keep, words: [7] }, /^history\[1\]\.words\[0\]: the ID of a word/],
+      [{ ...keep, ids: [0] }, /^history\[1\]\.ids\[0\]: a stroke's ID/],
+    ];
+    for (const [event, message] of cases) {
+      expect(() => historyOf([written, event], true), JSON.stringify(event)).toThrow(message);
+    }
+  });
+});

@@ -262,6 +262,91 @@ describe("a step of a lesson", () => {
     expect(lit()).toHaveLength(0);
   });
 
+  test("a step moved on keeps its words lit and takes the strokes on words off, for good", async () => {
+    const { element, root } = await lesson();
+    const lit = () => [...root.querySelectorAll<SVGRectElement>(".overlay .lit .word")];
+    const paper = element.paper;
+    if (paper === undefined) throw new Error("no paper");
+    // "hat" stands at 50, 10, 30 × 10 pixels: 200, 40, 120 × 40 units.
+    element.paper = {
+      ...paper,
+      words: [...WORDS, { id: "hat", box: { x: 50, y: 10, width: 30, height: 10 } }],
+    };
+    expect(element.keepWords(["horns"])).toBe(false);
+    const a = partA(element);
+    element.history = [
+      // A wave over "horns", a line under "hat", and "a" crossed out.
+      onPaper(1, [
+        [42, 36],
+        [72, 30],
+        [102, 38],
+        [132, 30],
+        [158, 36],
+      ]),
+      onPaper(2, [
+        [204, 84],
+        [316, 86],
+      ]),
+      onPaper(3, [
+        [a.x + 2, a.y + a.height / 2],
+        [a.x + a.width - 2, a.y + a.height / 2 + 3],
+      ]),
+    ];
+    expect(lit()).toHaveLength(2);
+    const told: unknown[] = [];
+    element.addEventListener("historychange", (event) => told.push(event.detail.events));
+    // The step expects "horns" alone: "hat" goes with its stroke, "horns" stays lit without its own.
+    expect(element.keepWords(["horns"])).toBe(true);
+    const kept = { kind: "keep", t: expect.any(Number), ids: [1, 2], words: ["horns"] };
+    expect(element.history.at(-1)).toEqual(kept);
+    expect(told).toEqual([[kept]]);
+    expect(lit()).toHaveLength(1);
+    expect(Number(lit()[0]?.getAttribute("x"))).toBeCloseTo(38, 6);
+    expect(element.undo()).toBe(false);
+    expect(element.keepWords(["horns"])).toBe(false);
+    // The word kept reads marked, as the marker shows it, with no stroke on it; "hat" does not.
+    const crossA: ExpectedMarks = {
+      places: [
+        { place: "horns", mark: "mark" },
+        { place: "a", mark: "cross_out" },
+      ],
+      otherwise: "Cross it out.",
+    };
+    expect(element.checkMarks(crossA)).toEqual({ verdict: "right" });
+    expect(
+      element.checkMarks({ ...crossA, places: [...crossA.places, { place: "hat", mark: "mark" }] }),
+    ).toMatchObject({ verdict: "not_yet" });
+    // The stage opened again: its history gives the word back, and undo still stops there.
+    const saved = element.history;
+    element.history = [];
+    expect(lit()).toHaveLength(0);
+    element.history = JSON.parse(JSON.stringify(saved)) as HistoryEvent[];
+    expect(lit()).toHaveLength(1);
+    expect(element.undo()).toBe(false);
+    // A word kept alone, with no stroke on the paper, is a mark to judge, not an empty sheet.
+    element.history = [
+      onPaper(4, [
+        [42, 36],
+        [102, 38],
+        [158, 36],
+      ]),
+      { kind: "keep", t: 1000, ids: [4], words: ["horns"] },
+    ];
+    expect(
+      element.checkMarks({ places: [{ place: "horns", mark: "mark" }], otherwise: "Mark it." }),
+    ).toEqual({
+      verdict: "right",
+    });
+    element.history = [];
+    expect(
+      element.checkMarks({ places: [{ place: "horns", mark: "mark" }], otherwise: "Mark it." }),
+    ).toEqual({
+      verdict: "empty",
+    });
+    expect(() => element.keepWords("horns" as never)).toThrow(TypeError);
+    expect(() => element.keepWords([1] as never)).toThrow(TypeError);
+  });
+
   test("a mark only missing gets no ring: the words say it", async () => {
     const { element, rings } = await lesson();
     const underline: ExpectedMarks = {

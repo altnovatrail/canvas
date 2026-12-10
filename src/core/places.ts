@@ -380,6 +380,21 @@ function onWords(stroke: ReadStroke, places: readonly ReadPlace[], t: Thresholds
 }
 
 /**
+ * Whether the rule of a word takes a stroke among these places — it lies on a word, on however
+ * many —, as `readMarks` reads it where the stroke is in no cell. It judges nothing: the element
+ * asks it of the words alone, to take the strokes on a statement off as a step moves on.
+ */
+export function onStatement(
+  places: readonly Place[],
+  points: readonly PlacePoint[],
+  thresholds: Thresholds = THRESHOLDS,
+): boolean {
+  if (points.length === 0) return false;
+  const read = places.map((place) => placeOf(place, thresholds));
+  return onWords(strokeOf(points, thresholds), read, thresholds).length > 0;
+}
+
+/**
  * The mark of a cell's strokes: one is ✓; two whose ends meet, as a child draws ✓ in two, are ✓;
  * any other two, or more, are ✗.
  */

@@ -2,6 +2,7 @@ import type { HistoryEvent, Piece } from "@altnovatrail/spec/canvas";
 import { record, shown } from "./fields.js";
 import { segmentDistance } from "./geometry.js";
 import type { InkPoint, Stroke } from "./ink.js";
+import { PLACE_ID } from "./markcheck.js";
 import { SCALE_BOUNDS, type Scaling, scaledWidth } from "./select.js";
 import { REACH } from "./sheet.js";
 import { sameStyle, styleOf } from "./style.js";
@@ -35,6 +36,7 @@ export function writtenBy(event: HistoryEvent): readonly Stroke[] {
       return event.strokes;
     case "erase":
     case "clear":
+    case "keep":
     case "undo":
       return [];
   }
@@ -58,6 +60,7 @@ export function replay(history: readonly HistoryEvent[]): Stroke[] {
         break;
       case "erase":
       case "clear":
+      case "keep":
         for (const id of event.ids) visible.delete(id);
         break;
       case "cut":
@@ -105,7 +108,7 @@ export function replay(history: readonly HistoryEvent[]): Stroke[] {
  * The events of a history given to the sheet, each checked field by field and copied into
  * frozen objects of the sheet's own, with only the fields the sheet keeps: others are passed over.
  * A value that is not such a history is a TypeError that names the field. Each event must be one of
- * the five, at a time from 0 that never goes back along the history; a stroke must have a new ID, a
+ * its kinds, at a time from 0 that never goes back along the history; a stroke must have a new ID, a
  * whole number from 1, its style if it has one, and one point at least, each on the sheet, with a
  * pressure from 0 to 1, its times never going back and none after the time it landed. Times are
  * checked for their order alone: strokes may overlap in time, as several pointers at once would
@@ -118,7 +121,9 @@ export function replay(history: readonly HistoryEvent[]): Stroke[] {
  * alone the tutor acts too, `tutor`: strokes or IDs to take off, one at least; its strokes new,
  * their IDs ascending above every ID before them, each of the pointer "tutor", of the pen "liner"
  * at full opacity, of two points at least, each at the event's time and of no pressure, and on the
- * tracing paper, `on: "tracing"`, as a stroke written there is. Select moves strokes, `move`, or
+ * tracing paper, `on: "tracing"`, as a stroke written there is. There alone a step of a lesson
+ * moves on, `keep`: the IDs of the strokes it takes off and the words it keeps, place IDs by the
+ * module format's pattern, none twice, one of either at least. Select moves strokes, `move`, or
  * copies them, `copy`: the IDs of strokes written before, one at least, none twice, and as many
  * new strokes, their IDs ascending above every ID before them, each the stroke of the same place
  * with every point moved by one offset for all of them, its pointer, style, times and pressures as
@@ -183,6 +188,21 @@ export function historyOf(value: unknown, paper = false): HistoryEvent[] {
       }
       case "erase":
         return frozen({ kind: "erase", t, ids: idsOf(fields.ids, `${path}.ids`) });
+      case "keep": {
+        if (!paper) {
+          throw new TypeError(
+            `${path}.kind: "write", "erase", "cut", "clear" or "undo" on a sheet with no task from paper, not "keep"`,
+          );
+        }
+        const ids = idsOf(fields.ids, `${path}.ids`);
+        const words = keptOf(fields.words, `${path}.words`);
+        if (ids.length === 0 && words.length === 0) {
+          throw new TypeError(
+            `${path}: a step moved on takes off a stroke or keeps a word, one at least`,
+          );
+        }
+        return frozen({ kind: "keep", t, ids, words });
+      }
       case "cut":
         return frozen(cutOf(fields, t, path, written, fresh));
       case "clear":
@@ -196,7 +216,7 @@ export function historyOf(value: unknown, paper = false): HistoryEvent[] {
         });
       default:
         throw new TypeError(
-          `${path}.kind: "write", "erase", "cut", "clear", "move", "copy", "scale"${paper ? ', "tutor"' : ""} or "undo", not ${shown(fields.kind)}`,
+          `${path}.kind: "write", "erase", "cut", "clear", "move", "copy", "scale"${paper ? ', "tutor", "keep"' : ""} or "undo", not ${shown(fields.kind)}`,
         );
     }
   });
@@ -544,6 +564,9 @@ export function frozen(event: HistoryEvent): HistoryEvent {
   } else if (event.kind === "undo") {
     Object.freeze(event.removed);
     Object.freeze(event.restored);
+  } else if (event.kind === "keep") {
+    Object.freeze(event.ids);
+    Object.freeze(event.words);
   } else if (
     event.kind === "tutor" ||
     event.kind === "move" ||
@@ -630,6 +653,8 @@ export function sameEvent(value: unknown, event: HistoryEvent): boolean {
         sameIds(given.ids, event.ids) &&
         sameStrokes(given.strokes, event.strokes)
       );
+    case "keep":
+      return sameIds(given.ids, event.ids) && sameIds(given.words, event.words);
     case "undo":
       return sameIds(given.removed, event.removed) && sameIds(given.restored, event.restored);
   }
@@ -688,7 +713,7 @@ function samePoint(value: unknown, point: InkPoint): boolean {
   return given.x === point.x && given.y === point.y && given.t === point.t && given.p === point.p;
 }
 
-function sameIds(value: unknown, ids: readonly number[]): boolean {
+function sameIds(value: unknown, ids: readonly (number | string)[]): boolean {
   return (
     value === ids ||
     (Array.isArray(value) && value.length === ids.length && ids.every((id, n) => value[n] === id))
@@ -725,6 +750,23 @@ function strokeOf(value: unknown, path: string): Stroke {
   return style === undefined
     ? { id, kind: fields.kind, points }
     : { id, kind: fields.kind, style, points };
+}
+
+/** The words a step moved on keeps: place IDs by the module format's pattern, none twice. */
+function keptOf(value: unknown, path: string): readonly string[] {
+  if (!Array.isArray(value)) {
+    throw new TypeError(`${path}: a list of the IDs of words, not ${shown(value)}`);
+  }
+  const seen = new Set<string>();
+  return Array.from(value, (id: unknown, n) => {
+    if (typeof id !== "string" || !PLACE_ID.test(id) || seen.has(id)) {
+      throw new TypeError(
+        `${path}[${n}]: the ID of a word, by the module format's pattern of a place's ID and once, not ${shown(id)}`,
+      );
+    }
+    seen.add(id);
+    return id;
+  });
 }
 
 function idsOf(value: unknown, path: string): readonly number[] {

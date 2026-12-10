@@ -849,3 +849,81 @@ describe("a cut", () => {
     expect(idsOf(work.near({ x: 54, y: 10 }, { x: 54, y: 10 }, 0))).toEqual([1]);
   });
 });
+
+describe("a step of a lesson moved on", () => {
+  /** A sheet of the tracing paper's strokes 1 and 2 and the sheet's 3, its clock at 0 at the page's 1000. */
+  function lesson() {
+    const clock = new Clock();
+    clock.at(1000);
+    const work = new Work(clock);
+    work.write(stroke(1), "tracing");
+    work.write(stroke(2), "tracing");
+    work.write(stroke(3));
+    return work;
+  }
+
+  test("takes the tracing paper's strokes off and keeps the words, and undo reaches no further", () => {
+    const work = lesson();
+    expect(work.keep([1, 3, 9], ["horns", "horns"], 1010)).toBe(true);
+    expect(work.history.at(-1)).toEqual({ kind: "keep", t: 10, ids: [1], words: ["horns"] });
+    expect(ids(work)).toEqual([2, 3]);
+    expect(work.kept).toEqual(["horns"]);
+    expect(work.undoable).toBe(false);
+    expect(work.undo(1020)).toBe(false);
+    expect(work.redoable).toBe(false);
+    // Words kept before and strokes gone are nothing to do; a new word alone is a step moved on.
+    expect(work.keep([1], ["horns"], 1030)).toBe(false);
+    expect(work.keep([], ["hat"], 1040)).toBe(true);
+    expect(work.kept).toEqual(["horns", "hat"]);
+    // What came after it, undo takes back as ever.
+    work.write(stroke(4), "tracing");
+    expect(work.undo(1050)).toBe(true);
+    expect(work.undo(1060)).toBe(false);
+  });
+
+  test("leaves nothing to redo", () => {
+    const work = lesson();
+    work.undo(1010);
+    expect(work.redoable).toBe(true);
+    work.keep([1], [], 1020);
+    expect(work.redoable).toBe(false);
+  });
+
+  test("of a history given to the sheet is replayed, the words kept and undo stopped at it", () => {
+    const work = lesson();
+    work.keep([2], ["horns"], 1010);
+    work.write(stroke(4), "tracing");
+    const given = JSON.parse(JSON.stringify(work.history)) as HistoryEvent[];
+    const restored = Work.restore(given, new Clock(), true);
+    expect(restored.history).toEqual(work.history);
+    expect(restored.kept).toEqual(["horns"]);
+    expect(replay(given)).toEqual(work.strokes);
+    expect(restored.undo(2000)).toBe(true);
+    expect(restored.undo(2010)).toBe(false);
+    const at = given.slice(0, 3);
+    // An undo past it, a stroke not of the tracing paper, a word kept twice: not what the sheet records.
+    expect(() =>
+      Work.restore(
+        [...given.slice(0, 4), { kind: "undo", t: 20, removed: [], restored: [2] }],
+        new Clock(),
+        true,
+      ),
+    ).toThrow(/^history\[4\]: an undo .*, but there is nothing to take back$/);
+    expect(() =>
+      Work.restore([...at, { kind: "keep", t: 20, ids: [3], words: [] }], new Clock(), true),
+    ).toThrow(/^history\[3\]: a step moved on that takes off \[3\] and keeps \[\], but none/);
+    expect(() =>
+      Work.restore(
+        [
+          ...at,
+          { kind: "keep", t: 20, ids: [1], words: ["horns"] },
+          { kind: "keep", t: 30, ids: [2], words: ["horns"] },
+        ],
+        new Clock(),
+        true,
+      ),
+    ).toThrow(
+      /^history\[4\]: .*, where the sheet takes off \[2\] of the tracing paper and keeps \[\]/,
+    );
+  });
+});

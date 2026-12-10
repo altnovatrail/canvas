@@ -239,6 +239,16 @@ describe("what a sample holds, by its purpose and its writer", () => {
     expect(() => sampleOf({ ...sheet, surface })).toThrow(/tutor/);
   });
 
+  test("a history with a step of a lesson moved on is a TypeError: a lesson's strokes leave no device", () => {
+    const sheet = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
+    if (!("sheet" in sheet.surface)) throw new Error("no sheet");
+    const { history } = sheet.surface.sheet;
+    const t = (history.at(-1)?.t ?? 0) + 10;
+    const kept: HistoryEvent = { kind: "keep", t, ids: [], words: ["horns"] };
+    const surface = { sheet: { ...sheet.surface.sheet, history: [...history, kept] } };
+    expect(() => sampleOf({ ...sheet, surface })).toThrow(/lesson/);
+  });
+
   test("a person's sample names the page's texts and version; a synthetic one 'none' and 0.0.0, and its seed", () => {
     const synthetic = sampleOf(sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1"));
     expect([synthetic.textSetVersion, synthetic.canvasVersion]).toEqual(["none", "0.0.0"]);

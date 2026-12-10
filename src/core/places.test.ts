@@ -3,7 +3,14 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { holdsVector, type MarkVector, nearThresholds } from "./places.fixture.js";
-import { type PlacePoint, readMarks, signedArea, squaredToSegment, within } from "./places.js";
+import {
+  onStatement,
+  type PlacePoint,
+  readMarks,
+  signedArea,
+  squaredToSegment,
+  within,
+} from "./places.js";
 
 const require = createRequire(import.meta.url);
 /** The folder of the vectors of the reading of marks in the package. */
@@ -60,6 +67,33 @@ describe("what no vector holds", () => {
 
   test("a stroke with no points reads nothing", () => {
     expect(readMarks([card], [[]])).toEqual({ marks: [], lastLoop: undefined });
+  });
+
+  test("onStatement says whether a word takes a stroke, on however many words, and judges nothing", () => {
+    const words = [0, 1, 2, 3].map((n) => ({
+      id: `w${n}`,
+      as: "word" as const,
+      box: { x: 120 * n, y: 0, width: 100, height: 40 },
+    }));
+    const under: PlacePoint[] = [
+      [10, 44],
+      [90, 46],
+    ];
+    const across: PlacePoint[] = [
+      [5, 44],
+      [460, 46],
+    ];
+    const away: PlacePoint[] = [
+      [10, 300],
+      [90, 300],
+    ];
+    expect(onStatement(words, under)).toBe(true);
+    // On four words a stroke marks none, yet lies on the statement.
+    expect(readMarks(words, [across]).marks).toEqual([]);
+    expect(onStatement(words, across)).toBe(true);
+    expect(onStatement(words, away)).toBe(false);
+    expect(onStatement(words, [])).toBe(false);
+    expect(onStatement([card], under)).toBe(false);
   });
 
   test("a stroke on no place reads nothing", () => {
