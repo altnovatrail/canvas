@@ -96,6 +96,7 @@ interface ReadPlace {
   readonly frame: Frame;
   readonly middle: PlacePoint;
   readonly area: number;
+  readonly outlined: boolean;
   readonly holds: (point: PlacePoint) => boolean;
 }
 
@@ -182,6 +183,7 @@ function placeOf(place: Place, { slack }: Thresholds): ReadPlace {
       frame: { left: x, top: y, right: x + width, bottom: y + height, width, height },
       middle: [x + width / 2, y + height / 2],
       area: width * height,
+      outlined: false,
       holds: ([px, py]) =>
         px >= x - slack && px <= x + width + slack && py >= y - slack && py <= y + height + slack,
     };
@@ -214,6 +216,7 @@ function placeOf(place: Place, { slack }: Thresholds): ReadPlace {
     frame: frameOf(outline.flat()),
     middle: [sx / area, sy / area],
     area,
+    outlined: true,
     holds: (point) =>
       outline.some(
         (polygon) =>
@@ -256,8 +259,35 @@ function shareOn(stroke: ReadStroke, place: ReadPlace): number {
 }
 
 /**
- * Of the places that pass, the one that holds the largest share of the stroke, at least `on`; of
- * those with the same share, the first in the places' order.
+ * Whether place `inner` lies within place `outer`: neither is read against an outline, whose
+ * polygons may lie apart though one's box holds the other's, and its frame has no side outside the
+ * other's, the two frames not the same.
+ */
+function lies(inner: ReadPlace, outer: ReadPlace): boolean {
+  if (inner.outlined || outer.outlined) return false;
+  const a = inner.frame;
+  const b = outer.frame;
+  return (
+    a.left >= b.left &&
+    a.right <= b.right &&
+    a.top >= b.top &&
+    a.bottom <= b.bottom &&
+    (a.left !== b.left || a.right !== b.right || a.top !== b.top || a.bottom !== b.bottom)
+  );
+}
+
+/** The places that no other of them lies within: of nested places, the innermost. */
+const innermost = (places: readonly ReadPlace[]): ReadPlace[] =>
+  places.filter((outer) => !places.some((inner) => lies(inner, outer)));
+
+/** The places that lie within no other of them: of nested places, the outermost. */
+const outermost = (places: readonly ReadPlace[]): ReadPlace[] =>
+  places.filter((inner) => !places.some((outer) => lies(inner, outer)));
+
+/**
+ * Of the places that pass and hold at least `on` of the stroke, the innermost, so that a stroke on
+ * a card is the card's, not its group's, though it runs past the card's edge; of those, the one
+ * that holds the largest share, and of those with the same share, the first in the places' order.
  */
 function placeUnder(
   stroke: ReadStroke,
@@ -265,12 +295,17 @@ function placeUnder(
   passes: (place: ReadPlace) => boolean,
   { on }: Thresholds,
 ): ReadPlace | undefined {
-  let best: ReadPlace | undefined;
-  let most = 0;
+  const shares = new Map<ReadPlace, number>();
   for (const place of places) {
     if (!passes(place)) continue;
     const share = shareOn(stroke, place);
-    if (share >= on && share > most) {
+    if (share >= on) shares.set(place, share);
+  }
+  let best: ReadPlace | undefined;
+  let most = 0;
+  for (const place of innermost([...shares.keys()])) {
+    const share = shares.get(place) ?? 0;
+    if (share > most) {
       best = place;
       most = share;
     }
@@ -285,16 +320,19 @@ const down = (a: Frame, b: Frame): number =>
 
 /**
  * The parts and words a loop circles: each whose middle lies within its polygon and whose frame its
- * box covers at least `loopCover` of, when its box is at most `loopArea` times their areas together.
+ * box covers at least `loopCover` of, but one that lies within another it holds, so that a loop
+ * round a group of cards circles the group; when its box is at most `loopArea` times their areas
+ * together.
  */
 function circled(stroke: ReadStroke, places: readonly ReadPlace[], t: Thresholds): ReadPlace[] {
-  const held = places.filter(
+  const all = places.filter(
     (place) =>
       isPartOrWord(place) &&
       within(place.middle, stroke.points) &&
       across(stroke.box, place.frame) * down(stroke.box, place.frame) >=
         t.loopCover * place.frame.width * place.frame.height,
   );
+  const held = outermost(all);
   const areas = held.reduce((sum, place) => sum + place.area, 0);
   return held.length > 0 && stroke.box.width * stroke.box.height <= t.loopArea * areas ? held : [];
 }
