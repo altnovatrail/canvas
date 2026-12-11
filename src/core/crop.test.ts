@@ -10,7 +10,7 @@ import {
   tenthsTo,
   vectorsOf,
 } from "./contracts.fixture.js";
-import { bundlesOf, CROP, type Crop, cropOf, medianOf, tokensOf } from "./crop.js";
+import { boxWithin, bundlesOf, CROP, type Crop, cropOf, medianOf, tokensOf } from "./crop.js";
 import { type Group, groupsOf } from "./groups.js";
 import type { Stroke } from "./ink.js";
 import {
@@ -500,4 +500,23 @@ describe("spec's test vectors of the crop", () => {
       }
     },
   );
+});
+
+describe("where a crop lies on another", () => {
+  const outer = [100, 200, 300, 600] as const;
+
+  test("is whole thousandths of the other's height and width, rounded outward", () => {
+    expect(boxWithin([150, 300, 250, 500], outer)).toEqual([250, 250, 750, 750]);
+    expect(boxWithin([150.01, 300.01, 249.99, 499.99], outer)).toEqual([250, 250, 750, 750]);
+    expect(boxWithin([150.2, 300.3, 250.2, 500.3], outer)).toEqual([251, 250, 751, 751]);
+    // A share that is a whole thousandth but for the last bit stays that thousandth.
+    expect(boxWithin([0, 0, 0.3 + 0.1 - 0.1, 3], [0, 0, 3, 3])).toEqual([0, 0, 100, 1000]);
+  });
+
+  test("is kept to the other where it reaches past it, and to a thousandth at its edge where it lies wholly past it", () => {
+    expect(boxWithin([50, 150, 350, 700], outer)).toEqual([0, 0, 1000, 1000]);
+    expect(boxWithin([250, 100, 400, 400], outer)).toEqual([750, 0, 1000, 500]);
+    expect(boxWithin([400, 700, 500, 800], outer)).toEqual([999, 999, 1000, 1000]);
+    expect(boxWithin([0, 0, 50, 100], outer)).toEqual([0, 0, 1, 1]);
+  });
 });

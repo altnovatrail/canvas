@@ -19,6 +19,7 @@ import type { HistoryEvent } from "./history.js";
 import type { Stroke } from "./ink.js";
 import {
   digestOf,
+  lineOf,
   type Mark,
   type Marks,
   marksOf,
@@ -682,6 +683,80 @@ describe("the marks given", () => {
   });
 });
 
+describe("a line marker", () => {
+  // Strokes of a test's own, on one line but for the last: the first, 40 units high, is the one
+  // the model's box takes; the second lies three quarters within its band, the third three
+  // eighths, the fourth, a flat bar, wholly; the last is on another line.
+  const strokes = [
+    stroke(1, [100, 100, 0], [100, 120, 20], [100, 140, 40]),
+    stroke(2, [300, 110, 1000], [300, 130, 1020], [300, 150, 1040]),
+    stroke(3, [500, 125, 2000], [500, 145, 2020], [500, 165, 2040]),
+    stroke(4, [700, 120, 3000], [730, 120, 3020], [760, 120, 3040]),
+    stroke(5, [100, 400, 4000], [100, 420, 4020], [100, 440, 4040]),
+  ];
+  const submission = submissionOf(strokes);
+  /** A box of the sheet, in units, on the crop in whole thousandths, rounded inward. */
+  const onCrop = ({ minX, minY, maxX, maxY }: Box): Fractions => {
+    const [top, left, bottom, right] = submission.crop.sheetBox;
+    const y = (v: number) => (1000 * (v - top)) / (bottom - top);
+    const x = (v: number) => (1000 * (v - left)) / (right - left);
+    return [Math.ceil(y(minY)), Math.ceil(x(minX)), Math.floor(y(maxY)), Math.floor(x(maxX))];
+  };
+  const marker = (box: Fractions): Mark => ({
+    kind: "line_marker",
+    at: { box },
+    name: "Tutor's mark: where the mistake is. Open the hint",
+  });
+
+  test("widens its box to the line: a stroke at least half within the band of those taken joins them, one less within does not", () => {
+    const box = onCrop({ minX: 95, minY: 98, maxX: 105, maxY: 142 });
+    expect(snapOf(box, submission.crop, strokes)).toEqual([1]);
+    expect(lineOf([1], strokes)).toEqual([1, 2, 4]);
+    const [placed] = placesOf({ submission, marks: [marker(box)] }, strokes);
+    if (!placed) throw new Error("no place");
+    expect(placed).toEqual({
+      ids: [1, 2, 4],
+      box: { minX: 100, minY: 100, maxX: 760, maxY: 150 },
+      line: true,
+    });
+    // It follows its strokes as they are on the screen, and goes once none of them is.
+    const shown = onScreen(strokes.filter(({ id }) => id !== 4));
+    expect(shownOf(placed, shown)).toEqual({ minX: 100, minY: 100, maxX: 300, maxY: 150 });
+    expect(shownOf(placed, () => undefined)).toBeNull();
+    // With none taken there is no band, and no line.
+    expect(lineOf([], strokes)).toEqual([]);
+  });
+
+  test("with no stroke taken stands at its box itself, on the sheet", () => {
+    const empty: Box = { minX: 300, minY: 250, maxX: 400, maxY: 300 };
+    const [placed] = placesOf({ submission, marks: [marker(onCrop(empty))] }, strokes);
+    if (!placed) throw new Error("no place");
+    expect(placed.ids).toEqual([]);
+    expect(placed.line).toBe(true);
+    for (const key of ["minX", "minY", "maxX", "maxY"] as const) {
+      expect(Math.abs(placed.box[key] - empty[key]), key).toBeLessThan(2);
+    }
+    expect(shownOf(placed, () => undefined)).toEqual(placed.box);
+  });
+
+  test("is taken on a sheet at a box alone, by its name; a wavy line is no mark", () => {
+    const of = (mark: object) => () => marksOf({ submission, marks: [mark] });
+    expect(of(marker([0, 0, 1000, 1000]))().marks).toEqual([marker([0, 0, 1000, 1000])]);
+    expect(of({ kind: "line_marker", at: { group: "A" }, name: "T" })).toThrow(
+      /^marks\.marks\[0\]\.at: a line marker stands at a box alone/,
+    );
+    expect(of({ kind: "line_marker", at: { cell: { item: 1, slot: 1 } }, name: "T" })).toThrow(
+      /a line marker stands at a box alone/,
+    );
+    expect(of({ kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: " " })).toThrow(
+      /^marks\.marks\[0\]\.name/,
+    );
+    expect(of({ kind: "wavy_line", at: { box: [0, 0, 1000, 1000] }, name: "T" })).toThrow(
+      /^marks\.marks\[0\]\.kind: the sheet draws "frame" and "line_marker" marks, not "wavy_line"/,
+    );
+  });
+});
+
 describe("a workbook's marks", () => {
   // «erased»: writing, an erasing and writing again, three boxes of ten filled.
   const { cells, work } = erased();
@@ -731,6 +806,15 @@ describe("a workbook's marks", () => {
         /^marks\.marks\[0\]\.at: a mark of a workbook/,
       ],
       [of([frameAt([0, 0, 1000, 1000])]), /^marks\.marks\[0\]\.at: a mark of a workbook/],
+      // A line marker stands on a sheet or a task from paper, at a box: never on a workbook.
+      [
+        of([{ kind: "line_marker", at: { cell: { item: 1, slot: 1 } }, name: "here" } as never]),
+        /^marks\.marks\[0\]\.kind: the workbook draws "frame" marks, not "line_marker"/,
+      ],
+      [
+        of([{ kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: "here" }]),
+        /^marks\.marks\[0\]\.kind: the workbook draws "frame" marks/,
+      ],
       [broken({ boxes: [first, first] }), /^marks\.submission\.boxes\[1\]: a box of its own/],
       [
         broken({

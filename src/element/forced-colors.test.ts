@@ -144,16 +144,26 @@ test("with forced colours the sheet takes the system's colours, whatever the con
     expect(Math.abs((drawn[i] ?? Number.NaN) - channel)).toBeLessThanOrEqual(3);
   }
 
-  // A frame of the tutor's round the strokes: the system's highlight, not the theme's colour.
+  // A frame of the tutor's round the strokes: the system's highlight, not the theme's colour; and
+  // a line marker under them, outlined and edged in the highlight, with no fill over the print.
   const sent = await sheetWork(element);
   element.marks = {
     submission: sent.submission,
-    marks: [{ kind: "frame", at: { group: "A" }, name: "This line" }],
+    marks: [
+      { kind: "frame", at: { group: "A" }, name: "This line" },
+      { kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: "Open the hint" },
+    ],
   };
   await settle();
   const frame = root?.querySelector(".marks rect");
   if (!frame) throw new Error("no frame drawn");
   expect(getComputedStyle(frame).stroke).toBe(system("Highlight"));
+  const fill = root?.querySelector(".markers .fill");
+  const edge = root?.querySelector(".markers .edge");
+  if (!fill || !edge) throw new Error("no line marker drawn");
+  expect(getComputedStyle(fill).fill).toBe("none");
+  expect(getComputedStyle(fill).stroke).toBe(system("Highlight"));
+  expect(getComputedStyle(edge).stroke).toBe(system("Highlight"));
 
   // The crop for checking is the sheet's own raster, whatever colours the system forces.
   const work = await sheetWork(element);

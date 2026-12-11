@@ -27,6 +27,8 @@ import type {
   HistoryEvent,
   Manifest,
   Mark,
+  MarkPress,
+  MarkPressEvent,
   Marks,
   Media,
   NovatrailCanvas,
@@ -86,6 +88,8 @@ export type Contract = All<
     Same<HistoryChange, spec.HistoryChange>,
     Same<HistoryChangeEvent, spec.HistoryChangeEvent>,
     Same<Mark, spec.Mark>,
+    Same<MarkPress, spec.MarkPress>,
+    Same<MarkPressEvent, spec.MarkPressEvent>,
     Same<Marks, spec.Marks>,
     Same<Media, spec.Media>,
     Same<OptionTap, spec.OptionTap>,
@@ -124,6 +128,7 @@ export type Contract = All<
     Same<GlobalEventHandlersEventMap["tracingchange"], CanvasEventMap["tracingchange"]>,
     Same<GlobalEventHandlersEventMap["gridchange"], CanvasEventMap["gridchange"]>,
     Same<GlobalEventHandlersEventMap["optiontap"], CanvasEventMap["optiontap"]>,
+    Same<GlobalEventHandlersEventMap["markpress"], CanvasEventMap["markpress"]>,
     Same<GlobalEventHandlersEventMap["penchange"], CanvasEventMap["penchange"]>,
     Same<GlobalEventHandlersEventMap["widgetstate"], CanvasEventMap["widgetstate"]>,
     Same<GlobalEventHandlersEventMap["widgetfail"], CanvasEventMap["widgetfail"]>,
@@ -337,6 +342,27 @@ document.addEventListener("optiontap", (event) => {
   sheet.chosen = tap.option;
 });
 export const own: Blob | undefined = fromPaper.strokes;
+/** Where the crop of the strokes alone lies on the crop of the work, beside it. */
+export const ownAt: readonly [number, number, number, number] | undefined = fromPaper.strokesBox;
+/** A line marker pressed: app opens the rung's words at its rectangle. */
+sheet.addEventListener("markpress", (event: MarkPressEvent) => {
+  const press: MarkPress = event.detail;
+  return [press.mark, press.rect.x, press.rect.y, press.rect.width, press.rect.height];
+});
+sheet.marks = {
+  submission: fromPaper.submission,
+  marks: [{ kind: "line_marker", at: { box: [400, 100, 480, 600] }, name: "Open the hint" }],
+};
+sheet.marks = {
+  submission: fromPaper.submission,
+  // @ts-expect-error A line marker stands at a box alone.
+  marks: [{ kind: "line_marker", at: { group: "A" }, name: "Open the hint" }],
+};
+sheet.marks = {
+  submission: fromPaper.submission,
+  // @ts-expect-error The wavy line is no kind of a mark.
+  marks: [{ kind: "wavy_line", at: { box: [400, 100, 480, 600] }, name: "Where" }],
+};
 /**
  * The settings of the pen and the eraser, which a penchange tells and the consumer gives back to
  * the next element; undefined changes nothing.

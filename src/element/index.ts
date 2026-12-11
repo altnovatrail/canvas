@@ -86,6 +86,7 @@ import type { ExpectedMarks } from "@altnovatrail/spec/formatv0/open";
 import type { Vec2 } from "perfect-freehand";
 import { type Cell, cellOf, cellsOf, type Filled, filledOf, sheetFilledOf } from "../core/boxes.js";
 import { Clock } from "../core/clock.js";
+import { boxWithin } from "../core/crop.js";
 import { Cut, cutOf } from "../core/cut.js";
 import { ERASER_BUTTON, Eraser, type Erasure } from "../core/eraser.js";
 import {
@@ -103,7 +104,7 @@ import {
 } from "../core/example.js";
 import { sameItems } from "../core/fields.js";
 import { type Box, boxOf } from "../core/geometry.js";
-import { dotsTiling, GRID_STEP, gridBand, gridPath, thinned } from "../core/grid.js";
+import { dotsTiling, gridBand, gridPath, thinned } from "../core/grid.js";
 import { type Contact, Hands } from "../core/hands.js";
 import { begins, type HistoryEvent, sameHistory, writtenBy } from "../core/history.js";
 import type { InkPoint, Stroke } from "../core/ink.js";
@@ -270,6 +271,8 @@ export type {
   GridChangeEvent,
   HistoryChange,
   HistoryChangeEvent,
+  MarkPress,
+  MarkPressEvent,
   Media,
   OptionTap,
   OptionTapEvent,
@@ -348,6 +351,8 @@ const TRACING_CHANGE = "tracingchange";
 const TRACING_READ = "tracingread";
 /** The event the element sends when the learner presses an option on the tracing paper. */
 const OPTION_TAP = "optiontap";
+/** The event the element sends when the learner presses a line marker of the tutor's. */
+const MARK_PRESS = "markpress";
 /** The events the element sends from the widget it hosts: its state changed, and it failed. */
 const WIDGET_STATE = "widgetstate";
 const WIDGET_FAIL = "widgetfail";
@@ -393,19 +398,20 @@ const VERDICT_GAP_PX = 4;
 const TICK = "M7 12.5l3.5 3.5L17 8.5";
 const CROSS = "M8 8l8 8M16 8l-8 8";
 /**
- * The colour of the tutor's wavy line of "Show where" unless the consumer's theme gives one: an
- * orange, as the mockup's, 3.58:1 on white, over a white halo that holds it over any sheet or photo
- * of a page.
+ * The yellow of the tutor's line marker of "Show where" unless the consumer's theme gives one, as
+ * the mockup's and a lesson's marked word, and its edge at its foot: the yellow is 1.2:1 on white,
+ * so the edge, 4.40:1 on white and 3.69:1 on the yellow, holds the mark over the sheet and a photo.
  */
-const WAVY = "#e8590c";
+const LINE_MARKER = "#ffeb99";
+const LINE_MARKER_EDGE = "#a86b00";
 /**
- * The wavy line, in sheet units: half a wave half a square of the sheet long, its crests this high
- * off its middle, this far under its place, and reaching this far past each side of it.
+ * The line marker on the screen, in CSS pixels, at any zoom: this far past each side of its line,
+ * this far above and below it, never lower than a finger takes, its corners rounded this much.
  */
-const WAVY_HALF = GRID_STEP / 4;
-const WAVY_CREST = 3.5;
-const WAVY_BELOW = 12;
-const WAVY_REACH = 10;
+const MARKER_REACH_PX = 8;
+const MARKER_ROOM_PX = 6;
+const MARKER_LEAST_PX = 44;
+const MARKER_CORNER_PX = 7;
 /** How far a frame stands off the points of its strokes, in sheet units, as canvas-api's. */
 const MARK_PADDING = 10;
 /** The rounding of a frame's corners, in sheet units. */
@@ -920,11 +926,17 @@ canvas {
   fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
 }
 .marks .right .sign { stroke: ${RIGHT}; }
-.marks .wavy path {
-  fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+.markers .fill {
+  fill: var(--novatrail-canvas-line-marker, ${LINE_MARKER}); stroke: none; mix-blend-mode: multiply;
 }
-.marks .wavy .glow { stroke: #fff; stroke-width: 6.4px; }
-.marks .wavy .line { stroke: var(--novatrail-canvas-wavy, ${WAVY}); stroke-width: 2.4px; }
+.markers .edge {
+  fill: none; stroke: ${LINE_MARKER_EDGE}; stroke-width: 2.5px; stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.markers .marker { outline: none; }
+.markers .marker:focus-visible .fill {
+  stroke: var(--novatrail-canvas-accent, ${ACCENT}); stroke-width: 3px; vector-effect: non-scaling-stroke;
+}
 .marks .not-yet .sign { stroke: ${NOT_YET}; }
 @media (forced-colors: active) {
   .sheet { outline: 1px solid CanvasText; }
@@ -936,8 +948,12 @@ canvas {
   .marks rect { stroke: Highlight; }
   .marks .halo { fill: Canvas; stroke: CanvasText; }
   .marks .right .sign, .marks .not-yet .sign { stroke: Highlight; }
-  .marks .wavy .glow { stroke: Canvas; }
-  .marks .wavy .line { stroke: Highlight; }
+  .markers .fill {
+    fill: none; stroke: Highlight; stroke-width: 2.5px; vector-effect: non-scaling-stroke;
+    mix-blend-mode: normal;
+  }
+  .markers .edge { stroke: Highlight; }
+  .markers .marker:focus-visible .fill { stroke: CanvasText; stroke-width: 3px; }
   .tracing { mix-blend-mode: normal; }
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
@@ -1246,12 +1262,21 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 /** How many of the last frames' times `paintStats` keeps. */
 const PAINT_MS = 120;
 
+/** A mark given that has a place on the sheet: its index in the marks given, its name and place. */
+interface Placing {
+  readonly index: number;
+  readonly name: string;
+  readonly placed: Placed;
+}
+
 /**
- * A mark the sheet shows: its name and where it is, its frame on the layer of the marks — a
- * verdict's tick or cross on its halo, or a wavy line —, the frame as last drawn, in
- * sheet units, and whether the stroke under way is writing over it.
+ * A mark the sheet shows: its index in the marks given, its name and where it is, its frame on the
+ * layer of the marks — a verdict's tick or cross on its halo —, or a line marker on the layer
+ * under the work, the frame as last drawn, in sheet units, and whether the stroke under way is
+ * writing over it.
  */
 interface Shown {
+  readonly index: number;
   readonly name: string;
   readonly placed: Placed;
   readonly node: SVGRectElement | SVGGElement;
@@ -1275,11 +1300,11 @@ function svgLayer(name: string): SVGSVGElement {
 }
 
 /**
- * The layer of the tutor's marks, over the work: a screen reader reads each mark by its name, and
- * the layer itself is no picture of its own.
+ * A layer of the tutor's marks — over the work, or the line markers' under it —: a screen reader
+ * reads each mark by its name, and the layer itself is no picture of its own.
  */
-function marksLayer(): SVGSVGElement {
-  const svg = svgLayer("marks");
+function marksLayer(name: "marks" | "markers"): SVGSVGElement {
+  const svg = svgLayer(name);
   svg.removeAttribute("aria-hidden");
   svg.setAttribute("role", "none");
   return svg;
@@ -1312,46 +1337,53 @@ function verdictNode(correct: boolean): SVGGElement {
 }
 
 /**
- * The wavy line of "Show where": the line over a wider white one, its halo, both
- * of the path the marks give them.
+ * The line marker of "Show where": its yellow and the edge at its foot. It is a button by its name,
+ * which the keys press: the drawing surface takes its pointer, for a stroke over it to write.
  */
-function wavyNode(): SVGGElement {
+function markerNode(): SVGGElement {
   const g = document.createElementNS(SVG, "g");
-  g.setAttribute("class", "wavy");
-  for (const name of ["glow", "line"]) {
-    const path = document.createElementNS(SVG, "path");
-    path.setAttribute("class", name);
-    g.append(path);
-  }
+  g.setAttribute("class", "marker");
+  g.setAttribute("role", "button");
+  g.setAttribute("tabindex", "0");
+  const fill = document.createElementNS(SVG, "rect");
+  fill.setAttribute("class", "fill");
+  const edge = document.createElementNS(SVG, "path");
+  edge.setAttribute("class", "edge");
+  g.append(fill, edge);
   return g;
 }
 
 /**
- * Where a wavy line stands, in sheet units, by its place: under it, past each side, from crest to
- * trough, kept to the sheet by `half` its line.
+ * Where a line marker stands, in sheet units, by its line's box: past each side of it, above and
+ * below it, at least `MARKER_LEAST_PX` high about its middle, at `k` CSS pixels to the unit, and
+ * kept to the sheet.
  */
-function wavyAt(box: Box, half: number): Box {
-  const y = Math.min(box.maxY + WAVY_BELOW, REACH.height - WAVY_CREST - half);
+function markerAt(box: Box, k: number): Box {
+  const reach = MARKER_REACH_PX / k;
+  const high = Math.min(
+    Math.max(box.maxY - box.minY + (2 * MARKER_ROOM_PX) / k, MARKER_LEAST_PX / k),
+    REACH.height,
+  );
+  const middle = (box.minY + box.maxY) / 2;
+  const minY = Math.min(Math.max(middle - high / 2, 0), REACH.height - high);
   return {
-    minX: Math.max(box.minX - WAVY_REACH, half),
-    minY: y - WAVY_CREST,
-    maxX: Math.min(box.maxX + WAVY_REACH, REACH.width - half),
-    maxY: y + WAVY_CREST,
+    minX: Math.max(box.minX - reach, 0),
+    minY,
+    maxX: Math.min(box.maxX + reach, REACH.width),
+    maxY: minY + high,
   };
 }
 
-/** The path of a wavy line across its box, by half waves from its left. */
-function wavyPath({ minX, minY, maxX, maxY }: Box): string {
-  const y = (minY + maxY) / 2;
-  // A quadratic curve's crest is half way to its control point.
-  const control = maxY - minY;
-  const at = (n: number) => String(Math.round(n * 10) / 10);
-  let d = `M${at(minX)} ${at(y)}`;
-  for (let x = minX, up = true; x < maxX; x += WAVY_HALF, up = !up) {
-    const to = Math.min(x + WAVY_HALF, maxX);
-    d += ` Q${at((x + to) / 2)} ${at(up ? y - control : y + control)} ${at(to)} ${at(y)}`;
-  }
-  return d;
+/**
+ * The edge at a line marker's foot, inside its rounded corners: half its line above the foot, so
+ * that it stays within the marker, as an inset shadow does.
+ */
+function markerEdge({ minX, maxX, maxY }: Box, corner: number, half: number): string {
+  const y = maxY - half;
+  const at = (n: number) => String(Math.round(n * 100) / 100);
+  const from = Math.min(minX + corner, (minX + maxX) / 2);
+  const to = Math.max(maxX - corner, (minX + maxX) / 2);
+  return `M${at(from)} ${at(y)}H${at(to)}`;
 }
 
 /**
@@ -1439,11 +1471,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   readonly #widget = htmlLayer("widget");
   /** The author's demo: a worked example's pictures on areas of the sheet. */
   readonly #show = svgLayer("show");
-  /** The tutor's layer, in two: the sketch under the learner's work, the marks over it. */
+  /**
+   * The tutor's layer, in three: the sketch and the line markers under the learner's work, the
+   * markers over the tracing paper, and the other marks over the work.
+   */
   readonly #sketch = svgLayer("sketch");
+  readonly #markersLayer = marksLayer("markers");
   /** The learner's work: the ink. */
   readonly #canvas = document.createElement("canvas");
-  readonly #marksLayer = marksLayer();
+  readonly #marksLayer = marksLayer("marks");
   readonly #context = this.#canvas.getContext("2d");
   /**
    * The finished ink the canvas shows, but where the stroke under way was drawn on the last frame,
@@ -1580,6 +1616,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #overlaid = 0;
   /** The mark a tap puts on a part on the step shown, as the consumer set it. */
   #tapMark: ProgramMark | undefined;
+  /** The line marker the pen's press under way came down on: a tap of it presses the marker. */
+  #markerDown: Shown | undefined;
   /**
    * The parts a "right" laid its marks on, till the next Check, step moved on, paper or history:
    * the step's result, which a tap does not take back.
@@ -1885,6 +1923,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#tracingPaper.layer,
       this.#tracingPaper.cover,
       this.#sketch,
+      this.#markersLayer,
       this.#canvas,
       this.#hover,
       this.#marksLayer,
@@ -2597,6 +2636,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * stroke; anything else is written.
    */
   #landed(stroke: Stroke): void {
+    const marker = this.#markerDown;
+    this.#markerDown = undefined;
+    if (marker !== undefined && this.#tapped(stroke, this.#writeOn)) {
+      // The stroke under way was painted as it went: the sheet is drawn without it.
+      this.#request();
+      if (marker.node.isConnected) this.#pressMarker(marker.index, marker.node);
+      return;
+    }
     const part = this.#tapOf(stroke);
     if (part === undefined) {
       this.#work.write(stroke, this.#writeOn);
@@ -2625,15 +2672,50 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    */
   #tapOf(stroke: Stroke): string | undefined {
     if (this.#tapMark === undefined || this.#paper?.source !== "lesson") return undefined;
-    if (this.#writeOn !== "tracing") return undefined;
+    if (this.#writeOn !== "tracing" || !this.#tapped(stroke, "tracing")) return undefined;
+    const [first] = stroke.points;
+    return first === undefined ? undefined : partTapped(this.#host.parts, first)?.id;
+  }
+
+  /**
+   * Whether a finished stroke on `layer` is a tap: its every point within `TAP_PX` on the screen of
+   * where it came down.
+   */
+  #tapped(stroke: Stroke, layer: "tracing" | undefined): boolean {
     const screen = this.#view();
     const [first] = stroke.points;
-    if (screen === undefined || first === undefined) return undefined;
-    const reach = TAP_PX / (screen.k * this.#layerScale("tracing"));
-    if (stroke.points.some(({ x, y }) => Math.hypot(x - first.x, y - first.y) > reach)) {
-      return undefined;
-    }
-    return partTapped(this.#host.parts, first)?.id;
+    if (screen === undefined || first === undefined) return false;
+    const reach = TAP_PX / (screen.k * this.#layerScale(layer));
+    return stroke.points.every(({ x, y }) => Math.hypot(x - first.x, y - first.y) <= reach);
+  }
+
+  /** The line marker shown at a point of the sheet, in its units, if any. */
+  #markerAt({ x, y }: { readonly x: number; readonly y: number }): Shown | undefined {
+    return this.#shown.find(
+      ({ placed, frame }) =>
+        placed.line === true &&
+        frame !== null &&
+        x >= frame.minX &&
+        x <= frame.maxX &&
+        y >= frame.minY &&
+        y <= frame.maxY,
+    );
+  }
+
+  /**
+   * A line marker pressed, by a tap of the pen or by a key: `markpress`, with its index in the marks
+   * given and where it stands in the viewport. The element opens nothing.
+   */
+  #pressMarker(index: number, node: Element): void {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    const rect = Object.freeze({ x, y, width, height });
+    this.dispatchEvent(
+      new CustomEvent(MARK_PRESS, {
+        bubbles: true,
+        composed: true,
+        detail: Object.freeze({ mark: index, rect }),
+      }),
+    );
   }
 
   /** The outline of the last hint round the parts it showed that have not changed since. */
@@ -3220,8 +3302,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * its item and its slot, and the context — the table «box → stroke IDs» and its digest; the
    * draft goes nowhere. On a task from paper it is the crop with the paper's picture, the task's
    * crop and the context; on a task of a module, beside them, the crop of the strokes alone that
-   * the screen shows, made as a sheet's is, for a check by the module's key. The consumer keeps
-   * the context, sends only the PNGs and their places to be checked, and gives the context back
+   * the screen shows, made as a sheet's is, for a check by the module's key, and where it lies on
+   * the crop with the picture. The consumer keeps the context, sends only the PNGs and their places to be checked, and gives the context back
    * with the tutor's marks. It is the sheet as it is when this is called: a stroke under way is not on it yet, while the strokes
    * under an eraser not yet lifted still are, as `filled` has them. A sheet without strokes, and a
    * workbook with no box filled, have no work to check, and the promise gives null (H3); so has a
@@ -3262,7 +3344,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
         statement: paper.statement,
         png: blobOf(work.png),
         submission: work.submission,
-        ...(own === null ? {} : { strokes: blobOf(own.png) }),
+        // Where the crop of the strokes lies on the crop of the work: a box the model gives on the
+        // former lands on the latter by it.
+        ...(own === null
+          ? {}
+          : {
+              strokes: blobOf(own.png),
+              strokesBox: Object.freeze(
+                boxWithin(own.submission.crop.sheetBox, work.submission.crop.sheetBox),
+              ),
+            }),
       });
     }
     if (isWorkbook(this.#shownTemplate)) {
@@ -4525,7 +4616,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * The marks of a submission, as `marksOf` checked them, that have a place on this sheet, each
    * with its name: a TypeError for a submission that is not this sheet's.
    */
-  #places(given: Marks): { readonly name: string; readonly placed: Placed }[] {
+  #places(given: Marks): Placing[] {
     const cells = isWorkbook(this.#shownTemplate) ? this.#cells : null;
     const tracing = this.#tracing;
     const work = this.#work;
@@ -4538,9 +4629,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
             onTracing: (id: number) => work.onTracing(id),
           };
     const places = placesOf(given, this.#known(), cells, undefined, paper);
-    return given.marks.flatMap(({ name }, n) => {
-      const placed = places[n];
-      return placed ? [{ name, placed }] : [];
+    return given.marks.flatMap(({ name }, index) => {
+      const placed = places[index];
+      return placed ? [{ index, name, placed }] : [];
     });
   }
 
@@ -4548,36 +4639,44 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * The marks to show, each a frame of its own on the layer of the marks, hidden till it is drawn.
    * Marks of the names and the strokes of those shown keep their frames, and nothing is written.
    */
-  #showMarks(marks: readonly { readonly name: string; readonly placed: Placed }[]): void {
+  #showMarks(marks: readonly Placing[]): void {
     const same =
       marks.length === this.#shown.length &&
-      marks.every(({ name, placed }, n) => {
+      marks.every(({ index, name, placed }, n) => {
         const shown = this.#shown[n];
         return (
           shown !== undefined &&
+          shown.index === index &&
           shown.name === name &&
           sameItems(shown.placed.ids, placed.ids) &&
           sameBox(shown.placed.cell ?? null, placed.cell ?? null) &&
           shown.placed.correct === placed.correct &&
-          shown.placed.wavy === placed.wavy &&
+          shown.placed.line === placed.line &&
           (placed.correct === undefined || sameBox(shown.placed.box, placed.box)) &&
-          (!placed.wavy || sameBox(shown.placed.box, placed.box))
+          (!placed.line || sameBox(shown.placed.box, placed.box))
         );
       });
     if (same) return;
     for (const { node } of this.#shown) node.remove();
-    this.#shown = marks.map(({ name, placed }) => {
-      const node =
-        placed.correct !== undefined
-          ? verdictNode(placed.correct)
-          : placed.wavy
-            ? wavyNode()
-            : frameNode();
+    this.#shown = marks.map(({ index, name, placed }) => {
+      if (placed.line) {
+        const node = markerNode();
+        node.setAttribute("aria-label", name);
+        node.setAttribute("display", "none");
+        node.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          this.#pressMarker(index, node);
+        });
+        this.#markersLayer.append(node);
+        return { index, name, placed, node, frame: null, under: false, drawn: "none" };
+      }
+      const node = placed.correct !== undefined ? verdictNode(placed.correct) : frameNode();
       node.setAttribute("role", "img");
       node.setAttribute("aria-label", name);
       node.setAttribute("display", "none");
       this.#marksLayer.append(node);
-      return { name, placed, node, frame: null, under: false, drawn: "none" };
+      return { index, name, placed, node, frame: null, under: false, drawn: "none" };
     });
     this.#request();
   }
@@ -4642,6 +4741,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     // A press on the sheet lets the tracing paper go: its frame and bar of scale leave.
     this.#tracingPaper.letGo();
     const layer = traced ? "tracing" : undefined;
+    this.#markerDown = this.#tool === "pen" && !erases ? this.#markerAt(onSheetSample) : undefined;
     if (this.#tool === SELECT && !erases) {
       this.#selectDown(event.pointerId, onSheetSample, layer);
       return;
@@ -6071,6 +6171,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#show,
       this.#tracingPaper.layer,
       this.#sketch,
+      this.#markersLayer,
       this.#marksLayer,
       this.#selection.layer,
     ]) {
@@ -6122,15 +6223,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       const frame =
         shown && mark.placed.correct !== undefined
           ? verdictAt(shown, screen.k)
-          : shown && mark.placed.wavy
-            ? wavyAt(shown, half)
+          : shown && mark.placed.line
+            ? markerAt(shown, screen.k)
             : shown && {
                 minX: Math.max(shown.minX - MARK_PADDING, half),
                 minY: Math.max(shown.minY - MARK_PADDING, half),
                 maxX: Math.min(shown.maxX + MARK_PADDING, REACH.width - half),
                 maxY: Math.min(shown.maxY + MARK_PADDING, REACH.height - half),
               };
-      if (this.#writing === undefined || frame === null) mark.under = false;
+      // A line marker lies under the ink, and a stroke over it hides nothing of it.
+      if (this.#writing === undefined || frame === null || mark.placed.line) mark.under = false;
       else if (!mark.under) {
         // A frame that came or moved while the stroke was under way is checked against all of it.
         const points = sameBox(frame, mark.frame) ? fresh : this.#writing.stroke.points;
@@ -6160,9 +6262,19 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
         node.setAttribute("y", String(frame.minY));
         node.setAttribute("width", String(frame.maxX - frame.minX));
         node.setAttribute("height", String(frame.maxY - frame.minY));
-      } else if (mark.placed.wavy) {
-        const d = wavyPath(frame);
-        for (const path of node.children) path.setAttribute("d", d);
+      } else if (mark.placed.line) {
+        const corner = MARKER_CORNER_PX / screen.k;
+        const [fill, edge] = node.children;
+        if (fill !== undefined) {
+          setAttributes(fill, {
+            x: frame.minX,
+            y: frame.minY,
+            width: frame.maxX - frame.minX,
+            height: frame.maxY - frame.minY,
+            rx: corner,
+          });
+        }
+        edge?.setAttribute("d", markerEdge(frame, corner, 1.25 / screen.k));
       } else {
         const scale = (frame.maxX - frame.minX) / 24;
         node.setAttribute("transform", `translate(${frame.minX} ${frame.minY}) scale(${scale})`);

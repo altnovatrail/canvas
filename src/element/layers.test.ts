@@ -83,6 +83,7 @@ test("the sheet is a stack of layers in the order spec's glossary gives them, an
     "show",
     "tracing",
     "sketch",
+    "markers",
     "canvas",
     "marks",
     "selection",
@@ -119,8 +120,8 @@ test("the sheet is a stack of layers in the order spec's glossary gives them, an
       ]);
     }
     if (layer !== canvas) expect(getComputedStyle(layer).pointerEvents).toBe("none");
-    // The marks' layer is no picture of its own: a screen reader reads each mark by its name.
-    if (layer.classList.contains("marks")) {
+    // The marks' layers are no picture of their own: a screen reader reads each mark by its name.
+    if (layer.classList.contains("marks") || layer.classList.contains("markers")) {
       expect(layer.getAttribute("role")).toBe("none");
       expect(layer.hasAttribute("aria-hidden")).toBe(false);
     } else if (layer !== canvas) {
@@ -185,13 +186,14 @@ test("a worked example's canvas alone takes no pointer, the stage keeps the menu
 test("every layer shows the sheet by one view, whatever the width and the scroll, and the page is at most 1000 CSS pixels wide, at the sheet's left", async () => {
   for (const width of [400, 1000, 1400]) {
     const { element, root, canvas, viewport, view } = await sheet(width, 300);
-    // The template, the author's demo, the tutor's sketch and the marks, and Select's marks over
-    // them; the tracing paper's layer shows a task from paper's alone.
+    // The template, the author's demo, the tutor's sketch, line markers and marks, and Select's
+    // marks over them; the tracing paper's layer shows a task from paper's alone.
     const svgs = [...root.querySelectorAll<SVGSVGElement>('.stage > svg:not([display="none"])')];
     expect(svgs.map((svg) => svg.getAttribute("class"))).toEqual([
       "template",
       "show",
       "sketch",
+      "markers",
       "marks",
       "selection",
     ]);

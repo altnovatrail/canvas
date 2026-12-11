@@ -196,6 +196,34 @@ export function sheetBoxOf(
 }
 
 /**
+ * Where a crop of the sheet, `inner` by its `sheet_box`, lies on another, `outer`: [ymin, xmin,
+ * ymax, xmax] in whole thousandths of the outer's height and width, rounded outward so that the
+ * inner crop lies wholly within it, and kept to 0–1000 with min < max. The two crops scale and
+ * pad each by its own strokes, so the inner may reach past the outer: what lies past it is cut.
+ * A box on the inner crop is laid on the outer by it.
+ */
+export function boxWithin(
+  inner: readonly [number, number, number, number],
+  outer: readonly [number, number, number, number],
+): [number, number, number, number] {
+  const [top, left, bottom, right] = outer;
+  // A share that is a whole thousandth may come out a last bit off it: not a thousandth more.
+  const slack = 1e-9;
+  const edges = (from: number, to: number, start: number, end: number): [number, number] => {
+    const share = (v: number) => (1000 * (v - start)) / (end - start);
+    let min = Math.min(1000, Math.max(0, Math.floor(share(from) + slack)));
+    const max = Math.min(1000, Math.max(0, Math.ceil(share(to) - slack)));
+    if (min < max) return [min, max];
+    // Wholly past an edge, or of no size: the thousandth at that edge.
+    if (min === 1000) min = 999;
+    return [min, min + 1];
+  };
+  const [ymin, ymax] = edges(inner[0], inner[2], top, bottom);
+  const [xmin, xmax] = edges(inner[1], inner[3], left, right);
+  return [ymin, xmin, ymax, xmax];
+}
+
+/**
  * The strokes as the crop sees them. A stroke without points, or an ID twice, is no sheet's, and a
  * point that is no finite place on the sheet is no point of it.
  */

@@ -1,9 +1,12 @@
 import { afterEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { CROP } from "../core/crop.js";
 import type { View } from "../core/screen.js";
+import { workForCheck } from "../core/submission.js";
 import { sheetTask } from "../core/tasks.fixture.js";
 import type { ExportedPaper, NovatrailCanvas } from "./index.js";
 import { at, GRIP_MS, paperCrop, pin, placed, settle } from "./pointer.fixture.js";
+import { probe } from "./probe.js";
 
 // A task of a module whose answer is a choice: its options are radio buttons on the tracing
 // paper under its picture, behind one button till the learner presses it, a part of the paper that
@@ -799,6 +802,39 @@ test("gives a task of a module's work the crop of the strokes alone beside the c
   expect(await bytes(hidden.strokes)).toEqual(await bytes(own.png));
 });
 
+test("gives beside a task of a module's crop of the strokes alone where it lies on the crop of the work, in whole thousandths rounded outward, within it", async () => {
+  const { element, canvas, view } = await module();
+  write(canvas, view, [300, 900], [420, 930]);
+  const work = await paperWork(element);
+  const at = work.strokesBox;
+  if (at === undefined) throw new Error("no place of the crop of the strokes");
+  expect(Object.isFrozen(at)).toBe(true);
+  expect(at.every((v) => Number.isInteger(v) && v >= 0 && v <= 1000)).toBe(true);
+  expect(at[0] < at[2] && at[1] < at[3]).toBe(true);
+  // The crop of the strokes alone is a sheet's crop of the stroke: each edge of it on the crop of
+  // the work, kept to that crop, and the box's edge at most a thousandth outside it.
+  const own = workForCheck(probe(element).strokes, CROP.digit);
+  if (own === null) throw new Error("no crop of the strokes");
+  const inner = own.submission.crop.sheetBox;
+  const [top, left, bottom, right] = work.submission.crop.sheetBox;
+  const share = (v: number, from: number, to: number) =>
+    Math.min(1000, Math.max(0, (1000 * (v - from)) / (to - from)));
+  const edges = [
+    share(inner[0], top, bottom),
+    share(inner[1], left, right),
+    share(inner[2], top, bottom),
+    share(inner[3], left, right),
+  ];
+  for (const n of [0, 1]) {
+    expect(at[n]).toBeLessThanOrEqual((edges[n] ?? 0) + 1e-9);
+    expect(at[n]).toBeGreaterThan((edges[n] ?? 0) - 1);
+  }
+  for (const n of [2, 3]) {
+    expect(at[n]).toBeGreaterThanOrEqual((edges[n] ?? 0) - 1e-9);
+    expect(at[n]).toBeLessThan((edges[n] ?? 0) + 1);
+  }
+});
+
 test("gives a task from a photo's work no crop of the strokes alone", async () => {
   const { element, canvas, view } = await placed(made, 500);
   element.paper = { statement: await paperCrop() };
@@ -808,5 +844,7 @@ test("gives a task from a photo's work no crop of the strokes alone", async () =
     })
     .toBe(false);
   write(canvas, view, [300, 900], [420, 930]);
-  expect("strokes" in (await paperWork(element))).toBe(false);
+  const photo = await paperWork(element);
+  expect("strokes" in photo).toBe(false);
+  expect("strokesBox" in photo).toBe(false);
 });
