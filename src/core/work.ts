@@ -44,7 +44,12 @@ type Action =
     };
 
 /** A mark the program puts on a part of the widget on a step of a lesson. */
-export type ProgramMark = "cross_out" | "loop";
+export type ProgramMark = "cross_out" | "loop" | "tick" | "cross";
+
+/**
+ * The mark a tap puts on a part, as a step's check says: "tick" goes round, ✓ then ✗ then none.
+ */
+export type TapMark = "cross_out" | "loop" | "tick";
 
 /** What Select does with the strokes it took: moves them, copies them or scales them. */
 export type SelectAction = "move" | "copy" | "scale";

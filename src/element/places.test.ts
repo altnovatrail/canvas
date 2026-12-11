@@ -139,7 +139,7 @@ describe("a step of a tap", () => {
     element.addEventListener("historychange", (event) => told.push(...event.detail.events));
     expect(element.tapMark).toBeUndefined();
     expect(() => {
-      element.tapMark = "tick" as never;
+      element.tapMark = "cross" as never;
     }).toThrow(TypeError);
     element.tapMark = "cross_out";
     const { x, y } = middleOfA(element);
@@ -167,6 +167,59 @@ describe("a step of a tap", () => {
     pen.up(x, y);
     expect(element.history.at(-1)).toMatchObject({ kind: "write", on: "tracing" });
     expect(element.history.filter(({ kind }) => kind === "mark")).toHaveLength(2);
+  });
+
+  test("a tap of ✓ goes round in a cell: ✓, then ✗, then none, each drawn by the program and judged", async () => {
+    const { element, root, canvas, view } = await lesson();
+    const told: unknown[] = [];
+    element.addEventListener("historychange", (event) => told.push(...event.detail.events));
+    element.tapMark = "tick";
+    const ticks = () => root.querySelectorAll(".overlay .program .tick polyline");
+    const crosses = () => root.querySelectorAll(".overlay .program .cross line");
+    const tickA: ExpectedMarks = {
+      places: [{ place: "a", mark: "tick" }],
+      others: "ignored",
+      tap: "tick",
+      wrong: [{ place: "a", mark: "cross", text: "Does it have horns?" }],
+      otherwise: "Some cells are still empty.",
+    };
+    const { x, y } = middleOfA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    const at = { kind: "mark", t: expect.any(Number), place: "a" };
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history).toEqual([{ ...at, mark: "tick", on: true }]);
+    expect([ticks().length, crosses().length]).toEqual([1, 0]);
+    expect(root.querySelectorAll(".overlay .program .veil")).toHaveLength(0);
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history.slice(1)).toEqual([
+      { ...at, mark: "tick", on: false },
+      { ...at, mark: "cross", on: true },
+    ]);
+    expect([ticks().length, crosses().length]).toEqual([0, 2]);
+    expect(element.checkMarks(tickA)).toEqual({
+      verdict: "not_yet",
+      text: "Does it have horns?",
+      trap: false,
+    });
+    expect(root.querySelectorAll(".overlay .ring")).toHaveLength(1);
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history.at(-1)).toEqual({ ...at, mark: "cross", on: false });
+    expect([ticks().length, crosses().length]).toEqual([0, 0]);
+    expect(told).toEqual(element.history);
+    // Every tap taken back, the sheet holds nothing to judge.
+    expect(element.checkMarks(tickA)).toEqual({ verdict: "empty" });
+    // Right, the step is done: a tap changes no cell before Next fixes it.
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.checkMarks(tickA)).toEqual({ verdict: "right" });
+    const before = element.history;
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history).toBe(before);
+    expect([ticks().length, crosses().length]).toEqual([1, 0]);
   });
 
   test("a step moved on fixes the marks: a tap there does nothing, and a history given again shows them", async () => {
@@ -388,6 +441,8 @@ describe("a step of a lesson", () => {
     });
     expect(rings()).toHaveLength(1);
     const ring = rings()[0];
+    // Shown, not only there: the sheet's focus ring shares the class and is hidden till focus.
+    expect(ring && getComputedStyle(ring).display).not.toBe("none");
     expect(Number(ring?.getAttribute("x"))).toBeCloseTo(a.x - 5, 6);
     expect(Number(ring?.getAttribute("width"))).toBeCloseTo(a.width + 10, 6);
     // A change of the strokes takes the ring away; a loop round the part is right.

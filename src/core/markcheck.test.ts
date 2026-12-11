@@ -112,10 +112,21 @@ describe("a step of a tap", () => {
     otherwise: "Look at each card again.",
   };
 
-  test("is a check, its tap a cross as the format has it and its lays a part each once with a loop", () => {
+  test("is a check, its tap a cross or ✓ as the format has it and its lays a part each once with a loop", () => {
     expect(marksCheckOf(tap)).toBe(tap);
+    const cells: ExpectedMarks = {
+      places: [
+        { place: "cell:A:horns", mark: "tick" },
+        { place: "cell:C:horns", mark: "cross" },
+      ],
+      others: "ignored",
+      tap: "tick",
+      otherwise: "Some cells are still empty.",
+    };
+    expect(marksCheckOf(cells)).toBe(cells);
     const wrong: unknown[] = [
-      { ...tap, tap: "tick" },
+      { ...tap, tap: "cross" },
+      { ...cells, tap: "mark" },
       { ...tap, tap: "loop" },
       { ...tap, tap: undefined },
       { ...tap, lays: [] },
@@ -145,5 +156,38 @@ describe("a step of a tap", () => {
     });
     expect(judgeMarks(ring, read([]), [on("B", "loop")])).toEqual({ right: true });
     expect(judgeMarks(tap, read([]), outs("C", "D", "A"))).toMatchObject({ right: false });
+  });
+
+  test("on a step of ✓ and ✗ by taps, the cells are judged and the cards fixed before ignored", () => {
+    const cells: ExpectedMarks = {
+      places: [
+        { place: "cell:A:horns", mark: "tick" },
+        { place: "cell:C:horns", mark: "cross" },
+      ],
+      others: "ignored",
+      tap: "tick",
+      wrong: [{ place: "cell:C:horns", mark: "tick", text: "Row C: does C have horns?" }],
+      otherwise: "Some cells are still empty.",
+    };
+    const cards = [...outs("C", "D", "A", "E"), on("B", "loop")];
+    const filled = (c: ReadMark["mark"]) => [
+      ...cards,
+      on("cell:A:horns", "tick"),
+      on("cell:C:horns", c),
+    ];
+    expect(judgeMarks(cells, read([]), filled("cross"))).toEqual({ right: true });
+    expect(judgeMarks(cells, read([]), filled("tick"))).toEqual({
+      right: false,
+      text: "Row C: does C have horns?",
+      trap: false,
+      rings: [["cell:C:horns"]],
+    });
+    // A cell left empty only lacks its mark: no ring, the words of otherwise.
+    expect(judgeMarks(cells, read([]), [...cards, on("cell:A:horns", "tick")])).toEqual({
+      right: false,
+      text: "Some cells are still empty.",
+      trap: false,
+      rings: [],
+    });
   });
 });

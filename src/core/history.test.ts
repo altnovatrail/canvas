@@ -387,8 +387,12 @@ describe("a mark of the program", () => {
 
   test("is read on a task from paper alone, frozen, and leaves the strokes as they are", () => {
     const written = { kind: "write", t: 10, stroke: stroke(1, 0, 10), on: "tracing" };
-    const history = historyOf([written, mark, off, { ...mark, t: 40, mark: "loop" }], true);
-    expect(history.slice(1)).toEqual([mark, off, { ...mark, t: 40, mark: "loop" }]);
+    const loop = { ...mark, t: 40, mark: "loop" };
+    // A cell of a table goes round by taps: ✓, then ✗.
+    const tick = { ...mark, t: 50, place: "cell:A:horns", mark: "tick" };
+    const cross = { ...tick, t: 60, mark: "cross" };
+    const history = historyOf([written, mark, off, loop, tick, cross], true);
+    expect(history.slice(1)).toEqual([mark, off, loop, tick, cross]);
     expect(history.every((event) => Object.isFrozen(event))).toBe(true);
     expect(replay(history)).toEqual(replay([history[0] as HistoryEvent]));
     expect(writtenBy(mark as HistoryEvent)).toEqual([]);
@@ -407,7 +411,7 @@ describe("a mark of the program", () => {
     const cases: [unknown, RegExp][] = [
       [{ ...mark, place: "-C" }, /^history\[0\]\.place: the ID of a part/],
       [{ ...mark, place: 3 }, /^history\[0\]\.place: the ID of a part/],
-      [{ ...mark, mark: "tick" }, /^history\[0\]\.mark: "cross_out" or "loop"/],
+      [{ ...mark, mark: "mark" }, /^history\[0\]\.mark: "cross_out", "loop", "tick" or "cross"/],
       [{ ...mark, on: "yes" }, /^history\[0\]\.on: whether the mark is put on/],
     ];
     for (const [event, message] of cases) {

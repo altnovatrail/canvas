@@ -315,9 +315,11 @@ sheet.checkMarks({ otherwise: "Circle it." });
 sheet.showHint(calls);
 // A step of a tap: a tap crosses a card out, and the program rings the one left once right.
 sheet.tapMark = "cross_out";
-export const tapping: "cross_out" | "loop" | undefined = sheet.tapMark;
-// @ts-expect-error A tap puts a cross or a loop.
+export const tapping: "cross_out" | "loop" | "tick" | undefined = sheet.tapMark;
+// A tap of ✓ in a cell turns it to ✗ at the next tap: ✗ is no tap of its own.
 sheet.tapMark = "tick";
+// @ts-expect-error A tap puts a cross, a loop or ✓.
+sheet.tapMark = "cross";
 export const tapped: spec.MarksVerdict = sheet.checkMarks({
   places: [{ place: "A", mark: "cross_out" }],
   tap: "cross_out",

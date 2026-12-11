@@ -1,7 +1,7 @@
 // What the element lays over a step of a lesson, on the tracing paper in its units, over the
 // picture and the widget's panel and under the strokes: the marks the program put on the widget's
-// parts, a part crossed out faded under an even cross and a loop as a ring round it; the marker under each word of the statement
-// that a stroke marks, as soon as the stroke lands; the rings «Not yet» of a verdict round the
+// parts, a part crossed out faded under an even cross, a loop as a ring round it, and ✓ or ✗ in a
+// cell; the marker under each word of the statement that a stroke marks, as soon as the stroke lands; the rings «Not yet» of a verdict round the
 // places that hold a wrong mark; and the dashed outline of a hint round the parts it shows, with its
 // label. None says anything to a screen reader: the consumer tells the verdict and the hint in its
 // own words, and the learner's own stroke on a word tells its mark.
@@ -21,6 +21,16 @@ const LIT = Object.freeze({ out: 2, round: 6 });
  */
 const CROSS = Object.freeze({ inset: 0.14 });
 const LOOP = Object.freeze({ out: 3 });
+/**
+ * ✓ and ✗ in a cell: a square at the cell's middle, this share of its shorter side, as the mockup
+ * draws the sign at 0.6 of the cell's height; ✓ by three points of that square, from -0.5 to 0.5.
+ */
+const SIGN = Object.freeze({ side: 0.6 });
+const TICK: readonly (readonly [number, number])[] = [
+  [-0.45, 0.02],
+  [-0.12, 0.36],
+  [0.48, -0.38],
+];
 /** The outline of a hint, out of its part's box, and its label at its top left corner. */
 const SHOWN = Object.freeze({ out: 6, round: 14 });
 const LABEL = Object.freeze({ dx: 8, dy: -10, height: 20, pad: 8, font: 11.5, em: 0.62 });
@@ -55,7 +65,7 @@ function roundedAround(box: PlaceBox, out: number, round: number, name: string):
 /** A mark of the program on a part, and the part's box. */
 export interface PartMark {
   readonly box: PlaceBox;
-  readonly mark: "cross_out" | "loop";
+  readonly mark: "cross_out" | "loop" | "tick" | "cross";
 }
 
 function line(x1: number, y1: number, x2: number, y2: number): SVGLineElement {
@@ -70,8 +80,27 @@ function line(x1: number, y1: number, x2: number, y2: number): SVGLineElement {
 /** A part crossed out, its veil over the box and its cross, or a loop round it. */
 function markOf({ box, mark }: PartMark): SVGGElement {
   const group = document.createElementNS(SVG, "g");
-  group.setAttribute("class", mark === "loop" ? "loop" : "crossed");
+  group.setAttribute("class", mark === "cross_out" ? "crossed" : mark);
   const { x, y, width, height } = box;
+  if (mark === "tick" || mark === "cross") {
+    const side = Math.min(width, height) * SIGN.side;
+    const [cx, cy] = [x + width / 2, y + height / 2];
+    if (mark === "cross") {
+      const half = side / 2;
+      group.append(
+        line(cx - half, cy - half, cx + half, cy + half),
+        line(cx + half, cy - half, cx - half, cy + half),
+      );
+      return group;
+    }
+    const tick = document.createElementNS(SVG, "polyline");
+    tick.setAttribute(
+      "points",
+      TICK.map(([px, py]) => `${cx + px * side},${cy + py * side}`).join(" "),
+    );
+    group.append(tick);
+    return group;
+  }
   if (mark === "loop") {
     const ring = document.createElementNS(SVG, "ellipse");
     ring.setAttribute("cx", String(x + width / 2));

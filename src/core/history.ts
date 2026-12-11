@@ -128,7 +128,7 @@ export function replay(history: readonly HistoryEvent[]): Stroke[] {
  * moves on, `keep`: the IDs of the strokes it takes off, the words it keeps and the parts whose
  * marks of the program it fixes, place IDs by the module format's pattern, none twice in a list, one
  * of the three at least, the parts absent where it fixes none and never an empty list; and there alone the program marks a part, `mark`: the part's ID by that
- * pattern, "cross_out" or "loop", and whether it is put on or taken off. Select moves strokes, `move`, or
+ * pattern, "cross_out", "loop", "tick" or "cross", and whether it is put on or taken off. Select moves strokes, `move`, or
  * copies them, `copy`: the IDs of strokes written before, one at least, none twice, and as many
  * new strokes, their IDs ascending above every ID before them, each the stroke of the same place
  * with every point moved by one offset for all of them, its pointer, style, times and pressures as
@@ -232,8 +232,10 @@ export function historyOf(value: unknown, paper = false): HistoryEvent[] {
             `${path}.place: the ID of a part, by the module format's pattern of a place's ID, not ${shown(place)}`,
           );
         }
-        if (mark !== "cross_out" && mark !== "loop") {
-          throw new TypeError(`${path}.mark: "cross_out" or "loop", not ${shown(mark)}`);
+        if (mark !== "cross_out" && mark !== "loop" && mark !== "tick" && mark !== "cross") {
+          throw new TypeError(
+            `${path}.mark: "cross_out", "loop", "tick" or "cross", not ${shown(mark)}`,
+          );
         }
         if (typeof on !== "boolean") {
           throw new TypeError(

@@ -481,12 +481,15 @@ test("with forced colours a marked word and a verdict's ring are the system's hi
   new Overlay(overlay).mark([
     { box: { x: 40, y: 240, width: 80, height: 60 }, mark: "cross_out" },
     { box: { x: 160, y: 240, width: 80, height: 60 }, mark: "loop" },
+    { box: { x: 280, y: 240, width: 60, height: 40 }, mark: "tick" },
   ]);
   const veil = root?.querySelector(".overlay .program .veil");
   const cross = root?.querySelector(".overlay .program line");
   const loop = root?.querySelector(".overlay .program ellipse");
-  if (!veil || !cross || !loop) throw new Error("no marks of the program");
+  const tick = root?.querySelector(".overlay .program .tick polyline");
+  if (!veil || !cross || !loop || !tick) throw new Error("no marks of the program");
   expect(getComputedStyle(veil).fill).toBe(system("Canvas"));
   expect(getComputedStyle(cross).stroke).toBe(system("CanvasText"));
   expect(getComputedStyle(loop).stroke).toBe(system("CanvasText"));
+  expect(getComputedStyle(tick).stroke).toBe(system("CanvasText"));
 });

@@ -223,7 +223,14 @@ import {
   tutorPlanOf,
 } from "../core/tutor.js";
 import { partTapped } from "../core/widget.js";
-import { type Cutting, nextIdOf, type ProgramMark, resumeOf, Work } from "../core/work.js";
+import {
+  type Cutting,
+  nextIdOf,
+  type ProgramMark,
+  resumeOf,
+  type TapMark,
+  Work,
+} from "../core/work.js";
 import { ZOOM_MIN, ZOOM_STEP } from "../core/zoom.js";
 import { placeOver, SVG, write } from "./attributes.js";
 import { Flash } from "./flash.js";
@@ -692,8 +699,12 @@ canvas {
 .overlay .program .veil { fill: #fff; fill-opacity: 0.6; }
 .overlay .program line { stroke: #c2402a; stroke-width: 3.5px; stroke-linecap: round; }
 .overlay .program ellipse { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; }
+.overlay .program polyline {
+  fill: none; stroke: #1d8f4e; stroke-width: 3.5px; stroke-linecap: round; stroke-linejoin: round;
+}
 .overlay .lit .word { fill: #ffeb99; mix-blend-mode: multiply; }
-.overlay .ring { fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
+/* The focus ring of the sheet is a .ring too, hidden till focus: the verdict's is always shown. */
+.overlay .ring { display: inline; fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
 .overlay .outline { fill: none; stroke: #0071e3; stroke-width: 2.5px; stroke-dasharray: 7 5; }
 .overlay .pill rect { fill: #0071e3; }
 .overlay .pill text { fill: #fff; font-family: inherit; font-size: 11.5px; font-weight: 700; }
@@ -984,7 +995,7 @@ canvas {
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
   .overlay .program .veil { fill: Canvas; }
-  .overlay .program line, .overlay .program ellipse { stroke: CanvasText; }
+  .overlay .program line, .overlay .program ellipse, .overlay .program polyline { stroke: CanvasText; }
   .overlay .lit .word { fill: none; stroke: Highlight; stroke-width: 2px; mix-blend-mode: normal; }
   .overlay .ring { stroke: Highlight; }
   .overlay .outline { stroke: LinkText; }
@@ -1651,14 +1662,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** Counts what lays a step's overlay anew: a hint that comes back after it outlines nothing. */
   #overlaid = 0;
   /** The mark a tap puts on a part on the step shown, as the consumer set it. */
-  #tapMark: ProgramMark | undefined;
+  #tapMark: TapMark | undefined;
   /** The line marker the pen's press under way came down on: a tap of it presses the marker. */
   #markerDown: Shown | undefined;
   /**
-   * The parts a "right" laid its marks on, till the next Check, step moved on, paper or history:
-   * the step's result, which a tap does not take back.
+   * Whether the last Check was "right", till the next Check, step moved on, paper or history: the
+   * step is done, its marks and those it laid its result, which no tap changes before Next fixes
+   * them.
    */
-  readonly #laidNow = new Set<string>();
+  #rightNow = false;
   #unwatchMotion: (() => void) | undefined;
   /** The reading of the statement of the task from paper, as the consumer gave it. */
   #reading: TracingReading | undefined;
@@ -2259,7 +2271,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   set paper(paper: PaperTask | undefined) {
     if (paper === this.#paper) return;
-    this.#laidNow.clear();
+    this.#rightNow = false;
     if (paper === undefined) {
       if (this.#work.traced || this.#work.tutored) {
         throw new TypeError(
@@ -2442,13 +2454,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /** The mark a tap puts on a part of the widget on the step shown: see the contract. */
-  get tapMark(): ProgramMark | undefined {
+  get tapMark(): TapMark | undefined {
     return this.#tapMark;
   }
 
-  set tapMark(mark: ProgramMark | undefined) {
-    if (mark !== undefined && mark !== "cross_out" && mark !== "loop") {
-      throw new TypeError(`tapMark: "cross_out", "loop" or undefined, not ${String(mark)}`);
+  set tapMark(mark: TapMark | undefined) {
+    if (mark !== undefined && mark !== "cross_out" && mark !== "loop" && mark !== "tick") {
+      throw new TypeError(`tapMark: "cross_out", "loop", "tick" or undefined, not ${String(mark)}`);
     }
     this.#tapMark = mark;
   }
@@ -2476,7 +2488,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       .filter(({ id }) => work.onTracing(id))
       .map(({ points }) => points.map(({ x, y }) => [x, y] as const));
     this.#overlay.clearRings();
-    this.#laidNow.clear();
+    this.#rightNow = false;
     // A word a step moved on keeps is marked as the marker shows it, its strokes gone.
     const keeps = work.kept.filter((word) => this.#words.some(({ id }) => id === word));
     // The marks a step lays once right are its own result, not marks to judge on it again: a later
@@ -2506,8 +2518,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
         if (!work.marks.has(place)) {
           laid = work.mark(place, mark as ProgramMark, true, performance.now()) || laid;
         }
-        if (work.marks.get(place) === mark) this.#laidNow.add(place);
       }
+      this.#rightNow = true;
       if (laid) this.#changed();
       return Object.freeze({ verdict: "right" });
     }
@@ -2553,7 +2565,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       kept = words.filter((word) => marked.has(word));
     }
     if (!work.keep(off, kept, performance.now())) return false;
-    this.#laidNow.clear();
+    this.#rightNow = false;
     this.#endDrawing();
     this.#changed();
     return true;
@@ -2692,14 +2704,17 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#request();
     const mark = this.#tapMark;
     const work = this.#work;
-    if (mark === undefined || work.fixed.has(part) || this.#laidNow.has(part)) return;
+    if (mark === undefined || work.fixed.has(part) || this.#rightNow) return;
     const held = work.marks.get(part);
     const time = performance.now();
-    if (
-      held === undefined ? work.mark(part, mark, true, time) : work.mark(part, held, false, time)
-    ) {
-      this.#changed();
+    let done: boolean;
+    if (held === undefined) done = work.mark(part, mark, true, time);
+    else {
+      done = work.mark(part, held, false, time);
+      // A tap of ✓ goes round: ✓ turns to ✗, and ✗ goes, as a cell of a table is filled in.
+      if (done && mark === "tick" && held === "tick") work.mark(part, "cross", true, time);
     }
+    if (done) this.#changed();
   }
 
   /**
@@ -3139,7 +3154,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (erasing !== undefined) this.#eraser.cancel(erasing);
     this.#clock.resume(resumeOf(after));
     this.#work = work;
-    this.#laidNow.clear();
+    this.#rightNow = false;
     // Other strokes: a verdict's rings read none of them, and the words they mark are lit anew.
     this.#overlay.clearRings();
     this.#lightWords();

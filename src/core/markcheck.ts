@@ -108,8 +108,11 @@ export function judgeMarks(
 }
 
 const MARKS: readonly unknown[] = ["loop", "cross_out", "mark", "bar", "tick", "cross"];
-/** The marks a tap puts on a part, by the format, and those the program lays once a step is right. */
-const TAPPED: readonly unknown[] = ["cross_out"];
+/**
+ * The taps of the format — a cross, or ✓ that a second tap turns to ✗ — and the marks the program
+ * lays once a step is right.
+ */
+const TAPPED: readonly unknown[] = ["cross_out", "tick"];
 const LAID: readonly unknown[] = ["loop"];
 export const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const isPlace = (value: unknown): value is string =>
@@ -160,7 +163,7 @@ export function marksCheckOf(value: unknown): ExpectedMarks {
       }
     }
   }
-  if (tap !== undefined && !TAPPED.includes(tap)) fail('its tap "cross_out"');
+  if (tap !== undefined && !TAPPED.includes(tap)) fail('its tap "cross_out" or "tick"');
   if (lays !== undefined) {
     if (tap === undefined || !Array.isArray(lays) || lays.length === 0) {
       fail("its lays a list of one or more, with a tap");
