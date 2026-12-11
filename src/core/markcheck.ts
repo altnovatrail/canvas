@@ -109,10 +109,10 @@ export function judgeMarks(
 
 const MARKS: readonly unknown[] = ["loop", "cross_out", "mark", "bar", "tick", "cross"];
 /**
- * The taps of the format — a cross, or ✓ that a second tap turns to ✗ — and the marks the program
- * lays once a step is right.
+ * The taps of the format — a cross, a ring, or ✓ that a second tap turns to ✗ — and the marks the
+ * program lays once a step is right.
  */
-const TAPPED: readonly unknown[] = ["cross_out", "tick"];
+const TAPPED: readonly unknown[] = ["cross_out", "loop", "tick"];
 const LAID: readonly unknown[] = ["loop"];
 export const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const isPlace = (value: unknown): value is string =>
@@ -123,7 +123,8 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
  * A step's check marks that a consumer gives, checked by the module format's schema as far as the
  * judging reads it: places, each one place or a group of two or more, with a mark; `others`;
  * `wrong`, each a place, a mark or "none", words and whether a trap; `tap`, the mark a tap puts;
- * `lays`, with a tap alone, one or more parts each once with the mark the program lays on it; and
+ * `lays`, with a tap of a cross or ✓ alone — a ring laid would be one mark with a ring tapped —, one
+ * or more parts each once with the mark the program lays on it; and
  * `otherwise`. Anything else is a TypeError.
  */
 export function marksCheckOf(value: unknown): ExpectedMarks {
@@ -163,10 +164,10 @@ export function marksCheckOf(value: unknown): ExpectedMarks {
       }
     }
   }
-  if (tap !== undefined && !TAPPED.includes(tap)) fail('its tap "cross_out" or "tick"');
+  if (tap !== undefined && !TAPPED.includes(tap)) fail('its tap "cross_out", "loop" or "tick"');
   if (lays !== undefined) {
-    if (tap === undefined || !Array.isArray(lays) || lays.length === 0) {
-      fail("its lays a list of one or more, with a tap");
+    if (tap === undefined || tap === "loop" || !Array.isArray(lays) || lays.length === 0) {
+      fail("its lays a list of one or more, with a tap of cross_out or tick");
     }
     const laid = new Set<unknown>();
     for (const entry of lays as unknown[]) {

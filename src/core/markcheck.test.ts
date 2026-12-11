@@ -112,8 +112,17 @@ describe("a step of a tap", () => {
     otherwise: "Look at each card again.",
   };
 
-  test("is a check, its tap a cross or ✓ as the format has it and its lays a part each once with a loop", () => {
+  test("is a check, its tap a cross, a ring or ✓ as the format has it and its lays a part each once with a loop", () => {
     expect(marksCheckOf(tap)).toBe(tap);
+    const rings: ExpectedMarks = {
+      places: [
+        { place: "A", mark: "loop" },
+        { place: "B", mark: "loop" },
+      ],
+      tap: "loop",
+      otherwise: "Tap every creature with spots and two eyes.",
+    };
+    expect(marksCheckOf(rings)).toBe(rings);
     const cells: ExpectedMarks = {
       places: [
         { place: "cell:A:horns", mark: "tick" },
@@ -127,7 +136,8 @@ describe("a step of a tap", () => {
     const wrong: unknown[] = [
       { ...tap, tap: "cross" },
       { ...cells, tap: "mark" },
-      { ...tap, tap: "loop" },
+      { ...tap, tap: "bar" },
+      { ...rings, lays: [{ place: "C", mark: "loop" }] },
       { ...tap, tap: undefined },
       { ...tap, lays: [] },
       { ...tap, lays: [{ place: "B", mark: "cross_out" }] },
@@ -156,6 +166,38 @@ describe("a step of a tap", () => {
     });
     expect(judgeMarks(ring, read([]), [on("B", "loop")])).toEqual({ right: true });
     expect(judgeMarks(tap, read([]), outs("C", "D", "A"))).toMatchObject({ right: false });
+  });
+
+  test("on a step of rings by taps, every ring counts, the trap's too, whatever loop was drawn last", () => {
+    const rings: ExpectedMarks = {
+      places: [
+        { place: "A", mark: "loop" },
+        { place: "B", mark: "loop" },
+      ],
+      tap: "loop",
+      wrong: [
+        { place: "C", mark: "loop", trap: true, text: "C has spots — but two eyes?" },
+        { place: "A", mark: "none", text: "One is not ringed yet." },
+      ],
+      otherwise: "Tap every creature with spots and two eyes.",
+    };
+    const ringed = (...ids: string[]) => ids.map((id) => on(id, "loop"));
+    expect(judgeMarks(rings, read([]), ringed("A", "B"))).toEqual({ right: true });
+    expect(judgeMarks(rings, read([]), ringed("A", "B", "C"))).toEqual({
+      right: false,
+      text: "C has spots — but two eyes?",
+      trap: true,
+      rings: [["C"]],
+    });
+    expect(judgeMarks(rings, read([]), ringed("B"))).toEqual({
+      right: false,
+      text: "One is not ringed yet.",
+      trap: false,
+      rings: [],
+    });
+    // One ring expected: the program's rings are no loops drawn, and the last one drops none of them.
+    const one: ExpectedMarks = { ...rings, places: [{ place: "A", mark: "loop" }] };
+    expect(judgeMarks(one, read([]), ringed("A", "C"))).toMatchObject({ right: false, trap: true });
   });
 
   test("on a step of ✓ and ✗ by taps, the cells are judged and the cards fixed before ignored", () => {

@@ -222,6 +222,33 @@ describe("a step of a tap", () => {
     expect([ticks().length, crosses().length]).toEqual([1, 0]);
   });
 
+  test("a tap of a ring puts the program's ring round a part, a second takes it off, and Check judges it", async () => {
+    const { element, root, canvas, view } = await lesson();
+    element.tapMark = "loop";
+    const ringA: ExpectedMarks = {
+      places: [{ place: "a", mark: "loop" }],
+      tap: "loop",
+      otherwise: "Tap the one with horns.",
+    };
+    const { x, y } = middleOfA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    const at = { kind: "mark", t: expect.any(Number), place: "a", mark: "loop" };
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history).toEqual([{ ...at, on: true }]);
+    expect(looped(root)).toHaveLength(1);
+    expect(crossed(root)).toHaveLength(0);
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history.at(-1)).toEqual({ ...at, on: false });
+    expect(looped(root)).toHaveLength(0);
+    expect(element.checkMarks(ringA)).toEqual({ verdict: "empty" });
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.checkMarks(ringA)).toEqual({ verdict: "right" });
+    expect(looped(root)).toHaveLength(1);
+  });
+
   test("a step moved on fixes the marks: a tap there does nothing, and a history given again shows them", async () => {
     const { element, root, canvas, view } = await lesson();
     element.tapMark = "cross_out";
