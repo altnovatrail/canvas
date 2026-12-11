@@ -68,6 +68,7 @@ import type {
   HistoryChange,
   MarksVerdict,
   Media,
+  OptionTries,
   OptionVerdict,
   PaintStats,
   PaperGrid,
@@ -187,6 +188,7 @@ import {
   onSheet,
   onTracing,
   optionsOf,
+  optionTriesOf,
   PAPER_GRIDS,
   readingOf,
   rulingsOf,
@@ -276,6 +278,7 @@ export type {
   Media,
   OptionTap,
   OptionTapEvent,
+  OptionTries,
   OptionVerdict,
   PaintStats,
   PaperGrid,
@@ -863,6 +866,29 @@ canvas {
 .tracing-choices .options button[data-verdict="not_yet"] > span { text-decoration: line-through; }
 .tracing-choices .options[data-solved] button:not([data-verdict="correct"]) { opacity: 0.4; }
 .tracing-choices .options button[aria-disabled="true"] { cursor: default; }
+/* The last answer: over the options a line of a pip for each answer and the consumer's words, on
+   the band, which turns blue under a blue hairline, each option not judged nor chosen white in a
+   ring of the accent, its words dark blue. Once the answers are used up the band is grey again, its
+   pips and words grey, and every option faded. */
+.tracing-choices .tries {
+  display: flex; align-items: center; justify-content: center; gap: 0.57em;
+  padding: 1.133em 1.133em 0.4em; font-size: 0.8235em; font-weight: 600; line-height: 1.2;
+  color: #0058b8; background: #eef4ff; border-top: 1px solid #cfe0fa; text-align: center;
+}
+.tracing-choices .tries .pips { display: flex; flex: none; gap: 0.57em; }
+.tracing-choices .tries .pip {
+  width: 0.65em; height: 0.65em; border-radius: 50%; box-sizing: border-box;
+  box-shadow: inset 0 0 0 0.145em var(--novatrail-canvas-accent, ${ACCENT});
+}
+.tracing-choices .tries .pip.used { background: #ff9500; box-shadow: none; }
+.tracing-choices[data-tries] .tries:not([hidden]) + .options { border-top: none; padding-top: 0.2em; }
+.tracing-choices[data-tries="last"] .options { background: #eef4ff; }
+.tracing-choices[data-tries="last"] .options button:not([aria-checked="true"]):not([data-verdict]) {
+  color: #0058b8; box-shadow: inset 0 0 0 1.5px var(--novatrail-canvas-accent, ${ACCENT});
+}
+.tracing-choices[data-tries="spent"] .tries { color: #636366; background: #f5f5f7; border-top-color: #e5e5ea; }
+.tracing-choices[data-tries="spent"] .tries .pip { background: #c7c7cc; box-shadow: none; }
+.tracing-choices[data-tries="spent"] .options button { opacity: 0.4; }
 /* The option chosen while the consumer checks it, as chosen still: a ring of the accent round it,
    3 wide and 3 off its edge, which pulses to whom motion is no harm and stands whole otherwise.
    The ring alone fades, so the option's words keep their contrast. */
@@ -1019,6 +1045,16 @@ canvas {
     opacity: 1; border-color: GrayText;
   }
   .tracing-choices .options[data-solved] button:not([data-verdict="correct"]) > span {
+    background: Canvas; color: GrayText;
+  }
+  .tracing-choices .tries { background: Canvas; color: CanvasText; border-top-color: CanvasText; }
+  .tracing-choices .tries .pip { box-shadow: none; border: 0.145em solid CanvasText; }
+  .tracing-choices .tries .pip.used { background: CanvasText; }
+  .tracing-choices[data-tries="last"] .options { background: Canvas; }
+  .tracing-choices[data-tries="spent"] .tries { color: GrayText; }
+  .tracing-choices[data-tries="spent"] .tries .pip { background: Canvas; border-color: GrayText; }
+  .tracing-choices[data-tries="spent"] .options button { opacity: 1; border-color: GrayText; }
+  .tracing-choices[data-tries="spent"] .options button:not([data-verdict="not_yet"]) > span {
     background: Canvas; color: GrayText;
   }
   /* The ring of the option checked in the system's colour, whole and still, as far off the option's
@@ -1640,6 +1676,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #chosen: number | undefined;
   #verdicts: readonly (OptionVerdict | null)[] = NO_VERDICTS;
   #optionChecking = false;
+  /** How the band stands on the last answer, as the consumer gave it: none before it. */
+  #tries: OptionTries | undefined;
   /** The tracing paper's state the learner's move began at: the move tells only if it changed it. */
   #moveFrom: TracingState | undefined;
   /** The layer the stroke under way is written on, and the erasing under way erases. */
@@ -2807,21 +2845,60 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#tracingPaper.checking = checking;
   }
 
-  /** Whether the option chosen has its verdict, or another is correct: no check waits then. */
+  /**
+   * How the band of the task from paper's `options` stands on the last answer, frozen: `undefined`
+   * before it, as a task from paper comes and as options of another statement come. The consumer
+   * sets it from the answer of its check — "last", blue under its pips and words, the options
+   * left given as the paper's `options`; "spent", grey, every option faded and none telling an
+   * `optiontap` — and gives it back to open the task as it was; it sends no event. "spent" ends a
+   * check of the option chosen. A value of the same fields keeps the one the element holds. A value
+   * without options, or not of `OptionTries`, is a TypeError.
+   */
+  get optionTries(): OptionTries | undefined {
+    return this.#tries;
+  }
+
+  set optionTries(tries: OptionTries | undefined) {
+    const next = optionTriesOf(tries, this.#options?.length ?? 0);
+    // A consumer gives a new object of the same state at each render: the band stays as it is.
+    const was = this.#tries;
+    if (
+      next !== undefined &&
+      was !== undefined &&
+      next.state === was.state &&
+      next.tries === was.tries &&
+      next.line === was.line
+    )
+      return;
+    this.#tries = next;
+    this.#tracingPaper.tries = this.#tries;
+    if (this.#optionChecking && this.#judged()) this.optionChecking = false;
+  }
+
+  /**
+   * Whether the option chosen has its verdict, another is correct, or the answers are used up: no
+   * check waits then.
+   */
   #judged(): boolean {
     const chosen = this.#chosen === undefined ? null : (this.#verdicts[this.#chosen] ?? null);
-    return chosen !== null || this.#verdicts.includes("correct");
+    return chosen !== null || this.#verdicts.includes("correct") || this.#tries?.state === "spent";
   }
 
   /**
    * The options on the tracing paper, or none: other texts than those shown drop the choice and the
-   * verdicts, and the same keep them. Other options, or none, end a check of the one chosen.
+   * verdicts, and the same keep them. Other options, or none, end a check of the one chosen; none,
+   * as another statement comes, drop the band's state on the last answer too, which the options
+   * left of the same statement keep.
    */
   #offer(options: readonly string[] | undefined): void {
     const shown = this.#options ?? [];
     if (options === undefined || !sameItems(options, shown)) {
       this.#optionChecking = false;
       this.#tracingPaper.checking = false;
+    }
+    if (options === undefined && this.#tries !== undefined) {
+      this.#tries = undefined;
+      this.#tracingPaper.tries = undefined;
     }
     if (sameItems(options ?? [], shown)) return;
     this.#options = options;

@@ -21,6 +21,7 @@ import {
   onSheet,
   onTracing,
   optionsOf,
+  optionTriesOf,
   PAPER_GRIDS,
   rectOf,
   rulingsOf,
@@ -119,6 +120,33 @@ describe("the options of a task of a module", () => {
       undefined,
     ]) {
       expect(() => verdictsOf(value, 3), JSON.stringify(value)).toThrow(/optionVerdicts/);
+    }
+  });
+});
+
+describe("the band's state on the last answer", () => {
+  test("is a state last or spent, 1 or 2 tries and words not blank, frozen, on options alone", () => {
+    const tries = optionTriesOf({ state: "last", tries: 2, line: "One more try" }, 2);
+    expect(tries).toEqual({ state: "last", tries: 2, line: "One more try" });
+    expect(Object.isFrozen(tries)).toBe(true);
+    expect(optionTriesOf({ state: "spent", tries: 1, line: "No tries left" }, 2)?.state).toBe(
+      "spent",
+    );
+    expect(optionTriesOf(undefined, 0)).toBeUndefined();
+    expect(() => optionTriesOf({ state: "last", tries: 2, line: "One more try" }, 0)).toThrow(
+      /has no options/,
+    );
+    for (const value of [
+      null,
+      "last",
+      { state: "left", tries: 2, line: "x" },
+      { state: "last", tries: 2.5, line: "x" },
+      { state: "last", tries: "2", line: "x" },
+      { state: "last", tries: 2, line: "" },
+      { state: "last", tries: 2, line: " \n" },
+      { state: "last", tries: 2 },
+    ]) {
+      expect(() => optionTriesOf(value, 3), JSON.stringify(value)).toThrow(/optionTries/);
     }
   });
 });

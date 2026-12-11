@@ -34,6 +34,7 @@ import type {
   NovatrailCanvas,
   OptionTap,
   OptionTapEvent,
+  OptionTries,
   OptionVerdict,
   PaintStats,
   PaperGrid,
@@ -94,6 +95,7 @@ export type Contract = All<
     Same<Media, spec.Media>,
     Same<OptionTap, spec.OptionTap>,
     Same<OptionTapEvent, spec.OptionTapEvent>,
+    Same<OptionTries, spec.OptionTries>,
     Same<OptionVerdict, spec.OptionVerdict>,
     Same<PaintStats, spec.PaintStats>,
     Same<PaperGrid, spec.PaperGrid>,
@@ -264,6 +266,8 @@ sheet.optionVerdicts = ["not_yet", null, "correct"];
 export const judged: readonly (OptionVerdict | null)[] = sheet.optionVerdicts;
 sheet.optionChecking = true;
 export const checking: boolean = sheet.optionChecking;
+sheet.optionTries = { state: "last", tries: 2, line: "One more try — the last one" };
+export const tries: spec.OptionTries | undefined = sheet.optionTries;
 sheet.addEventListener("optiontap", (event: OptionTapEvent) => event.detail.option);
 /**
  * A module's widget on the tracing paper of a task of a module: its state and its failure told by

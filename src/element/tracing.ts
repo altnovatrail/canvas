@@ -27,7 +27,9 @@
 // icon a list and no words, and once the learner presses it, in its place, a band across the
 // paper's bottom with the options as white chips, centred in rows that wrap, the one the consumer
 // chose filled with the accent, each the consumer judged green with a tick or orange and struck
-// out, and the rest faded once one is correct. The options stay behind the button till a learner
+// out, and the rest faded once one is correct. On the last answer the consumer gives the options
+// left, and the band turns blue under a line of pips and its words, the options ringed in the
+// accent; once the answers are used up it turns grey, every option faded and none taking a press. The options stay behind the button till a learner
 // asks, so that a guess among them is no shortcut past the work; a new task shuts them again. A judged option
 // tells nothing more, nor does any once one is correct. They are a part of the paper, which grows down to hold them: they move, scale and
 // hide with it, and a press on the paper beside them writes on it. They are laid out at the paper's
@@ -36,7 +38,12 @@
 // the arrow keys among them, as the tool bar's tools; a press, Enter or Space tells the consumer,
 // which holds the choice and gives it back. This module is no entry point of the package.
 
-import type { OptionVerdict, PaperTask, TracingReading } from "@altnovatrail/spec/canvas";
+import type {
+  OptionTries,
+  OptionVerdict,
+  PaperTask,
+  TracingReading,
+} from "@altnovatrail/spec/canvas";
 import { sameItems } from "../core/fields.js";
 import {
   type Gray,
@@ -131,6 +138,8 @@ export const SIGN = Object.freeze({ over: 34, padding: 10, gap: 6, icon: 12 });
 
 /** The ID in the shadow root of the goal's item on the sign, which describes the grip. */
 const GOAL_ID = "tracing-goal";
+/** The ID of the words over the options on the last answer, which describe their group. */
+const TRIES_ID = "tracing-tries";
 
 /** How far above the paper's top its grip and its sign reach, CSS pixels. */
 export const ABOVE = Math.max(GRIP.over, SIGN.over);
@@ -244,10 +253,16 @@ export class TracingPaper {
   readonly choices = document.createElement("div");
   readonly #reveal = plainButton("options");
   readonly #group = document.createElement("div");
+  /** Over the options on the last answer: a pip for each answer, and the consumer's words. */
+  readonly #head = document.createElement("div");
+  readonly #pips = document.createElement("span");
+  readonly #line = document.createElement("span");
   /** The options' texts, in their order, the one the consumer chose, and what each came to. */
   #options: readonly string[] = [];
   #picked: number | undefined;
   #verdicts: readonly (OptionVerdict | null)[] = [];
+  /** How the band stands on the last answer, as the consumer said: none before it. */
+  #tries: OptionTries | undefined;
   /** The consumer checks the option it chose: till its verdict, no option tells a press. */
   #checking = false;
   /** The learner pressed the button that shows the options. */
@@ -474,7 +489,15 @@ export class TracingPaper {
     this.#group.setAttribute("role", "radiogroup");
     this.#group.hidden = true;
     this.#group.addEventListener("keydown", (event) => this.#arrow(event));
-    this.choices.append(this.#reveal, this.#group);
+    // The pips say nothing a screen reader needs: the words beside them say it, and describe the
+    // group.
+    this.#head.className = "tries";
+    this.#head.id = TRIES_ID;
+    this.#head.hidden = true;
+    this.#pips.className = "pips";
+    this.#pips.setAttribute("aria-hidden", "true");
+    this.#head.append(this.#pips, this.#line);
+    this.choices.append(this.#reveal, this.#head, this.#group);
     this.#laid.observe(this.choices);
     // Escape lets the paper go, and the focus goes back to its grip.
     this.bar.addEventListener("keydown", (event) => {
@@ -608,6 +631,26 @@ export class TracingPaper {
     this.#showVerdicts();
   }
 
+  /**
+   * How the band stands on the last answer, or none: "last" blue under its pips and words, every
+   * option ringed in the accent; "spent" grey, every option faded and none telling a press.
+   */
+  set tries(tries: OptionTries | undefined) {
+    if (tries === this.#tries) return;
+    this.#tries = tries;
+    this.#pips.replaceChildren(
+      ...Array.from({ length: tries?.tries ?? 0 }, (_, n) => {
+        const pip = document.createElement("span");
+        // The first pip is the answer used; on the last answer the one after it is left.
+        pip.className = n === 0 ? "pip used" : "pip";
+        return pip;
+      }),
+    );
+    this.#line.textContent = tries?.line ?? "";
+    this.#showHead();
+    this.#showVerdicts();
+  }
+
   /** The options behind their button again, as a new task from paper comes. */
   shut(): void {
     if (!this.#open) return;
@@ -616,6 +659,15 @@ export class TracingPaper {
     this.#reveal.hidden = false;
     this.#group.hidden = true;
     this.choices.classList.remove("open");
+    this.#showHead();
+  }
+
+  /** The line of pips and words over the options, while they are open on the last answer. */
+  #showHead(): void {
+    const shown = this.#open && this.#tries !== undefined;
+    this.#head.hidden = !shown;
+    write(this.#group, "aria-describedby", shown ? TRIES_ID : null);
+    write(this.choices, "data-tries", this.#tries?.state ?? null);
   }
 
   /**
@@ -1009,15 +1061,23 @@ export class TracingPaper {
     this.#reveal.hidden = true;
     this.#group.hidden = false;
     this.choices.classList.add("open");
+    this.#showHead();
     if (!focused) return;
     for (const button of this.#group.children) {
       if ((button as HTMLElement).tabIndex === 0) (button as HTMLElement).focus();
     }
   }
 
-  /** Whether the option at `n` tells nothing on a press: judged, or another is correct. */
+  /**
+   * Whether the option at `n` tells nothing on a press: judged, another correct, or the answers used
+   * up.
+   */
   #settled(n: number): boolean {
-    return (this.#verdicts[n] ?? null) !== null || this.#verdicts.includes("correct");
+    return (
+      (this.#verdicts[n] ?? null) !== null ||
+      this.#verdicts.includes("correct") ||
+      this.#tries?.state === "spent"
+    );
   }
 
   /** Whether the option chosen waits for its verdict, which no other press may overtake. */

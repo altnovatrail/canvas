@@ -747,6 +747,158 @@ test("takes the verdicts as a list of the options' length alone, each correct, n
   }).toThrow(TypeError);
 });
 
+test("on the last answer the options left stay open, none chosen nor judged, the band blue under a line of pips and the consumer's words, which describe the group, each option ringed in the accent; the paper grows by the line", async () => {
+  const { element, root, band, group, edge, image, buttons } = await module();
+  const head = root.querySelector<HTMLElement>(".tracing-choices .tries");
+  if (!head) throw new Error("no line over the options");
+  expect(head.hidden).toBe(true);
+  expect(element.optionTries).toBeUndefined();
+  const tall = () => edge.getBoundingClientRect().height - image.getBoundingClientRect().height;
+  const before = tall();
+  element.chosen = 0;
+  element.optionVerdicts = ["not_yet", null, null];
+  // The options left of the same statement, in the consumer's new order.
+  const statement = element.paper?.statement as Blob;
+  element.paper = { statement, source: "module", options: ["9", "8"] };
+  element.optionTries = { state: "last", tries: 2, line: "One more try — the last one" };
+  expect(Object.isFrozen(element.optionTries)).toBe(true);
+  await settle();
+  await settle();
+  expect(buttons().map((button) => button.textContent)).toEqual(["9", "8"]);
+  expect([element.chosen, element.optionVerdicts]).toEqual([undefined, []]);
+  expect(group.hidden).toBe(false);
+  expect(head.hidden).toBe(false);
+  expect(head.textContent).toBe("One more try — the last one");
+  expect(group.getAttribute("aria-describedby")).toBe(head.id);
+  expect(root.getElementById(head.id)).toBe(head);
+  const pips = [...head.querySelectorAll<HTMLElement>(".pip")].map(
+    (pip) => getComputedStyle(pip).backgroundColor,
+  );
+  expect(pips).toEqual(["rgb(255, 149, 0)", "rgba(0, 0, 0, 0)"]);
+  expect(head.querySelector(".pips")?.getAttribute("aria-hidden")).toBe("true");
+  const line = getComputedStyle(head);
+  expect([line.color, line.backgroundColor, line.fontWeight]).toEqual([
+    "rgb(0, 88, 184)",
+    "rgb(238, 244, 255)",
+    "600",
+  ]);
+  expect(getComputedStyle(group).backgroundColor).toBe("rgb(238, 244, 255)");
+  for (const button of buttons()) {
+    const style = getComputedStyle(button);
+    expect([style.backgroundColor, style.color, style.opacity]).toEqual([
+      "rgb(255, 255, 255)",
+      "rgb(0, 88, 184)",
+      "1",
+    ]);
+    expect(style.boxShadow).toContain("rgb(0, 113, 227)");
+    expect(button.getAttribute("aria-disabled")).toBeNull();
+  }
+  // The line within the band, and the paper grown by it.
+  const within = band.getBoundingClientRect();
+  expect(head.getBoundingClientRect().top).toBeGreaterThanOrEqual(within.top - 0.5);
+  expect(tall()).toBeGreaterThan(before + head.getBoundingClientRect().height * 0.5);
+  expect(near(within.bottom, edge.getBoundingClientRect().bottom)).toBe(true);
+});
+
+test("once the answers are used up the band is grey, its pips and words grey, every option faded and none tells an optiontap; a check of the option chosen ends", async () => {
+  const { element, root, group, buttons, taps } = await module();
+  const head = root.querySelector<HTMLElement>(".tracing-choices .tries");
+  if (!head) throw new Error("no line over the options");
+  const statement = element.paper?.statement as Blob;
+  element.paper = { statement, source: "module", options: ["9", "8"] };
+  element.optionTries = { state: "last", tries: 2, line: "One more try — the last one" };
+  element.chosen = 1;
+  element.optionChecking = true;
+  element.optionVerdicts = [null, "not_yet"];
+  element.optionTries = { state: "spent", tries: 2, line: "No tries left" };
+  expect(element.optionChecking).toBe(false);
+  await settle();
+  expect(head.textContent).toBe("No tries left");
+  const line = getComputedStyle(head);
+  expect([line.color, line.backgroundColor]).toEqual(["rgb(99, 99, 102)", "rgb(245, 245, 247)"]);
+  expect(getComputedStyle(group).backgroundColor).toBe("rgb(245, 245, 247)");
+  expect(
+    [...head.querySelectorAll<HTMLElement>(".pip")].map(
+      (pip) => getComputedStyle(pip).backgroundColor,
+    ),
+  ).toEqual(["rgb(199, 199, 204)", "rgb(199, 199, 204)"]);
+  const [left, wrong] = buttons();
+  if (!left || !wrong) throw new Error("no options");
+  expect(buttons().map((button) => getComputedStyle(button).opacity)).toEqual(["0.4", "0.4"]);
+  expect(buttons().map((button) => button.getAttribute("aria-disabled"))).toEqual(["true", "true"]);
+  const words = wrong.querySelector("span") as HTMLElement;
+  expect([
+    getComputedStyle(wrong).backgroundColor,
+    getComputedStyle(words).textDecorationLine,
+  ]).toEqual(["rgb(255, 241, 230)", "line-through"]);
+  await userEvent.click(left, { force: true });
+  left.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(taps).toEqual([]);
+  // A choice of two whose first wrong option used the answers up has one pip.
+  element.optionTries = { state: "spent", tries: 1, line: "No tries left" };
+  expect(head.querySelectorAll(".pip")).toHaveLength(1);
+});
+
+test("takes the band's state on the last answer as an OptionTries alone, with options, keeps it with the options left of the same statement, and drops it with another statement", async () => {
+  const { element, root } = await module();
+  const head = root.querySelector<HTMLElement>(".tracing-choices .tries");
+  for (const tries of [
+    null,
+    "last",
+    {},
+    { state: "used_up", tries: 2, line: "No tries left" },
+    { state: "last", tries: 3, line: "One more try" },
+    { state: "last", tries: 0, line: "One more try" },
+    { state: "spent", tries: 2 },
+    { state: "spent", tries: 2, line: "  " },
+    { state: "spent", tries: 2, line: 7 },
+  ]) {
+    expect(() => {
+      element.optionTries = tries as never;
+    }, JSON.stringify(tries)).toThrow(TypeError);
+  }
+  expect(element.optionTries).toBeUndefined();
+  const last = { state: "last", tries: 2, line: "One more try — the last one" } as const;
+  element.optionTries = last;
+  expect(element.optionTries).toEqual(last);
+  // A new object of the same fields, as a render gives it, keeps the one the element holds.
+  const held = element.optionTries;
+  element.optionTries = { ...last };
+  expect(element.optionTries).toBe(held);
+  const statement = element.paper?.statement as Blob;
+  element.paper = { statement, source: "module", options: ["8", "9"] };
+  expect(element.optionTries).toEqual(last);
+  element.paper = { statement: await paperCrop(100, 50), source: "module", options: ["8", "9"] };
+  expect(element.optionTries).toBeUndefined();
+  expect(head?.hidden).toBe(true);
+  element.optionTries = last;
+  element.optionTries = undefined;
+  expect(element.optionTries).toBeUndefined();
+  // A paper without options, and an element without a paper, take none.
+  element.paper = { statement, source: "module" };
+  expect(() => {
+    element.optionTries = last;
+  }).toThrow(TypeError);
+  const bare = document.createElement("novatrail-canvas");
+  made.push(bare);
+  bare.optionTries = undefined;
+  expect(() => {
+    bare.optionTries = last;
+  }).toThrow(TypeError);
+});
+
+test("the line of the last answer stands only while the options are open: shut behind their button, it goes with them", async () => {
+  const { element, root, reveal } = await module(THREE, true);
+  const head = root.querySelector<HTMLElement>(".tracing-choices .tries");
+  element.optionTries = { state: "last", tries: 2, line: "One more try — the last one" };
+  await settle();
+  expect(head?.hidden).toBe(true);
+  reveal.click();
+  await settle();
+  expect(head?.hidden).toBe(false);
+});
+
 test("lays a task of a module's paper opaque, white over the grid, its options' band too, and lets a photo's grid show through", async () => {
   const { root, edge } = await module();
   const layer = root.querySelector<SVGSVGElement>(".tracing");

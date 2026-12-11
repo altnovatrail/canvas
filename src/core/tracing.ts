@@ -1,4 +1,5 @@
 import type {
+  OptionTries,
   OptionVerdict,
   PaperGrid,
   PaperTask,
@@ -545,4 +546,29 @@ export function layOver(
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(Math.max(value, low), high);
+}
+
+/**
+ * How the band of `count` options stands on the last answer that a consumer gives, checked and
+ * frozen: none, or, with options, a state "last" or "spent", 1 or 2 tries, and words neither empty
+ * nor of white space alone. Anything else is a TypeError.
+ */
+export function optionTriesOf(value: unknown, count: number): OptionTries | undefined {
+  if (value === undefined) return undefined;
+  if (count === 0) {
+    throw new TypeError(`optionTries: the task from paper has no options, not ${shown(value)}`);
+  }
+  const fields = record(value, "optionTries");
+  const { state, tries, line } = fields;
+  if (
+    (state !== "last" && state !== "spent") ||
+    (tries !== 1 && tries !== 2) ||
+    typeof line !== "string" ||
+    line.trim() === ""
+  ) {
+    throw new TypeError(
+      `optionTries: a state "last" or "spent", 1 or 2 tries and words neither empty nor of white space alone, not ${shown(value)}`,
+    );
+  }
+  return Object.freeze({ state, tries, line });
 }
