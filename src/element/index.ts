@@ -686,13 +686,13 @@ canvas {
   fill: none; stroke: rgba(60, 60, 67, 0.3); stroke-width: 1px; vector-effect: non-scaling-stroke;
 }
 /* Over a step of a lesson: the program's marks on the parts, a part crossed out faded by the
-   paper's white under an even cross of red ink and a loop as a green ring; the marker under each
+   paper's white under an even cross of red ink and a loop as a green rounded frame round it; the marker under each
    word a stroke marks, multiplied over the picture so that its letters stay black; the rings of
    «Not yet» round the places to look at again; and the dashed outline of a hint round the parts
    it shows, with its label, in the paper's units as the mockup. */
 .overlay .program .veil { fill: #fff; fill-opacity: 0.6; }
 .overlay .program line { stroke: #c2402a; stroke-width: 3.5px; stroke-linecap: round; }
-.overlay .program ellipse { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; }
+.overlay .program .frame { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; }
 .overlay .program polyline {
   fill: none; stroke: #1d8f4e; stroke-width: 3.5px; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -989,7 +989,7 @@ canvas {
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
   .overlay .program .veil { fill: Canvas; }
-  .overlay .program line, .overlay .program ellipse, .overlay .program polyline { stroke: CanvasText; }
+  .overlay .program line, .overlay .program .frame, .overlay .program polyline { stroke: CanvasText; }
   .overlay .lit .word { fill: none; stroke: Highlight; stroke-width: 2px; mix-blend-mode: normal; }
   .overlay .ring { stroke: Highlight; }
   .overlay .outline { stroke: LinkText; }

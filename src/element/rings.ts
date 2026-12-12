@@ -16,11 +16,12 @@ const RING = Object.freeze({ out: 5, round: 14 });
 const LIT = Object.freeze({ out: 2, round: 6 });
 /**
  * A part crossed out by the program: the share of its box the cross stands in from each corner,
- * which keeps the cross even whatever the card's shape. A loop round a part: this far out of the
- * ellipse through its box's corners, which goes round the whole part.
+ * which keeps the cross even whatever the card's shape. A loop round a part: a rounded frame this
+ * far out of its box, as rounded as a card plus that, so that it hugs the part and stays clear of
+ * its neighbours and inside the verdict's ring, which stands further out.
  */
 const CROSS = Object.freeze({ inset: 0.14 });
-const LOOP = Object.freeze({ out: 3 });
+const LOOP = Object.freeze({ out: 2, round: 16 });
 /**
  * ✓ and ✗ in a cell: a square at the cell's middle, this share of its shorter side, as the mockup
  * draws the sign at 0.6 of the cell's height; ✓ by three points of that square, from -0.5 to 0.5.
@@ -86,12 +87,7 @@ function markOf({ box, mark }: PartMark): SVGGElement {
     return group;
   }
   if (mark === "loop") {
-    const ring = document.createElementNS(SVG, "ellipse");
-    ring.setAttribute("cx", String(x + width / 2));
-    ring.setAttribute("cy", String(y + height / 2));
-    ring.setAttribute("rx", String(width / Math.SQRT2 + LOOP.out));
-    ring.setAttribute("ry", String(height / Math.SQRT2 + LOOP.out));
-    group.append(ring);
+    group.append(roundedAround(box, LOOP.out, LOOP.round, "frame"));
     return group;
   }
   const veil = document.createElementNS(SVG, "rect");

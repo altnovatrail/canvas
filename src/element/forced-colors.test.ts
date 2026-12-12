@@ -485,11 +485,18 @@ test("with forced colours a marked word and a verdict's ring are the system's hi
   ]);
   const veil = root?.querySelector(".overlay .program .veil");
   const cross = root?.querySelector(".overlay .program line");
-  const loop = root?.querySelector(".overlay .program ellipse");
+  const loop = root?.querySelector(".overlay .program .loop .frame");
   const tick = root?.querySelector(".overlay .program .tick polyline");
   if (!veil || !cross || !loop || !tick) throw new Error("no marks of the program");
   expect(getComputedStyle(veil).fill).toBe(system("Canvas"));
   expect(getComputedStyle(cross).stroke).toBe(system("CanvasText"));
   expect(getComputedStyle(loop).stroke).toBe(system("CanvasText"));
+  // The loop hugs its part: a frame 2 units out of its box, clear of the parts beside it.
+  expect([
+    loop.getAttribute("x"),
+    loop.getAttribute("y"),
+    loop.getAttribute("width"),
+    loop.getAttribute("height"),
+  ]).toEqual(["158", "238", "84", "64"]);
   expect(getComputedStyle(tick).stroke).toBe(system("CanvasText"));
 });

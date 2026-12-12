@@ -144,7 +144,7 @@ describe("a step of a tap", () => {
     return { x: 180 + a.x + a.width / 2, y: 60 + a.y + a.height / 2 };
   }
   const crossed = (root: ShadowRoot) => root.querySelectorAll(".overlay .program .crossed line");
-  const looped = (root: ShadowRoot) => root.querySelectorAll(".overlay .program .loop ellipse");
+  const looped = (root: ShadowRoot) => root.querySelectorAll(".overlay .program .loop .frame");
 
   test("a tap on a part puts the program's mark on and a second takes it off, no stroke written", async () => {
     const { element, root, canvas, view } = await lesson();
