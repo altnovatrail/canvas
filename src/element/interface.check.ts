@@ -27,11 +27,14 @@ import type {
   HistoryEvent,
   Manifest,
   Mark,
+  MarkPress,
+  MarkPressEvent,
   Marks,
   Media,
   NovatrailCanvas,
   OptionTap,
   OptionTapEvent,
+  OptionTries,
   OptionVerdict,
   PaintStats,
   PaperGrid,
@@ -49,6 +52,17 @@ import type {
   TracingChangeEvent,
   TracingState,
   TutorAct,
+  Widget,
+  WidgetBundle,
+  WidgetCall,
+  WidgetCallOutcome,
+  WidgetFail,
+  WidgetFailEvent,
+  WidgetResume,
+  WidgetStateChange,
+  WidgetStateEvent,
+  WidgetStatus,
+  WidgetView,
   WorkbookSubmission,
   WorkedExample,
 } from "./index.js";
@@ -75,10 +89,13 @@ export type Contract = All<
     Same<HistoryChange, spec.HistoryChange>,
     Same<HistoryChangeEvent, spec.HistoryChangeEvent>,
     Same<Mark, spec.Mark>,
+    Same<MarkPress, spec.MarkPress>,
+    Same<MarkPressEvent, spec.MarkPressEvent>,
     Same<Marks, spec.Marks>,
     Same<Media, spec.Media>,
     Same<OptionTap, spec.OptionTap>,
     Same<OptionTapEvent, spec.OptionTapEvent>,
+    Same<OptionTries, spec.OptionTries>,
     Same<OptionVerdict, spec.OptionVerdict>,
     Same<PaintStats, spec.PaintStats>,
     Same<PaperGrid, spec.PaperGrid>,
@@ -94,6 +111,17 @@ export type Contract = All<
     Same<TracingChangeEvent, spec.TracingChangeEvent>,
     Same<TracingState, spec.TracingState>,
     Same<TutorAct, spec.TutorAct>,
+    Same<Widget, spec.Widget>,
+    Same<WidgetBundle, spec.WidgetBundle>,
+    Same<WidgetCall, spec.WidgetCall>,
+    Same<WidgetCallOutcome, spec.WidgetCallOutcome>,
+    Same<WidgetFail, spec.WidgetFail>,
+    Same<WidgetFailEvent, spec.WidgetFailEvent>,
+    Same<WidgetResume, spec.WidgetResume>,
+    Same<WidgetStateChange, spec.WidgetStateChange>,
+    Same<WidgetStateEvent, spec.WidgetStateEvent>,
+    Same<WidgetStatus, spec.WidgetStatus>,
+    Same<WidgetView, spec.WidgetView>,
     Same<Filled, spec.Filled>,
     Same<Tool, spec.Tool>,
     Same<GlobalEventHandlersEventMap["historychange"], CanvasEventMap["historychange"]>,
@@ -102,7 +130,10 @@ export type Contract = All<
     Same<GlobalEventHandlersEventMap["tracingchange"], CanvasEventMap["tracingchange"]>,
     Same<GlobalEventHandlersEventMap["gridchange"], CanvasEventMap["gridchange"]>,
     Same<GlobalEventHandlersEventMap["optiontap"], CanvasEventMap["optiontap"]>,
+    Same<GlobalEventHandlersEventMap["markpress"], CanvasEventMap["markpress"]>,
     Same<GlobalEventHandlersEventMap["penchange"], CanvasEventMap["penchange"]>,
+    Same<GlobalEventHandlersEventMap["widgetstate"], CanvasEventMap["widgetstate"]>,
+    Same<GlobalEventHandlersEventMap["widgetfail"], CanvasEventMap["widgetfail"]>,
   ]
 >;
 export const contract: Contract = true;
@@ -115,7 +146,7 @@ declare const manifest: Manifest;
 declare const given: open.Task;
 declare const lesson: open.WorkedExample;
 
-/** A task's open view on a handwriting sheet, as the module format 0.6 has it. */
+/** A task's open view on a handwriting sheet, as the module format 0.7 has it. */
 const posts = {
   id: "posts-1",
   statement: [{ text: "How many posts are there?" }],
@@ -146,6 +177,12 @@ sheet.tool = "eraser";
 /** The hand moves the sheet and writes nothing. */
 sheet.tool = "hand";
 sheet.task = posts;
+/** A task on a widget: the widget's kind and scene, and the widget's state as its answer. */
+sheet.task = {
+  ...posts,
+  widget: { kind: "cards", scene_schema: 1, scene: { cards: ["A", "B"] } },
+  items: [{ answer_slots: [{ binding: "widget" }] }],
+};
 sheet.task = { ...posts, canvas: { kind: "handwriting_sheet", grid: "dots", grid_step: 40 } };
 sheet.task = {
   id: "tables-1",
@@ -186,7 +223,7 @@ sheet.marks = {
 };
 /**
  * Which answer slots the strokes fill, per item, per slot: a workbook's boxes, or a sheet's one
- * answer anywhere or the whole sheet; null for a sheet of choices or with no task.
+ * answer anywhere; null for a sheet of choices or with no task.
  */
 export const filled: Filled | null = sheet.filled;
 export const first: boolean | undefined = sheet.filled?.[0]?.[0];
@@ -229,12 +266,117 @@ sheet.optionVerdicts = ["not_yet", null, "correct"];
 export const judged: readonly (OptionVerdict | null)[] = sheet.optionVerdicts;
 sheet.optionChecking = true;
 export const checking: boolean = sheet.optionChecking;
+sheet.optionTries = { state: "last", tries: 2, line: "One more try — the last one" };
+export const tries: spec.OptionTries | undefined = sheet.optionTries;
 sheet.addEventListener("optiontap", (event: OptionTapEvent) => event.detail.option);
+/**
+ * A module's widget on the tracing paper of a task of a module: its state and its failure told by
+ * events, its handles called in a batch, its step's view and who takes the pointers set by the step.
+ */
+const bundle: WidgetBundle = {
+  kind: "cards",
+  kind_version: "1.0",
+  protocol: "1.3",
+  digest: "sha256:00",
+  script: "'sha256-0'",
+  style: "'sha256-0'",
+};
+const segmentWidget: Widget = {
+  src: "https://widgets.example/cards.html",
+  bundle,
+  segment: { scenes: { start: {} }, steps: [{ scene: "start", moves: [] }] },
+  seed: "7",
+};
+sheet.widget = segmentWidget;
+sheet.widgetMode = "grown_up";
+sheet.widgetView = { step: 0 };
+sheet.widgetActive = true;
+export const widgetStatus: WidgetStatus | undefined = sheet.widgetStatus;
+export const resumeFrom: WidgetResume | undefined = sheet.widget?.resume;
+export const stepLaid: WidgetView | undefined = sheet.widgetView;
+const calls: readonly WidgetCall[] = [{ handle: "show", arguments: { parts: ["A"] } }];
+export const outcomes: Promise<readonly WidgetCallOutcome[]> = sheet.callWidget(calls);
+sheet.closeWidget();
+// A step of a lesson: its picture with the words to mark, its marks judged, its hint shown.
+sheet.paper = {
+  statement,
+  source: "lesson",
+  words: [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } }],
+};
+const marked: spec.MarksVerdict = sheet.checkMarks({
+  places: [{ place: "horns", mark: "mark" }],
+  otherwise: "Mark the sign.",
+});
+export const said: string | undefined = marked.verdict === "not_yet" ? marked.text : undefined;
+export const hinted: Promise<WidgetCallOutcome> = sheet.showHint({ handle: "show", arguments: {} });
+// @ts-expect-error A check names the marks it expects.
+sheet.checkMarks({ otherwise: "Mark the sign." });
+// @ts-expect-error A mark is expected on one place, never on a group.
+sheet.checkMarks({ places: [{ group: ["A", "B"], mark: "loop" }], otherwise: "Circle both." });
+// @ts-expect-error A hint is one call.
+void sheet.showHint(calls);
+// A step of a tap: a tap crosses a card out, and the program rings the one left once right.
+sheet.tapMark = "cross_out";
+export const tapping: "cross_out" | "loop" | "tick" | undefined = sheet.tapMark;
+// A tap of ✓ in a cell turns it to ✗ at the next tap: ✗ is no tap of its own.
+sheet.tapMark = "tick";
+// @ts-expect-error A tap puts a cross, a loop or ✓.
+sheet.tapMark = "cross";
+// Only the cards to sift take a tap: a group names its cards, and a card shown as a clue takes none.
+sheet.tapOn = ["choices"];
+export const tappable: readonly string[] | undefined = sheet.tapOn;
+// @ts-expect-error The parts are a list of IDs.
+sheet.tapOn = "choices";
+export const tapped: spec.MarksVerdict = sheet.checkMarks({
+  places: [{ place: "A", mark: "cross_out" }],
+  tap: "cross_out",
+  lays: [{ place: "B", mark: "loop" }],
+  otherwise: "Cross out A.",
+});
+sheet.tapMark = undefined;
+sheet.tapOn = undefined;
+// The step moves on: its marked words stay lit, its strokes on words go, its marks are fixed.
+export const movedOn: boolean = sheet.keepStep(["horns"]);
+// @ts-expect-error The words kept are their IDs.
+sheet.keepStep("horns");
+sheet.addEventListener("widgetstate", (event: WidgetStateEvent) => {
+  const change: WidgetStateChange = event.detail;
+  return change.version;
+});
+document.addEventListener("widgetfail", (event: WidgetFailEvent) => {
+  const fail: WidgetFail = event.detail;
+  return fail.code;
+});
+// @ts-expect-error widgetStatus is the element's to tell.
+sheet.widgetStatus = "ready";
+// @ts-expect-error The mode is a child's or a grown-up's.
+sheet.widgetMode = "teacher";
 document.addEventListener("optiontap", (event) => {
   const tap: OptionTap = event.detail;
   sheet.chosen = tap.option;
 });
 export const own: Blob | undefined = fromPaper.strokes;
+/** Where the crop of the strokes alone lies on the crop of the work, beside it. */
+export const ownAt: readonly [number, number, number, number] | undefined = fromPaper.strokesBox;
+/** A line marker pressed: app opens the rung's words at its rectangle. */
+sheet.addEventListener("markpress", (event: MarkPressEvent) => {
+  const press: MarkPress = event.detail;
+  return [press.mark, press.rect.x, press.rect.y, press.rect.width, press.rect.height];
+});
+sheet.marks = {
+  submission: fromPaper.submission,
+  marks: [{ kind: "line_marker", at: { box: [400, 100, 480, 600] }, name: "Open the hint" }],
+};
+sheet.marks = {
+  submission: fromPaper.submission,
+  // @ts-expect-error A line marker stands at a box alone.
+  marks: [{ kind: "line_marker", at: { group: "A" }, name: "Open the hint" }],
+};
+sheet.marks = {
+  submission: fromPaper.submission,
+  // @ts-expect-error The wavy line is no kind of a mark.
+  marks: [{ kind: "wavy_line", at: { box: [400, 100, 480, 600] }, name: "Where" }],
+};
 /**
  * The settings of the pen and the eraser, which a penchange tells and the consumer gives back to
  * the next element; undefined changes nothing.

@@ -9,9 +9,9 @@ import { expect, test } from "vitest";
 import { budget } from "../src/core/budget.fixture.ts";
 import {
   asWorkbook,
-  ESSAYS,
   type Json,
   PACKAGE as MODULE_PACKAGE,
+  movedToSeven,
   repackaged,
   TAG,
   taskIn,
@@ -26,7 +26,11 @@ const PACKAGE = fileURLToPath(MODULE_PACKAGE);
 
 /** A package written into a folder of its own: check-board with its view changed, named anew. */
 function packageWith(change: (view: Json) => void, module?: string): string {
-  const [inventory, server] = repackaged(change, module);
+  return packageOf(repackaged(change, module));
+}
+
+/** A package's inventory.json and server.json, written into a folder of their own. */
+function packageOf([inventory, server]: [string, string]): string {
   const folder = temporary("package");
   writeFileSync(join(folder, "inventory.json"), inventory);
   writeFileSync(join(folder, "server.json"), server);
@@ -180,6 +184,21 @@ test("a module's workbook page is drawn as a page, and its digest is the one its
   expect(moduleDigests(pages, ["album"]).lines).toEqual([`album\t${sample.task?.openViewDigest}`]);
 });
 
+test("a package of module format 0.7 is drawn as before, its memo passed over and its task on a widget drawn none of", {
+  timeout: budget(661),
+}, () => {
+  const seven = packageOf(movedToSeven());
+  const folder = temporary("eval");
+  writeModuleSamples(seven, TAG, folder, ["album:701"]);
+  const sample = readSample(readFileSync(join(folder, "synthetic-701.json"), "utf8"));
+  const [line] = moduleDigests(PACKAGE, ["album"]).lines;
+  expect(`album\t${sample.task?.openViewDigest}`).toBe(line);
+  expect(moduleDigests(seven, ["album"]).lines).toEqual([line]);
+  expect(() => writeModuleSamples(seven, TAG, folder, ["on-a-widget:702"])).toThrow(
+    "a task on a widget",
+  );
+});
+
 test("a task the generator draws none of has a digest, but a template or a task not there is named", () => {
   const choice = packageWith((view) => {
     const task = taskIn(view);
@@ -200,17 +219,4 @@ test("a task the generator draws none of has a digest, but a template or a task 
       "no-such-task: novatrail/check-board has no task no-such-task",
     ],
   });
-});
-
-test("an essay has its digest, which the generator draws no sample of", () => {
-  const essays = fileURLToPath(ESSAYS);
-  const { lines, wrong } = moduleDigests(essays, ["weather-shop-1", "a-day-you-remember-1"]);
-  expect(wrong).toEqual([]);
-  expect(lines).toEqual([
-    "weather-shop-1\tsha256:627510b403956275a3e1e9315d153e6a69d7117a9d290d9a664a78fdb470e6d4",
-    "a-day-you-remember-1\tsha256:dc0a30faa03d13ad1c75d888037c5f9d5e2c8263d73c1a68219538722b54cc0a",
-  ]);
-  expect(() => writeModuleSamples(essays, TAG, temporary("eval"), ["weather-shop-1:1"])).toThrow(
-    "weather-shop-1:1: weather-shop-1 is an essay",
-  );
 });

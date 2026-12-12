@@ -27,11 +27,10 @@ function sheetOf(template: Template): SheetTemplate {
   return template;
 }
 
-// Copies of the task examples and the open-view vectors of the module format at spec v0.14.0
-// (spec/format/examples/task/ and spec/format/vectors/open-view/task/): code and tests read nothing
-// of spec/, so a move to a new tag compares them with `git -C spec diff <old> <new> -- format/`.
-// The format is version 0.5, whose examples and vectors of a task are those of 0.4 but for their
-// comments. Each is written as a change to what
+// Copies of the task examples and the open-view vectors of the module format at spec's line 0.31,
+// its version 0.7 (spec/format/examples/task/ and spec/format/vectors/open-view/task/): code and
+// tests read nothing of spec/, so a move to a new tag compares them with
+// `git -C spec diff <old> <new> -- format/`. Each is written as a change to what
 // the examples share, with its keys in their order: a valid example as its open view, as app gets
 // it, and an invalid one with its open fields and the closed field at fault, its other closed
 // fields left as those the examples share.
@@ -51,6 +50,7 @@ const CLOSED = [
   "leak_phrases",
   "template",
   "leading_question",
+  "class",
 ];
 const CLOSED_IN_ITEMS = ["skills", "simpler_case"];
 const CLOSED_IN_SLOTS = ["check"];
@@ -106,6 +106,50 @@ function oneSlot(id: string, text: string, slot: AnswerSlot, grid?: GridKind): T
   return { id, statement: [{ text }], canvas, items: [{ answer_slots: [slot] }] };
 }
 
+/** The task on a widget of the format's examples: four cards, and a choice tapped among them. */
+const CARD_BY_SIGNS: Task = {
+  id: "card-by-signs",
+  statement: [{ text: "Which creature has no horns and no hat? Tap its letter." }],
+  canvas: { kind: "handwriting_sheet" },
+  widget: {
+    kind: "cards",
+    scene_schema: 1,
+    scene: {
+      signs: [
+        {
+          id: "horns",
+          label: "horns",
+          values: [
+            { id: "no", label: "no horns" },
+            { id: "yes", label: "horns" },
+          ],
+        },
+        {
+          id: "hat",
+          label: "hat",
+          values: [
+            { id: "no", label: "no hat" },
+            { id: "yes", label: "a hat" },
+          ],
+        },
+      ],
+      groups: [
+        {
+          id: "cards",
+          cards: [
+            { id: "A", signs: { horns: "yes", hat: "yes" } },
+            { id: "B", signs: { horns: "yes", hat: "no" } },
+            { id: "C", signs: { horns: "no", hat: "yes" } },
+            { id: "D", signs: { horns: "no", hat: "no" } },
+          ],
+        },
+      ],
+      goal: { signs: { horns: "no", hat: "no" } },
+    },
+  },
+  items: [{ answer_slots: [{ binding: "choice", options: ["A", "B", "C", "D"] }] }],
+};
+
 /** A template's line of the workbook to fill in, {first} × [ ] = {product}. */
 const FACTOR_LINE = {
   line: [{ text: "{first} ×" }, { binding: "box" }, { text: "= {product}" }],
@@ -123,12 +167,7 @@ const VALID: Readonly<Record<string, Task>> = {
     "Луч света переходит из воздуха в стекло с показателем преломления 1,5. В воздухе свет проходит 300 тысяч км/с. Сколько тысяч км/с он проходит в стекле?",
     { binding: "anywhere" },
   ),
-  "best-first-sentence": oneSlot(
-    "best-first-sentence-1",
-    "Which first sentence makes a reader want to go on?",
-    { binding: "choice", options: FIRST_SENTENCES },
-    "lines",
-  ),
+  "card-by-signs": CARD_BY_SIGNS,
   "divisible-by-3-and-4": {
     id: "divisible-by-3-and-4-1",
     statement: [{ text: "Write a number from 1 to 50 that divides by 3 and by 4." }],
@@ -152,18 +191,6 @@ const VALID: Readonly<Record<string, Task>> = {
       },
     ],
   },
-  "essay-about-yourself": oneSlot(
-    "a-day-you-remember-1",
-    "Write a short essay about a day of your life that you remember well.",
-    { binding: "sheet" },
-    "lines",
-  ),
-  essay: oneSlot(
-    "undiscovered-island-1",
-    "Imagine an island that nobody has found yet. Write a short essay about your first morning there.",
-    { binding: "sheet" },
-    "lines",
-  ),
   "even-or-odd": oneSlot(
     "sum-even-or-odd-1",
     "Kate adds up the numbers from 1 to 9. Is the sum even or odd? Write even or odd.",
@@ -224,6 +251,21 @@ const VALID: Readonly<Record<string, Task>> = {
     ],
     unknown: "How many rabbits there are.",
     canvas: SQUARES,
+    items: ANYWHERE,
+  },
+  "hops-to-the-flag": {
+    id: "hops-to-the-flag",
+    statement: [
+      {
+        text: "The frog jumps 3 places forward or 1 place back. How few jumps take it from the stone to the flag?",
+      },
+    ],
+    canvas: { kind: "handwriting_sheet" },
+    widget: {
+      kind: "line",
+      scene_schema: 1,
+      scene: { places: 8, start: 0, hops: [3, -1], goal: { at: 5, fewest: true } },
+    },
     items: ANYWHERE,
   },
   ladder: {
@@ -305,16 +347,11 @@ const VALID: Readonly<Record<string, Task>> = {
 const zones = VALID["zones-and-picture"] as Task;
 const OPEN_VIEWS: Readonly<Record<string, Task>> = {
   "answer-anywhere": oneSlot("gaps-ladder-1", LADDER, { binding: "anywhere" }, "squares"),
+  "class-closed": oneSlot("gaps-ladder-1", LADDER, { binding: "anywhere" }, "squares"),
   "choice-for-adults": oneSlot(
     "a-day-you-remember-1",
     "Which first sentence makes a reader want to go on?",
     { binding: "choice", options: FIRST_SENTENCES.slice(0, 2) },
-    "lines",
-  ),
-  "essay-rubric-closed": oneSlot(
-    "undiscovered-island-1",
-    "Imagine an island that nobody has found yet. Write a short essay about your first morning there, in paragraphs.",
-    { binding: "sheet" },
     "lines",
   ),
   "hints-closed": {
@@ -324,6 +361,7 @@ const OPEN_VIEWS: Readonly<Record<string, Task>> = {
     canvas: { kind: "handwriting_sheet" },
     items: ANYWHERE,
   },
+  "on-a-widget": CARD_BY_SIGNS,
   "template-closed": VALID["missing-factor"] as Task,
   "workbook-lines": {
     id: "tables-page",
@@ -372,6 +410,20 @@ const EIGHT = { kind: "number", key: "8" };
 /** A solver's program that finds the missing factor. */
 const FACTOR = 'def solve(numbers):\n    return {"factor": numbers["product"] // numbers["a"]}\n';
 
+/** A task's widget for the invalid examples on a widget: two cards, and the one to pick. */
+const CARDS = { kind: "cards", scene_schema: 1, scene: { cards: ["A", "B"], goal: { pick: "A" } } };
+/** A choice among the two cards whose option keys say which card each option stands for. */
+const KEYED = {
+  kind: "choice",
+  key: "A",
+  option_keys: [
+    { option: "A", key: ["A"] },
+    { option: "B", key: ["B"] },
+  ],
+};
+/** The predicate of a state that the card to pick is picked. */
+const PICKED = 'state["picked"] == scene["goal"]["pick"]';
+
 /**
  * The invalid examples: the name, the place their first line names, `# error: <keyword> at
  * <place>`, and what they change in RUNGS and RUNG_SKILLS.
@@ -415,6 +467,20 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     "#/items/0/answer_slots/0/options",
     { items: [{ answer_slots: [{ binding: "choice", options: ["7"] }] }] },
   ],
+  [
+    "choice-on-a-widget-without-option-keys",
+    "#",
+    {
+      widget: CARDS,
+      items: [
+        {
+          answer_slots: [
+            { binding: "choice", options: ["A", "B"], check: { kind: "choice", key: "A" } },
+          ],
+        },
+      ],
+    },
+  ],
   ["difficulty-six", "#/difficulty", { difficulty: 6 }],
   [
     "domain-past-the-integers",
@@ -455,7 +521,7 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     {
       skills: {
         primary: ["counting-gaps"],
-        supporting: ["novatrail/olympiad-math/skill/time-calendar"],
+        supporting: ["example/number-puzzles/skill/time-calendar"],
       },
     },
   ],
@@ -539,9 +605,36 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   ["no-primary-skill", "#/skills", { skills: { supporting: ["time-calendar"] } }],
   ["no-solution", "#", { id: "gaps-ladder-1", solution: undefined }],
   [
-    "number-on-the-whole-sheet",
-    "#/items/0/answer_slots/0/check/kind",
-    { items: [{ answer_slots: [{ binding: "sheet", check: SEVEN }] }], solution: undefined },
+    "one-hundred-items",
+    "#/items",
+    {
+      canvas: WORKBOOK,
+      items: Array.from({ length: 100 }, (_, i) => ({
+        line: [
+          { text: `${i + 1} + 1 =` },
+          { binding: "box", check: { kind: "number", key: `${i + 2}` } },
+        ],
+      })),
+    },
+  ],
+  [
+    "option-keys-on-a-box",
+    "#",
+    missing({
+      kind: "choice",
+      options: ["<", ">", "="],
+      key: "<",
+      option_keys: [
+        { option: "<", key: -1 },
+        { option: ">", key: 1 },
+        { option: "=", key: 0 },
+      ],
+    }),
+  ],
+  [
+    "option-keys-without-a-widget",
+    "#",
+    { items: [{ answer_slots: [{ binding: "choice", options: ["A", "B"], check: KEYED }] }] },
   ],
   [
     "options-in-a-chosen-check",
@@ -612,25 +705,6 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     },
   ],
   [
-    "rubric-in-a-box",
-    "#/items/0/line/1/check/kind",
-    missing({ kind: "rubric", criteria: [{ text: "The number is written neatly." }] }),
-  ],
-  [
-    "rubric-without-criteria",
-    "#/items/0/answer_slots/0/check",
-    {
-      statement: [
-        {
-          text: "Write a short essay about your first morning on an island that nobody has found yet.",
-        },
-      ],
-      canvas: { kind: "handwriting_sheet", grid: "lines" },
-      items: [{ answer_slots: [{ binding: "sheet", check: { kind: "rubric" } }] }],
-      solution: undefined,
-    },
-  ],
-  [
     "solver-program-too-long",
     "#/template/solver/program",
     templated(
@@ -674,6 +748,29 @@ const INVALID: readonly (readonly [string, string, object])[] = [
       statement: [
         { text: "Listen, and count the rings of the bell." },
         { ...CLOCK, picture: "sounds/bell.mp3", alt: "A bell rings." },
+      ],
+    },
+  ],
+  [
+    "state-with-a-key",
+    "#/items/0/answer_slots/0/check",
+    {
+      widget: CARDS,
+      items: [
+        {
+          answer_slots: [
+            { binding: "widget", check: { kind: "state", key: "A", predicate: PICKED } },
+          ],
+        },
+      ],
+    },
+  ],
+  [
+    "state-without-a-widget",
+    "#",
+    {
+      items: [
+        { answer_slots: [{ binding: "widget", check: { kind: "state", predicate: PICKED } }] },
       ],
     },
   ],
@@ -761,6 +858,33 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     },
   ],
   [
+    "two-items-on-a-widget",
+    "#/items",
+    {
+      widget: CARDS,
+      items: [1, 2].map(() => ({
+        answer_slots: [{ binding: "choice", options: ["A", "B"], check: KEYED }],
+      })),
+    },
+  ],
+  [
+    "widget-on-the-workbook",
+    "#",
+    {
+      canvas: WORKBOOK,
+      widget: CARDS,
+      items: [{ line: [{ binding: "box", check: { kind: "number", key: "1" } }] }],
+    },
+  ],
+  [
+    "widget-without-a-scene",
+    "#/widget",
+    {
+      widget: { kind: "cards", scene_schema: 1 },
+      items: [{ answer_slots: [{ binding: "choice", options: ["A", "B"], check: KEYED }] }],
+    },
+  ],
+  [
     "written-choice-without-options",
     "#/items/0/line/1/check",
     {
@@ -783,6 +907,24 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     { items: [{ answer_slots: [{ binding: "zone", zone: { ...ZONE, cells: 8 } }] }] },
   ],
   [
+    "zone-on-a-widget",
+    "#",
+    {
+      widget: CARDS,
+      items: [
+        {
+          answer_slots: [
+            {
+              binding: "zone",
+              zone: { left: 100, top: 1100, width: 200, height: 150 },
+              check: { kind: "number", key: "2" },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  [
     "zone-without-rectangle",
     "#/items/0/answer_slots/0",
     { items: [{ answer_slots: [{ binding: "zone" }] }] },
@@ -791,14 +933,18 @@ const INVALID: readonly (readonly [string, string, object])[] = [
 
 /**
  * The invalid examples whose place is open but whose fault is not: the check of a box or an answer
- * slot left out, or one on a piece of a line's text, and the solution left out. The open view
- * leaves all of them out, and what the element gets is a task.
+ * slot left out, one on a piece of a line's text, the option keys of a choice missing on a widget
+ * or given off one, and the solution left out. The open view leaves all of them out, and what the
+ * element gets is a task.
  */
 const CLOSED_FAULTS = [
   "box-without-a-key",
   "check-on-a-piece-of-text",
+  "choice-on-a-widget-without-option-keys",
   "item-without-a-key",
   "no-solution",
+  "option-keys-on-a-box",
+  "option-keys-without-a-widget",
 ];
 
 /** Whether an example's fault is in a closed field: at its place, under it, or among CLOSED_FAULTS. */
@@ -829,7 +975,7 @@ function openOf(task: object): Record<string, unknown> {
 }
 
 test("the open view of every valid example and open-view vector of the format is a task: a copy of it", () => {
-  expect(EVERY).toHaveLength(18 + 7);
+  expect(EVERY).toHaveLength(17 + 8);
   for (const [name, task] of EVERY) {
     expect(taskOf(task), name).toStrictEqual(task);
     expect(taskOf(task), name).not.toBe(task);
@@ -862,8 +1008,8 @@ test("an invalid example of the format is a TypeError at the place its first lin
     expect(under(message, pathOf(place, "task")), `${name}: ${message}`).toBe(true);
     refused++;
   }
-  expect(INVALID).toHaveLength(59);
-  expect(refused).toBe(19);
+  expect(INVALID).toHaveLength(66);
+  expect(refused).toBe(25);
 });
 
 test("a task with its closed fields is no open view: a TypeError at the first of them", () => {
@@ -930,24 +1076,60 @@ test("the names of the provisional type are no fields of the format's: a TypeErr
   for (const [value, message] of wrong) expect(() => taskOf(value)).toThrow(message);
 });
 
-test("a task's one answer anywhere on the sheet or the whole sheet is the sheet's to fill; choices, zones and a workbook's lines are not", () => {
+test("a task's one answer anywhere on the sheet is the sheet's to fill; choices, zones and a workbook's lines are not", () => {
   const whole = EVERY.filter(([, task]) => wholeSheet(taskOf(task))).map(([name]) => name);
   expect(whole).toEqual([
     "anchor-among-supporting-skills",
     "divisible-by-3-and-4",
-    "essay-about-yourself",
-    "essay",
     "heads-and-legs",
     "heads-and-legs-template",
+    "hops-to-the-flag",
     "ladder",
     "minutes-past-the-hour",
     "number-thought-of-template",
     "who-is-shorter",
     "answer-anywhere",
-    "essay-rubric-closed",
+    "class-closed",
     "hints-closed",
   ]);
   expect(wholeSheet(undefined)).toBe(false);
+  // The widget's state is the answer of a slot bound to it, which the widget reports: the strokes
+  // on the sheet beside it are no answer.
+  const state = { ...CARD_BY_SIGNS, items: [{ answer_slots: [{ binding: "widget" }] }] };
+  expect(wholeSheet(taskOf(state))).toBe(false);
+  expect(sheetOf(templateOf(taskOf(state))).grid).toEqual({ kind: "squares", step: 50 });
+});
+
+test("a task on a widget keeps its widget as given, its scene any JSON, and stands on a sheet of one item", () => {
+  const scene = { cards: ["A", "B"], seen: null, at: 0, open: true, nested: [[{ deep: "x" }]] };
+  const widget = { kind: "cards_2", scene_schema: 0, scene };
+  const state = { ...CARD_BY_SIGNS, widget, items: [{ answer_slots: [{ binding: "widget" }] }] };
+  expect(taskOf(state)).toStrictEqual(state);
+  // The scene checked is the element's own copy: the consumer's object changed later is not it.
+  const checked = taskOf(state) as SheetTask;
+  expect(checked.widget?.scene).not.toBe(scene);
+  scene.cards.push("C");
+  expect(checked.widget?.scene).toStrictEqual({ ...scene, cards: ["A", "B"] });
+  for (const scene of ["one", 7, false, null, []]) {
+    expect(taskOf({ ...state, widget: { ...widget, scene } }), String(scene)).toStrictEqual({
+      ...state,
+      widget: { ...widget, scene },
+    });
+  }
+  // A choice or an answer anywhere beside the widget: the one item, of one answer slot or more.
+  const choices = {
+    ...CARD_BY_SIGNS,
+    items: [
+      {
+        answer_slots: [
+          { binding: "choice", options: ["A", "B"] },
+          { binding: "choice", options: ["C", "D"] },
+        ],
+      },
+    ],
+  };
+  expect(taskOf(choices)).toStrictEqual(choices);
+  expect(taskOf(sheetTask())).not.toHaveProperty("widget");
 });
 
 test("what the sheet shows of a task: its grid, its statement and its tools; a choice and an item's text pass", () => {
@@ -960,15 +1142,8 @@ test("what the sheet shows of a task: its grid, its statement and its tools; a c
     ],
     tools: ["pen", "eraser"],
   });
-  for (const name of [
-    "anchor-among-supporting-skills",
-    "best-first-sentence",
-    "essay",
-    "essay-about-yourself",
-  ]) {
-    expect(() => templateOf(taskOf(VALID[name])), name).not.toThrow();
-  }
-  expect(sheetOf(templateOf(taskOf(VALID["best-first-sentence"]))).grid).toEqual({
+  expect(() => templateOf(taskOf(VALID["anchor-among-supporting-skills"]))).not.toThrow();
+  expect(sheetOf(templateOf(taskOf(OPEN_VIEWS["choice-for-adults"]))).grid).toEqual({
     kind: "lines",
     step: 50,
   });
@@ -1252,6 +1427,10 @@ test("a value that is no open view of a task is a TypeError that names its field
       lineOf({ text: "" }, { binding: "box" }),
       /^task\.items\[0\]\.line\[0\]\.text: a piece of the line's text/,
     ],
+    // A task's widget: closed, its kind a name in snake_case, its schema's major version from 0 to
+    // 9999, its scene a JSON value; it stands on a sheet, of one item bound anywhere, by a choice or
+    // to its state, and only it has an answer slot bound to a widget's state.
+    ...widgetsWrong(at),
   ];
   for (const [value, message] of wrong) {
     expect(() => taskOf(value)).toThrow(TypeError);
@@ -1262,6 +1441,82 @@ test("a value that is no open view of a task is a TypeError that names its field
     taskOf(part({ picture: `pictures/${"a".repeat(114)}.webp`, alt: "", width: 1, height: 1 })),
   ).toBeDefined();
 });
+
+/** The widgets of tasks the element refuses, each with the TypeError it gives. */
+function widgetsWrong(at: (change: object) => object): [unknown, RegExp][] {
+  const widget = { kind: "cards", scene_schema: 1, scene: { cards: ["A", "B"] } };
+  const on = (change: object, items?: object[]) =>
+    at({ widget: { ...widget, ...change }, ...(items && { items }) });
+  const holed: unknown[] = [1];
+  holed[2] = 3;
+  const deep: unknown[] = [];
+  let inner = deep;
+  for (let i = 0; i < 64; i++) {
+    const next: unknown[] = [];
+    inner.push(next);
+    inner = next;
+  }
+  const choice = { binding: "choice", options: ["A", "B"] };
+  const many = (first: object) => [{ answer_slots: [first] }, { answer_slots: [choice] }];
+  return [
+    [at({ widget: null }), /^task\.widget: an object, not null$/],
+    [on({ seed: "1" }), /^task\.widget\.seed: no field of a task's widget$/],
+    ...["Cards", "cards-2", "2cards", "", "a".repeat(65), 7, undefined].map(
+      (kind): [unknown, RegExp] => [on({ kind }), /^task\.widget\.kind: a widget kind's name/],
+    ),
+    ...[-1, 10000, 1.5, "1", undefined].map((scene_schema): [unknown, RegExp] => [
+      on({ scene_schema }),
+      /^task\.widget\.scene_schema: a whole number from 0 to 9999/,
+    ]),
+    ...[
+      undefined,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      holed,
+      deep,
+      new Date(0),
+      { a: () => 1 },
+    ].map((scene): [unknown, RegExp] => [
+      on({ scene }),
+      /^task\.widget\.scene: the task's scene, a JSON value/,
+    ]),
+    [
+      at({ canvas: { kind: "workbook" }, widget, items: [TIMES] }),
+      /^task\.canvas\.kind: "handwriting_sheet", for a task on a widget stands on a handwriting sheet, not "workbook"$/,
+    ],
+    [
+      on({}, [{ answer_slots: [{ binding: "zone", zone: ZONE }] }]),
+      /^task\.items\[0\]\.answer_slots\[0\]\.binding: "anywhere", "choice" or "widget", for the task stands on a widget, not "zone"$/,
+    ],
+    [
+      at({ items: [{ answer_slots: [{ binding: "sheet" }] }] }),
+      /^task\.items\[0\]\.answer_slots\[0\]\.binding: "anywhere", "zone", "choice" or "widget", not "sheet"$/,
+    ],
+    [
+      at({ items: [{ answer_slots: [{ binding: "widget" }] }] }),
+      /^task\.items\[0\]\.answer_slots\[0\]\.binding: "widget" binds the state of a task's widget, and the task has none$/,
+    ],
+    [on({}, many(choice)), /^task\.items: one item, for a task on a widget has one, not 2$/],
+    [
+      on({}, many({ binding: "widget" })),
+      /^task\.items: one item, for an answer anywhere on the sheet or the widget's state is its task's only answer slot, not 2$/,
+    ],
+    [
+      on({}, [
+        { answer_slots: [{ binding: "widget" }, { binding: "choice", options: ["A", "B"] }] },
+      ]),
+      /^task\.items\[0\]\.answer_slots: one answer slot, for an answer anywhere on the sheet or the widget's state is its task's only one, not 2$/,
+    ],
+    [
+      at({
+        items: Array.from({ length: 100 }, () => ({
+          answer_slots: [{ binding: "zone", zone: ZONE }],
+        })),
+      }),
+      /^task\.items: 99 items at most, not 100$/,
+    ],
+  ];
+}
 
 test("two templates are the same when they show the same, whatever objects they came from", () => {
   const one: SheetTask = sheetTask({

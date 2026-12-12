@@ -13,7 +13,11 @@ import {
   arrive,
   buttonOf,
   consumerButton,
+  GRIP_MS,
   iconOf,
+  paperCrop,
+  pin,
+  placed,
   QUARTERS,
   quarters,
   sameColours,
@@ -21,6 +25,7 @@ import {
   sheetWork,
 } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
+import { Overlay } from "./rings.js";
 
 // The sheet with forced colours, in a browser context that is in the mode from the start:
 // the system's colours stand in for the consumer's theme on the screen, the tutor's frames and a
@@ -139,16 +144,26 @@ test("with forced colours the sheet takes the system's colours, whatever the con
     expect(Math.abs((drawn[i] ?? Number.NaN) - channel)).toBeLessThanOrEqual(3);
   }
 
-  // A frame of the tutor's round the strokes: the system's highlight, not the theme's colour.
+  // A frame of the tutor's round the strokes: the system's highlight, not the theme's colour; and
+  // a line marker under them, outlined and edged in the highlight, with no fill over the print.
   const sent = await sheetWork(element);
   element.marks = {
     submission: sent.submission,
-    marks: [{ kind: "frame", at: { group: "A" }, name: "This line" }],
+    marks: [
+      { kind: "frame", at: { group: "A" }, name: "This line" },
+      { kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: "Open the hint" },
+    ],
   };
   await settle();
   const frame = root?.querySelector(".marks rect");
   if (!frame) throw new Error("no frame drawn");
   expect(getComputedStyle(frame).stroke).toBe(system("Highlight"));
+  const fill = root?.querySelector(".markers .fill");
+  const edge = root?.querySelector(".markers .edge");
+  if (!fill || !edge) throw new Error("no line marker drawn");
+  expect(getComputedStyle(fill).fill).toBe("none");
+  expect(getComputedStyle(fill).stroke).toBe(system("Highlight"));
+  expect(getComputedStyle(edge).stroke).toBe(system("Highlight"));
 
   // The crop for checking is the sheet's own raster, whatever colours the system forces.
   const work = await sheetWork(element);
@@ -408,4 +423,96 @@ test("with forced colours the ring round an option the consumer checks is the sy
   ]).toEqual([system("Highlight"), "3px", "-7px", "1", "none"]);
   expect(getComputedStyle(chosen).borderTopWidth).toBe("1px");
   expect(getComputedStyle(chosen).opacity).toBe("1");
+});
+
+test("with forced colours a marked word and a verdict's ring are the system's highlight, and a hint's outline and its label the colours of links and text", async () => {
+  const { element } = await placed(made, 500);
+  element.paper = {
+    statement: await paperCrop(),
+    source: "lesson",
+    words: [
+      { id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } },
+      { id: "hat", box: { x: 50, y: 10, width: 30, height: 10 } },
+    ],
+  };
+  pin(element);
+  const root = element.shadowRoot;
+  const grip = root?.querySelector<HTMLElement>(".grip");
+  await expect.poll(() => grip?.hidden, { timeout: GRIP_MS }).toBe(false);
+  // Across the word "hat", 200..320 × 40..80 of the paper's units: hat marked, not horns.
+  element.history = [
+    {
+      kind: "write",
+      t: 2,
+      on: "tracing",
+      stroke: {
+        id: 1,
+        kind: "pen",
+        points: [
+          { x: 205, y: 60, t: 1, p: 0.5 },
+          { x: 315, y: 58, t: 2, p: 0.5 },
+        ],
+      },
+    },
+  ];
+  const word = root?.querySelector(".overlay .lit .word");
+  if (!word) throw new Error("no word marked");
+  expect(getComputedStyle(word).stroke).toBe(system("Highlight"));
+  expect(getComputedStyle(word).fill).toBe("none");
+  const verdict = element.checkMarks({
+    places: [{ place: "horns", mark: "mark" }],
+    otherwise: "Mark the sign.",
+  });
+  expect(verdict.verdict).toBe("not_yet");
+  const ring = root?.querySelector(".overlay .ring");
+  if (!ring) throw new Error("no ring");
+  expect(getComputedStyle(ring).stroke).toBe(system("Highlight"));
+  // The outline drawn on the same overlay, as a hint lays it.
+  const overlay = root?.querySelector<SVGGElement>(".overlay");
+  if (!overlay) throw new Error("no overlay");
+  new Overlay(overlay).outline([{ x: 40, y: 40, width: 120, height: 40 }], "Pip shows");
+  const outline = root?.querySelector(".overlay .outline");
+  const text = root?.querySelector(".overlay .pill text");
+  if (!outline || !text) throw new Error("no outline");
+  expect(getComputedStyle(outline).stroke).toBe(system("LinkText"));
+  expect(getComputedStyle(text).fill).toBe(system("CanvasText"));
+  // The program's marks on the parts, as a tap and a right lay them: the ink of the strokes, the
+  // veil of a part crossed out the canvas's.
+  new Overlay(overlay).mark([
+    { box: { x: 40, y: 240, width: 80, height: 60 }, mark: "cross_out" },
+    { box: { x: 160, y: 240, width: 80, height: 60 }, mark: "loop" },
+    { box: { x: 280, y: 240, width: 60, height: 40 }, mark: "tick" },
+  ]);
+  const veil = root?.querySelector(".overlay .program .veil");
+  const cross = root?.querySelector(".overlay .program line");
+  const loop = root?.querySelector(".overlay .program .loop .frame");
+  const tick = root?.querySelector(".overlay .program .tick polyline");
+  if (!veil || !cross || !loop || !tick) throw new Error("no marks of the program");
+  expect(getComputedStyle(veil).fill).toBe(system("Canvas"));
+  expect(getComputedStyle(cross).stroke).toBe(system("CanvasText"));
+  expect(getComputedStyle(loop).stroke).toBe(system("CanvasText"));
+  // The loop hugs its part: a frame 2 units out of its box, clear of the parts beside it.
+  expect([
+    loop.getAttribute("x"),
+    loop.getAttribute("y"),
+    loop.getAttribute("width"),
+    loop.getAttribute("height"),
+  ]).toEqual(["158", "238", "84", "64"]);
+  expect(getComputedStyle(tick).stroke).toBe(system("CanvasText"));
+  // Rings «Not yet» round two cells of a table that touch go inside them and never meet; a ring
+  // round a place with room about it stands its full 5 units out. The row that holds the cells is
+  // no place beside them.
+  const left = { x: 40, y: 400, width: 60, height: 40 };
+  const right = { x: 100, y: 400, width: 60, height: 40 };
+  const far = { x: 300, y: 400, width: 60, height: 40 };
+  const row = { x: 40, y: 400, width: 120, height: 40 };
+  new Overlay(overlay).ring([left, right, far], [row, left, right, far]);
+  const rings = [...(root?.querySelectorAll(".overlay .ring") ?? [])]
+    .slice(-3)
+    .map((ring) => ["x", "width"].map((name) => Number(ring.getAttribute(name))));
+  expect(rings).toEqual([
+    [41.75, 56.5],
+    [101.75, 56.5],
+    [295, 70],
+  ]);
 });

@@ -218,7 +218,7 @@ function example(given: WorkedExample, images = 0, actions = false) {
 }
 
 /** A task from paper on a new element, its tracing paper read, a stroke on it, and the tutor's
- * verdict and wavy line over it. */
+ * verdict over it and its line marker under it. */
 async function fromPaper(made: HTMLElement[]) {
   const { element, root, canvas, view } = await placed(made, 400);
   element.paper = { statement: await paperCrop() };
@@ -233,7 +233,11 @@ async function fromPaper(made: HTMLElement[]) {
     submission: work.submission,
     marks: [
       { kind: "verdict", at: { box: [0, 0, 400, 300] }, correct: true, name: "Task 1: right" },
-      { kind: "wavy_line", at: { box: [500, 0, 900, 300] }, name: "Where the mistake is" },
+      {
+        kind: "line_marker",
+        at: { box: [500, 0, 900, 300] },
+        name: "Where the mistake is. Open the hint",
+      },
     ],
   };
   await settle();
@@ -243,8 +247,9 @@ async function fromPaper(made: HTMLElement[]) {
 /**
  * A task of a module on a new element, its options under its picture, shown by their button
  * unless `shut`, the second chosen, judged by `verdicts` if any, and checked if `checking`, the
- * pulse of its ring held at that time, its options' letters the consumer's `letters` if any, and a
- * stroke on the paper over its picture.
+ * pulse of its ring held at that time, its options' letters the consumer's `letters` if any, on
+ * the last answer by `tries` if any, the options left four, and a stroke on the paper over its
+ * picture.
  */
 async function fromModule(
   made: HTMLElement[],
@@ -253,11 +258,13 @@ async function fromModule(
     verdicts,
     checking,
     letters,
+    tries,
   }: {
     shut?: boolean;
     verdicts?: readonly ("correct" | "not_yet" | null)[];
     checking?: number;
     letters?: string;
+    tries?: "last" | "spent";
   } = {},
 ) {
   const { element, root, canvas, view } = await placed(made, 400);
@@ -265,7 +272,10 @@ async function fromModule(
   element.paper = {
     statement: await paperCrop(),
     source: "module",
-    options: ["December", "January", "February", "September", "November"],
+    options:
+      tries === undefined
+        ? ["December", "January", "February", "September", "November"]
+        : ["September", "November", "December", "February"],
   };
   await expect
     .poll(() => root.querySelector<HTMLElement>(".grip")?.hidden, { timeout: GRIP_MS })
@@ -273,6 +283,13 @@ async function fromModule(
   if (!shut) root.querySelector<HTMLButtonElement>(".tracing-choices .reveal")?.click();
   element.chosen = 1;
   if (verdicts !== undefined) element.optionVerdicts = verdicts;
+  if (tries !== undefined) {
+    element.optionTries = {
+      state: tries,
+      tries: 2,
+      line: tries === "last" ? "One more try — the last one" : "No tries left",
+    };
+  }
   element.optionChecking = checking !== undefined;
   if (checking !== undefined) {
     for (const pulse of root.getAnimations()) {
@@ -320,11 +337,17 @@ export const KINDS: readonly Kind[] = [
     incomplete: WORKBOOK_INCOMPLETE,
   },
   {
-    name: "marks on a sheet",
+    name: "marks on a sheet, a frame and a line marker",
     put: async (made) => {
       const element = await written(made);
       const { submission } = await sheetWork(element);
-      element.marks = { submission, marks: [{ kind: "frame", at: { group: "A" }, name: "This" }] };
+      element.marks = {
+        submission,
+        marks: [
+          { kind: "frame", at: { group: "A" }, name: "This" },
+          { kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: "Open the hint" },
+        ],
+      };
       await settle();
       return element;
     },
@@ -348,7 +371,7 @@ export const KINDS: readonly Kind[] = [
     incomplete: WORKBOOK_INCOMPLETE,
   },
   {
-    name: "a task from paper, with a stroke, a verdict and a wavy line",
+    name: "a task from paper, with a stroke, a verdict and a line marker",
     put: fromPaper,
     incomplete: [],
   },
@@ -380,6 +403,16 @@ export const KINDS: readonly Kind[] = [
   {
     name: "a task of a module with its options judged, one not yet, then one correct",
     put: (made) => fromModule(made, { verdicts: ["not_yet", "correct", null, null, null] }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module on its last answer, the band blue under its pips and words",
+    put: (made) => fromModule(made, { tries: "last", verdicts: [null, null, null, null] }),
+    incomplete: [],
+  },
+  {
+    name: "a task of a module with its answers used up, the band grey, the second wrong struck out",
+    put: (made) => fromModule(made, { tries: "spent", verdicts: [null, "not_yet", null, null] }),
     incomplete: [],
   },
   {

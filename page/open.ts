@@ -64,7 +64,6 @@ export interface MarkupShown {
   readonly notes: readonly Field[];
   readonly parts: readonly PartShown[];
   readonly firstError?: string;
-  readonly marks: readonly Field[];
 }
 
 /** What the page shows of a sample. */
@@ -274,7 +273,7 @@ function taskOf(sample: Sample): Field[] {
   return fields;
 }
 
-/** The markup in words: the truth of each answer slot, the notes, the parts or the marks. */
+/** The markup in words: the truth of each answer slot, the notes and the parts. */
 function markupOf(markup: NonNullable<Sample["markup"]>): MarkupShown {
   const truth = (markup.truth?.answerSlots ?? []).map(({ answerSlot, read }) => ({
     name: OPEN.slot(slotOf(answerSlot)),
@@ -300,19 +299,11 @@ function markupOf(markup: NonNullable<Sample["markup"]>): MarkupShown {
         }))
       : [];
   const firstError = writing.case === "parts" ? writing.value.firstError : undefined;
-  const marks =
-    writing.case === "marks"
-      ? writing.value.marks.map(({ criterion, met }) => ({
-          name: OPEN.criterion(criterion),
-          value: met ? OPEN.met : OPEN.notMet,
-        }))
-      : [];
   return {
     truth,
     notes,
     parts,
     ...(firstError === undefined ? {} : { firstError: OPEN.firstErrorAt(firstError) }),
-    marks,
   };
 }
 

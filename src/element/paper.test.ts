@@ -13,6 +13,7 @@ import {
   GRIP_MS,
   paperCrop,
   pin,
+  screenshot,
   settle,
   upgraded,
 } from "./pointer.fixture.js";
@@ -950,35 +951,91 @@ test("takes the marks of a work whose strokes on the tracing paper were copied a
   expect(root.querySelectorAll(".marks g[role=img]")).toHaveLength(1);
 });
 
-test("draws the wavy line of «Show where» under its place, over its halo, by its name, with no violation", async () => {
+test("draws the line marker of «Show where» under the strokes its box takes, or at its box where it takes none, a button by its name, with no violation", async () => {
   const { element, root, canvas, view } = await paper();
   write(canvas, view, [300, 100], [320, 140]);
   const work = (await element.exportWork()) as ExportedPaper | null;
   if (work === null || !("statement" in work)) throw new Error("no work of a task from paper");
-  const name = "Tutor's mark: where the mistake is";
+  const name = "Tutor's mark: where the mistake is. Open the hint";
   element.marks = {
     submission: work.submission,
-    marks: [{ kind: "wavy_line", at: { box: [0, 0, 1000, 1000] }, name }],
+    marks: [
+      { kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name },
+      // Where no stroke is: the mistake may be the photo's ink.
+      { kind: "line_marker", at: { box: [0, 900, 100, 1000] }, name: `${name} 2` },
+    ],
   };
   await settle();
-  const lines = [...root.querySelectorAll<SVGGElement>(".marks g.wavy[role=img]")];
-  expect(lines.map((line) => line.getAttribute("aria-label"))).toEqual([name]);
-  const [line] = lines;
-  if (!line) throw new Error("no wavy line");
-  expect(line.getAttribute("display")).toBeNull();
-  const [glow, stroke] = [...line.querySelectorAll("path")];
-  expect(glow?.getAttribute("class")).toBe("glow");
-  expect(stroke?.getAttribute("d")).toMatch(/^M[\d.]+ [\d.]+( Q[\d.]+ [\d.]+ [\d.]+ [\d.]+)+$/);
-  expect(stroke?.getAttribute("d")).toBe(glow?.getAttribute("d"));
-  expect(getComputedStyle(stroke as Element).stroke).toBe("rgb(232, 89, 12)");
+  const markers = [...root.querySelectorAll<SVGGElement>("svg.markers g.marker[role=button]")];
+  expect(markers.map((marker) => marker.getAttribute("aria-label"))).toEqual([name, `${name} 2`]);
+  const [taken, none] = probe(element).marks;
+  expect(taken?.ids).toEqual([1]);
+  expect(none?.ids).toEqual([]);
+  for (const marker of markers) expect(marker.getAttribute("display")).toBeNull();
+  // Over the tracing paper, under the ink.
+  const layer = root.querySelector("svg.markers");
+  const paperLayer = root.querySelector("svg.tracing");
+  if (!layer || !paperLayer) throw new Error("no layers");
+  expect(paperLayer.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(layer.compareDocumentPosition(canvas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await axeOf(element);
-  // A sheet that is no task from paper takes none.
+  // A wavy line is no mark.
   expect(() => {
     element.marks = {
       submission: work.submission,
-      marks: [{ kind: "wavy_line", at: { group: "A" }, name }],
+      marks: [{ kind: "wavy_line", at: { box: [0, 0, 1000, 1000] }, name }],
     } as never;
-  }).toThrow(/a box alone/);
+  }).toThrow(/not "wavy_line"/);
+});
+
+test("a line marker over the tracing paper lets its print show: a dark pixel of the print under its band stays dark", async () => {
+  const { element, root, canvas } = await paper();
+  const image = root.querySelector(".tracing image");
+  if (!image) throw new Error("no picture of the crop");
+  // The darkest pixel of the crop's picture on the screen, on its black bar.
+  const picture = image.getBoundingClientRect();
+  const host = element.getBoundingClientRect();
+  const before = await screenshot(element);
+  let bar = { x: 0, y: 0, dark: Number.POSITIVE_INFINITY };
+  for (let y = picture.top + 2; y < picture.bottom - 2; y += 2) {
+    for (let x = picture.left + 2; x < picture.right - 2; x += 2) {
+      const dark = Math.max(...before(x - host.left, y - host.top));
+      if (dark < bar.dark) bar = { x, y, dark };
+    }
+  }
+  expect(bar.dark).toBeLessThan(60);
+  // A level stroke 12 CSS px above it, clear of it: the marker's band, 44 px high about the
+  // stroke, lies over it.
+  const send = (type: string, x: number, init: PointerEventInit) =>
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        bubbles: true,
+        clientX: x,
+        clientY: bar.y - 12,
+        ...init,
+      }),
+    );
+  send("pointerdown", bar.x - 20, { button: 0, buttons: 1, pressure: 0.5 });
+  send("pointermove", bar.x, { buttons: 1, pressure: 0.5 });
+  send("pointermove", bar.x + 20, { buttons: 1, pressure: 0.5 });
+  send("pointerup", bar.x + 20, { button: 0, buttons: 0 });
+  await settle();
+  const work = (await element.exportWork()) as ExportedPaper | null;
+  if (work === null || !("statement" in work)) throw new Error("no work of a task from paper");
+  element.marks = {
+    submission: work.submission,
+    marks: [{ kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: "Open the hint" }],
+  };
+  await settle();
+  const marker = root.querySelector("svg.markers g.marker")?.getBoundingClientRect();
+  if (!marker) throw new Error("no line marker");
+  expect(bar.x > marker.left && bar.x < marker.right).toBe(true);
+  expect(bar.y > marker.top && bar.y < marker.bottom).toBe(true);
+  const after = (await screenshot(element))(bar.x - host.left, bar.y - host.top);
+  expect(Math.max(...after)).toBeLessThan(60);
 });
 
 test("takes no worked example while it shows a paper, nor a paper while it shows a task or an example, and the same paper or no state changes nothing", async () => {

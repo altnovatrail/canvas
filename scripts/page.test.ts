@@ -36,17 +36,27 @@ import {
   textsFor,
 } from "./page.ts";
 
-/** The banks of tutor's file in tasks/, which the build offers whole. */
+/** The banks of tutor's file in tasks/, as the build offers them: every task but one bound to the
+ * whole sheet, and no bank left with none. */
 const BANKS = (
   JSON.parse(readFileSync(join("tasks", TUTOR_FILE.name), "utf8")) as {
-    banks: { bank: string; tasks: { id: string }[] }[];
+    banks: {
+      bank: string;
+      tasks: { id: string; items: { answer_slots?: { binding: string }[] }[] }[];
+    }[];
   }
-).banks;
+).banks
+  .map(({ bank, tasks }) => ({
+    bank,
+    tasks: tasks.filter(({ items }) =>
+      items.every(({ answer_slots }) => !answer_slots?.some(({ binding }) => binding === "sheet")),
+    ),
+  }))
+  .filter(({ tasks }) => tasks.length > 0);
 /** The IDs of its tasks, by their places in the picker. */
 const IDS = BANKS.flatMap(({ tasks }) => tasks.map(({ id }) => id));
-/** Where the picker holds the first page of a workbook and the first essay, as values. */
+/** Where the picker holds the first page of a workbook, as a value. */
 const WORKBOOK = String(IDS.indexOf("workbook-01"));
-const ESSAY = String(IDS.indexOf("essay-01"));
 
 /** A part of a statement, as the open view holds it. */
 type StatementPart = NonNullable<Parameters<typeof kindOf>[0]["statement"]>[number];
@@ -215,7 +225,7 @@ describe("the builder", () => {
     expect(notices("own", [], "icons")).toContain("NovaTrail canvas — Apache-2.0");
   });
 
-  test("offers every task of the file, an essay by its one slot, and refuses a picture", () => {
+  test("offers every task of the file but one bound to the whole sheet, and refuses a picture", () => {
     const view = (canvas: object) => ({ reference: {}, canvas }) as never;
     const file = (
       statement: { text?: string; picture?: string }[],
@@ -225,7 +235,7 @@ describe("the builder", () => {
           bank: "b.json",
           tasks: [
             { id: "s", statement, items: [{ answer_slots: [{ binding: "anywhere" }] }] },
-            { id: "e", statement: [], items: [{ answer_slots: [{ binding: "sheet" }] }] },
+            { id: "e", statement: [], items: [{ answer_slots: [{ binding: "sheet" as never }] }] },
             { id: "w", statement: [], items: [{ line: [{ binding: "box" }] }] },
           ],
         },
@@ -238,7 +248,6 @@ describe("the builder", () => {
       pageTasksOf(file([{ text: "t" }]), open).map(({ kind, task }) => [kind, task.id]),
     ).toEqual([
       ["sheet", "s"],
-      ["essay", "e"],
       ["workbook", "w"],
     ]);
     expect(() => pageTasksOf(file([{ picture: "p.png" }]), open)).toThrow(
@@ -253,14 +262,13 @@ describe("the builder", () => {
     for (const items of [
       [{ answer_slots: [{ binding: "choice", options: ["1", "2"] }] }],
       [{ answer_slots: [{ binding: "anywhere" }] }, { answer_slots: [{ binding: "anywhere" }] }],
-      [{ answer_slots: [{ binding: "anywhere" }, { binding: "sheet" }] }],
       [],
     ] as const) {
       expect(() => shaped(items)).toThrow("b.json c has not one answer slot");
     }
   });
 
-  test("offers a module's sheets, essays and pages of a workbook with the media they name, and leaves a tapped choice out", () => {
+  test("offers a module's sheets and pages of a workbook with the media they name, and leaves a tapped choice and the whole sheet out", () => {
     const reference = { reference: {}, canvas: { sheet: true } } as never;
     const task = (id: string, binding: string, picture?: string) => ({
       view: {
@@ -283,7 +291,7 @@ describe("the builder", () => {
         {
           module: "a/m",
           version: "1.0.0",
-          manifest: { module_format_version: "0.6" },
+          manifest: { module_format_version: "0.7" },
           tasks: [
             task("s", "anywhere", "p.png"),
             task("c", "choice", "q.png"),
@@ -297,7 +305,6 @@ describe("the builder", () => {
     );
     expect(tasks.map(({ kind, bank, task, module }) => [kind, bank, task.id, module])).toEqual([
       ["sheet", "a/m 1.0.0", "s", "a/m 1.0.0"],
-      ["essay", "a/m 1.0.0", "e", "a/m 1.0.0"],
       ["sheet", "a/m 1.0.0", "t", "a/m 1.0.0"],
     ]);
     // A picture once, and none of a task the page leaves out; a module with no task it takes is not
@@ -305,7 +312,7 @@ describe("the builder", () => {
     expect(asked).toEqual(["a/m 1.0.0 p.png"]);
     expect(modules).toEqual({
       "a/m 1.0.0": {
-        manifest: { module_format_version: "0.6" },
+        manifest: { module_format_version: "0.7" },
         media: { "p.png": { type: "image/png", data: Buffer.from("p.png").toString("base64") } },
       },
     });
@@ -333,6 +340,16 @@ describe("the builder", () => {
     expect(
       kindOf({ id: "w", statement: [], canvas: { kind: "workbook" } as never, items: [] }),
     ).toBe("workbook");
+    // A task on a widget, its one answer anywhere: the page has no panel of the widget to show.
+    const onWidget = {
+      id: "h",
+      statement: [{ text: "How few jumps take the frog to the flag?" }],
+      items: [{ answer_slots: [{ binding: "anywhere" as const }] }],
+    };
+    expect(kindOf(onWidget)).toBe("sheet");
+    expect(
+      kindOf({ ...onWidget, widget: { kind: "line", scene_schema: 1, scene: { places: 8 } } }),
+    ).toBeUndefined();
   });
 
   test("names the modules whose tasks it carries by the license their manifests name, with their notices, and a license text once", () => {
@@ -442,6 +459,8 @@ describe("the file", () => {
     const page = readFileSync(built.path, "utf8");
     expect(built.packages.map(({ name }) => name)).toEqual([
       "@altnovatrail/contracts",
+      // The widget protocol's schemas, which the element's widget host reads messages by.
+      "@altnovatrail/spec",
       "@bufbuild/protobuf",
       "perfect-freehand",
       "quickselect",
@@ -489,13 +508,12 @@ describe("opened from a file", () => {
         ...MODULES.map(({ id, version, tasks }) => [`Модуль ${id} ${version}`, tasks.length]),
       ]);
       const titles = await page.locator("#task option").allTextContents();
-      expect(titles).toHaveLength(56 + 1014);
+      expect(titles).toHaveLength(36 + 1009);
       const at = (id: string) => titles[IDS.indexOf(id)];
-      expect([at("equation-1"), at("grasshopper"), at("workbook-01"), at("essay-01")]).toEqual([
+      expect([at("equation-1"), at("grasshopper"), at("workbook-01")]).toEqual([
         "Лист: equation-1",
         "Лист: grasshopper",
         "Тетрадь: workbook-01",
-        "Сочинение: essay-01",
       ]);
       // The emulators' drivers count the tasks and choose the workbook by these
       // (emulators/watch.ts).
@@ -613,43 +631,6 @@ describe("opened from a file", () => {
       expect(
         await page.evaluate(() => (window as unknown as { violations: string[] }).violations),
       ).toEqual([]);
-    } finally {
-      await context.close();
-    }
-  });
-
-  test("marks an essay up by its text as written, and saves it with no mark of a criterion", {
-    timeout: budget(1_198),
-  }, async () => {
-    const context = await browser.newContext({ acceptDownloads: true });
-    try {
-      const page = await context.newPage();
-      await page.goto(pathToFileURL(built.path).href);
-      await begin(page, "measurement");
-      await page.selectOption("#task", ESSAY);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      // The essay's statement, on its lined sheet.
-      expect(
-        await page.evaluate(() => document.querySelector("novatrail-canvas")?.task?.statement),
-      ).toEqual([{ text: expect.stringContaining("robot that bakes bread") }]);
-      const box = await page.locator("novatrail-canvas").boundingBox();
-      if (!box) throw new Error("the element is not shown");
-      await stroke(page, box, [120, 220], [320, 240]);
-      await page.click("#markup");
-      expect(await page.locator("#form li[data-part]").count()).toBe(0);
-      expect(await page.textContent("#form")).toContain("Оценки критериев ставит организатор");
-      await page.check("#personal");
-      expect(await page.textContent("#lacks")).toContain("текст сочинения");
-      await page.fill('#form textarea[data-field="essay"]', " The Bread Robot\nIt bakes bred. ");
-      const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-      const sample = readSample(readFileSync(await download.path(), "utf8"));
-      expect(sample.task?.task).toBe("essay-01");
-      const read = sample.markup?.truth?.answerSlots[0]?.read;
-      expect(read?.case === "value" && read.value).toBe("The Bread Robot\nIt bakes bred.");
-      expect(sample.markup?.writing).toEqual({
-        case: "marks",
-        value: expect.objectContaining({ marks: [] }),
-      });
     } finally {
       await context.close();
     }
@@ -960,7 +941,6 @@ describe("a sample file opened on the page", () => {
         "module-workbook-eval-set",
         "workbook-child",
         "page-workbook-measurement",
-        "page-essay-measurement",
       ]) {
         const path = join("examples", `${name}.json`);
         const sample = readSample(readFileSync(path, "utf8"));

@@ -72,7 +72,7 @@ function rulesOf(rules: CSSRuleList): CSSStyleRule[] {
 }
 
 test.runIf(devtools)(
-  "the element's style animates nothing but the wait for a reading, an option the consumer checks and a popover of the pen or the eraser as it opens, and those only with no preference for less motion, asks for no smooth scrolling, and its one transition is the canvas's colour, which moves nothing",
+  "the element's style animates nothing but the wait for a reading, an option the consumer checks, a widget's skeleton and a popover of the pen or the eraser as it opens, and those only with no preference for less motion, asks for no smooth scrolling, and its one transition is the canvas's colour, which moves nothing",
   async () => {
     const { root } = await placed(made, 400, undefined, { task: sheetTask() });
     const sheets = root.adoptedStyleSheets;
@@ -81,7 +81,13 @@ test.runIf(devtools)(
     // Its keyframes are the waits' and the popover's alone, and only a query of no preference
     // names them.
     expect(all.filter((rule) => rule instanceof CSSKeyframesRule).map((rule) => rule.name)).toEqual(
-      ["novatrail-scan", "novatrail-spin", "novatrail-checking", "novatrail-pop"],
+      [
+        "novatrail-scan",
+        "novatrail-spin",
+        "novatrail-checking",
+        "novatrail-skeleton",
+        "novatrail-pop",
+      ],
     );
     const waits = all.filter(
       (rule): rule is CSSMediaRule =>
@@ -95,6 +101,7 @@ test.runIf(devtools)(
       ".scan i",
       ".spinner, .tracing-scale .mode.busy::before",
       '.tracing-choices .options button[aria-busy="true"]::after',
+      ".widget-phrase.loading",
       ".pop:not([hidden])",
     ]);
     const rules = sheets.flatMap((sheet) => rulesOf(sheet.cssRules));

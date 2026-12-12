@@ -22,20 +22,17 @@ tutor_tag := "v0.1.71"
 # The release of spec whose file of the legal texts, in tasks/spec-<tag>/, the samples page takes
 # its sets of texts from: the tag spec/ stands on, and LEGAL_FILE's in scripts/legal.ts, which
 # scripts/legal.test.ts holds this to. ci-licenses verifies the file.
-spec_tag := "v0.25.1"
+spec_tag := "v0.31.0"
 legal_file := "legal-3.tar.gz"
 
 # The release of modules whose package of check-board, in tasks/modules-<tag>/, ci-licenses writes
 # synthetic samples of a module's eval set on: ci-licenses verifies the index, and holds the
 # package's inventory to the index's digest of it, as moduleTasksOf holds server.json to the
-# inventory. The package of english-essays beside it, whose essays the tests hold to the
-# digests module-kit gives their open views, is held to the index the same way.
+# inventory.
 modules_tag := "v0.2.23"
 module_id := "novatrail/check-board"
 module_version := "0.3.0"
 module_package := "tasks/modules-" + modules_tag + "/novatrail-check-board-" + module_version
-essays_version := "0.4.0"
-essays_package := "tasks/modules-" + modules_tag + "/novatrail-english-essays-" + essays_version
 
 # The release of modules whose tasks the samples page carries for an eval set, the release of
 # module-kit whose open writes their open views, and the seeds of the templates' instances it
@@ -120,7 +117,6 @@ ci-licenses:
     {{ quote(just_executable()) }} -f spec/justfile sample-check build/synthetic/*.json
     {{ quote(just_executable()) }} -f spec/justfile release-verify modules {{ modules_tag }} tasks/modules-{{ modules_tag }}/module-index.json
     test "sha256:$(sha256sum < {{ module_package }}/inventory.json | cut -d ' ' -f 1)" = "$(node -p 'require("./tasks/modules-{{ modules_tag }}/module-index.json").modules["{{ module_id }}"]["{{ module_version }}"].package_digest')"
-    test "sha256:$(sha256sum < {{ essays_package }}/inventory.json | cut -d ' ' -f 1)" = "$(node -p 'require("./tasks/modules-{{ modules_tag }}/module-index.json").modules["novatrail/english-essays"]["{{ essays_version }}"].package_digest')"
     rm -rf build/synthetic-module
     {{ quote(just_executable()) }} synthetic-module {{ module_package }} {{ modules_tag }} build/synthetic-module album:201 backwards:202 chain-1:203 chain-2:204 equation-1:205 equation-2:206 grasshopper:207 houses:208 pages:209 posts:210 stamps:211 > /dev/null
     {{ quote(just_executable()) }} -f spec/justfile sample-check --eval-set {{ module_id }} build/synthetic-module/*.json
@@ -265,8 +261,8 @@ modules-open mode="check": _install
 # Write the synthetic samples of a module's eval set into a folder — the module's eval/ — one of
 # each <task>:<seed> called, on the package that module-kit build wrote of the module at the commit
 # the samples go into, naming the newest release of modules by its tag. A file of
-# the same seed is written anew only when it is a sample of the same task; a template, a choice, an
-# essay or a zone is refused. Every path is the caller's, from where just was run. It needs neither
+# the same seed is written anew only when it is a sample of the same task; a template, a choice or a
+# zone is refused. Every path is the caller's, from where just was run. It needs neither
 # spec/ nor git nor module-kit: the package's own files, inventory.json and server.json, are enough.
 # It runs the file every release carries, synthetic-module_v<X.Y.Z>.mjs, built here as version
 # 0.0.0, so that what modules runs is what canvas's CI tries.

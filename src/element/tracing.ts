@@ -27,7 +27,9 @@
 // icon a list and no words, and once the learner presses it, in its place, a band across the
 // paper's bottom with the options as white chips, centred in rows that wrap, the one the consumer
 // chose filled with the accent, each the consumer judged green with a tick or orange and struck
-// out, and the rest faded once one is correct. The options stay behind the button till a learner
+// out, and the rest faded once one is correct. On the last answer the consumer gives the options
+// left, and the band turns blue under a line of pips and its words, the options ringed in the
+// accent; once the answers are used up it turns grey, every option faded and none taking a press. The options stay behind the button till a learner
 // asks, so that a guess among them is no shortcut past the work; a new task shuts them again. A judged option
 // tells nothing more, nor does any once one is correct. They are a part of the paper, which grows down to hold them: they move, scale and
 // hide with it, and a press on the paper beside them writes on it. They are laid out at the paper's
@@ -36,7 +38,12 @@
 // the arrow keys among them, as the tool bar's tools; a press, Enter or Space tells the consumer,
 // which holds the choice and gives it back. This module is no entry point of the package.
 
-import type { OptionVerdict, PaperTask, TracingReading } from "@altnovatrail/spec/canvas";
+import type {
+  OptionTries,
+  OptionVerdict,
+  PaperTask,
+  TracingReading,
+} from "@altnovatrail/spec/canvas";
 import { sameItems } from "../core/fields.js";
 import {
   type Gray,
@@ -131,6 +138,8 @@ export const SIGN = Object.freeze({ over: 34, padding: 10, gap: 6, icon: 12 });
 
 /** The ID in the shadow root of the goal's item on the sign, which describes the grip. */
 const GOAL_ID = "tracing-goal";
+/** The ID of the words over the options on the last answer, which describe their group. */
+const TRIES_ID = "tracing-tries";
 
 /** How far above the paper's top its grip and its sign reach, CSS pixels. */
 export const ABOVE = Math.max(GRIP.over, SIGN.over);
@@ -156,10 +165,25 @@ const SMALLEST = 4;
 /** How long the wheel rests before a scale by it is over, ms. */
 const WHEEL_REST = 300;
 
+/**
+ * Where a widget's panel stands: `left` and `top` on the stage, CSS pixels; `by`, the stage's
+ * pixels a unit of the paper; `width`, the paper's width in its units; `top0`, the panel's top on the
+ * paper, in its units.
+ */
+export interface PanelPlace {
+  readonly left: number;
+  readonly top: number;
+  readonly by: number;
+  readonly width: number;
+  readonly top0: number;
+}
+
 /** The crop's picture as the element read it: its size on the sheet and its grey pixels. */
 interface Read {
   readonly size: Size;
   readonly gray: Gray | null;
+  /** The paper's units a pixel of the picture: its size on the sheet over its own. */
+  readonly unit: number;
 }
 
 /** The tracing paper's layer, its grip and the grip's tooltip, and the crop's picture. */
@@ -167,9 +191,19 @@ export class TracingPaper {
   /** The layer, in sheet units by its view box, which says nothing to a screen reader. */
   readonly layer = document.createElementNS(SVG, "svg");
   readonly #image = document.createElementNS(SVG, "image");
-  /** Under the picture, the whole paper: white for a task of a module, nothing for a photo. */
+  /**
+   * Under the picture, the whole paper: white for a task of a module, nothing for a photo. Where a
+   * widget's panel stands, between the picture and the options, the ground leaves it a hole, its
+   * part under the options a rect of its own: the panel lies under the paper's layer.
+   */
   readonly #ground = document.createElementNS(SVG, "rect");
+  readonly #groundBelow = document.createElementNS(SVG, "rect");
   readonly #edge = document.createElementNS(SVG, "rect");
+  /**
+   * Over the picture and a widget's panel, under the strokes: what the element lays on a step of a
+   * lesson, in the paper's units — the rings of a verdict and the outline of a hint.
+   */
+  readonly overlay = document.createElementNS(SVG, "g");
   /** The grip, a button of the stage's own, which takes the pointer as the canvas does. */
   readonly grip = document.createElement("button");
   /** The grip's tooltip, which says what its name says already: a screen reader reads that alone. */
@@ -219,10 +253,16 @@ export class TracingPaper {
   readonly choices = document.createElement("div");
   readonly #reveal = plainButton("options");
   readonly #group = document.createElement("div");
+  /** Over the options on the last answer: a pip for each answer, and the consumer's words. */
+  readonly #head = document.createElement("div");
+  readonly #pips = document.createElement("span");
+  readonly #line = document.createElement("span");
   /** The options' texts, in their order, the one the consumer chose, and what each came to. */
   #options: readonly string[] = [];
   #picked: number | undefined;
   #verdicts: readonly (OptionVerdict | null)[] = [];
+  /** How the band stands on the last answer, as the consumer said: none before it. */
+  #tries: OptionTries | undefined;
   /** The consumer checks the option it chose: till its verdict, no option tells a press. */
   #checking = false;
   /** The learner pressed the button that shows the options. */
@@ -254,6 +294,8 @@ export class TracingPaper {
   #chosen = false;
   #reading: TracingReading | undefined;
   #source: Source = "photo";
+  #unit = 1;
+  #pictured: Blob | undefined;
   #shows: View = "photo";
   /** The learner asked for the statements: they take the crop's place once they come. */
   #asked = false;
@@ -284,10 +326,16 @@ export class TracingPaper {
   #blob: Blob | undefined;
   #url: string | undefined;
   #connected = false;
-  #read: Promise<Read> = Promise.resolve({ size: LARGEST, gray: null });
+  #read: Promise<Read> = Promise.resolve({ size: LARGEST, gray: null, unit: 1 });
   /** The picture's size on the sheet, and the paper's, with its options under the picture. */
   #picture: Size = LARGEST;
   #size: Size = LARGEST;
+  /** The height of a widget's panel under the picture, in the paper's units: 0 without one. */
+  #panelHeight = 0;
+  /** A widget's panel's height at a width of the paper, both in its units; none without a widget. */
+  #panelAt: ((width: number) => number) | undefined;
+  /** Where the panel stood on the stage as the paper was last placed; none while it is out of sight. */
+  #panelPlace: PanelPlace | undefined;
   /** The picture is read, or could not be: till then the paper is neither shown nor written on. */
   #ready = false;
   /** A drag under way: its pointer, where it began on the screen and the paper then. */
@@ -320,8 +368,10 @@ export class TracingPaper {
     this.layer.setAttribute("aria-hidden", "true");
     this.#image.setAttribute("preserveAspectRatio", "none");
     this.#ground.setAttribute("class", "ground");
+    this.#groundBelow.setAttribute("class", "ground");
     this.#edge.setAttribute("class", "edge");
-    this.layer.append(this.#ground, this.#image, this.#edge);
+    this.overlay.setAttribute("class", "overlay");
+    this.layer.append(this.#ground, this.#groundBelow, this.#image, this.#edge, this.overlay);
     this.layer.setAttribute("display", "none");
     this.grip.type = "button";
     this.grip.className = "grip";
@@ -439,7 +489,15 @@ export class TracingPaper {
     this.#group.setAttribute("role", "radiogroup");
     this.#group.hidden = true;
     this.#group.addEventListener("keydown", (event) => this.#arrow(event));
-    this.choices.append(this.#reveal, this.#group);
+    // The pips say nothing a screen reader needs: the words beside them say it, and describe the
+    // group.
+    this.#head.className = "tries";
+    this.#head.id = TRIES_ID;
+    this.#head.hidden = true;
+    this.#pips.className = "pips";
+    this.#pips.setAttribute("aria-hidden", "true");
+    this.#head.append(this.#pips, this.#line);
+    this.choices.append(this.#reveal, this.#head, this.#group);
     this.#laid.observe(this.choices);
     // Escape lets the paper go, and the focus goes back to its grip.
     this.bar.addEventListener("keydown", (event) => {
@@ -448,6 +506,11 @@ export class TracingPaper {
       this.#choose(false);
       this.grip.focus();
     });
+  }
+
+  /** The paper's units a pixel of its picture, once read: 1 till then. */
+  get unit(): number {
+    return this.#unit;
   }
 
   /** The paper's scale, as the element last placed it. */
@@ -479,8 +542,8 @@ export class TracingPaper {
   set source(source: Source) {
     if (source === this.#source) return;
     this.#source = source;
-    this.layer.classList.toggle("module", source === "module");
-    this.#opaque.hidden = source === "module";
+    this.layer.classList.toggle("module", source !== "photo");
+    this.#opaque.hidden = source !== "photo";
     this.#shows = "photo";
     this.#drawn = "";
     this.#showReading();
@@ -568,6 +631,26 @@ export class TracingPaper {
     this.#showVerdicts();
   }
 
+  /**
+   * How the band stands on the last answer, or none: "last" blue under its pips and words, every
+   * option ringed in the accent; "spent" grey, every option faded and none telling a press.
+   */
+  set tries(tries: OptionTries | undefined) {
+    if (tries === this.#tries) return;
+    this.#tries = tries;
+    this.#pips.replaceChildren(
+      ...Array.from({ length: tries?.tries ?? 0 }, (_, n) => {
+        const pip = document.createElement("span");
+        // The first pip is the answer used; on the last answer the one after it is left.
+        pip.className = n === 0 ? "pip used" : "pip";
+        return pip;
+      }),
+    );
+    this.#line.textContent = tries?.line ?? "";
+    this.#showHead();
+    this.#showVerdicts();
+  }
+
   /** The options behind their button again, as a new task from paper comes. */
   shut(): void {
     if (!this.#open) return;
@@ -576,6 +659,15 @@ export class TracingPaper {
     this.#reveal.hidden = false;
     this.#group.hidden = true;
     this.choices.classList.remove("open");
+    this.#showHead();
+  }
+
+  /** The line of pips and words over the options, while they are open on the last answer. */
+  #showHead(): void {
+    const shown = this.#open && this.#tries !== undefined;
+    this.#head.hidden = !shown;
+    write(this.#group, "aria-describedby", shown ? TRIES_ID : null);
+    write(this.choices, "data-tries", this.#tries?.state ?? null);
   }
 
   /**
@@ -624,6 +716,11 @@ export class TracingPaper {
     return this.#ready;
   }
 
+  /** Whether the picture last given is read: a step's next one keeps the paper ready before it. */
+  get pictured(): boolean {
+    return this.#blob !== undefined && this.#pictured === this.#blob;
+  }
+
   /** Whether the options were opened since this was last asked: the paper grew with them. */
   takeOpening(): boolean {
     const opening = this.#opening;
@@ -655,21 +752,33 @@ export class TracingPaper {
    * A crop to lay as the tracing paper, or none. Its picture is read at once; `sized` hears when
    * the paper's size is known.
    */
-  show(blob: Blob | undefined, sized: () => void): void {
+  show(blob: Blob | undefined, sized: () => void, keep = false): void {
     if (blob === this.#blob) return;
     this.#blob = blob;
     this.#sized = sized;
-    this.#picture = LARGEST;
-    this.#resize();
-    this.#ready = false;
-    this.#release();
+    // A step's next picture keeps the one shown till it is read: the paper, its panel and the
+    // strokes on it stay in sight from step to step.
+    const kept = keep && blob !== undefined && this.#ready;
+    if (!kept) {
+      this.#picture = LARGEST;
+      this.#unit = 1;
+      this.#resize();
+      this.#ready = false;
+      this.#release();
+    }
     if (blob === undefined) {
-      this.#read = Promise.resolve({ size: LARGEST, gray: null });
+      this.#read = Promise.resolve({ size: LARGEST, gray: null, unit: 1 });
       return;
     }
-    if (this.#connected) this.#address();
+    if (this.#connected && !kept) this.#address();
     this.#read = readOf(blob).then((read) => {
       if (this.#blob === blob) {
+        if (kept) {
+          this.#release();
+          if (this.#connected) this.#address();
+        }
+        this.#unit = read.unit;
+        this.#pictured = blob;
         // Read once a picture, so that the paper's size and the options' layout agree till the next.
         this.#letters = lettersOf(this.choices);
         this.#across = undefined;
@@ -739,29 +848,41 @@ export class TracingPaper {
     const shown = state !== undefined && !state.hidden && this.#blob !== undefined && this.#ready;
     write(this.layer, "display", shown ? null : "none");
     if (this.grip.hidden === shown) this.grip.hidden = !shown;
-    for (const part of [this.cover, this.sign]) if (part.hidden === shown) part.hidden = !shown;
+    if (this.cover.hidden === shown) this.cover.hidden = !shown;
+    // A step of a lesson shows no sign: the paper is the lesson's, not a task's.
+    const signed = shown && this.#source !== "lesson";
+    if (this.sign.hidden === signed) this.sign.hidden = !signed;
     const offered = shown && this.#options.length > 0;
     if (this.choices.hidden === offered) this.choices.hidden = !offered;
     const chosen = shown && this.#chosen;
     for (const part of [this.frame, this.bar]) if (part.hidden === chosen) part.hidden = !chosen;
     if (!shown) {
+      this.#panelPlace = undefined;
       this.#showTip();
       return;
     }
     const [x, y] = this.#at;
     const width = this.#size.width * scale;
     const height = this.#size.height * scale;
-    // The picture above, and the edge round it and the options under it.
+    // The picture above, the edge round it and the options under it, and between the picture and
+    // the options a widget's panel, which the ground leaves clear.
     const pictured = this.#picture.height * scale;
-    for (const [shape, tall] of [
-      [this.#ground, height],
-      [this.#image, pictured],
-      [this.#edge, height],
+    const paneled = this.#panelHeight * scale;
+    this.overlay.setAttribute("transform", `translate(${x} ${y}) scale(${scale})`);
+    for (const [shape, top, tall] of [
+      [this.#ground, y, this.#panelHeight > 0 ? pictured : height],
+      [
+        this.#groundBelow,
+        y + pictured + paneled,
+        this.#panelHeight > 0 ? height - pictured - paneled : 0,
+      ],
+      [this.#image, y, pictured],
+      [this.#edge, y, height],
     ] as const) {
       write(shape, "x", String(x));
-      write(shape, "y", String(y));
+      write(shape, "y", String(top));
       write(shape, "width", String(width));
-      write(shape, "height", String(tall));
+      write(shape, "height", String(Math.max(tall, 0)));
     }
     const { k } = view;
     const box = {
@@ -770,7 +891,17 @@ export class TracingPaper {
       width: width * k,
       height: height * k,
     };
-    if (offered) this.#placeChoices(box.left, box.top + pictured * k, k * scale);
+    if (offered) this.#placeChoices(box.left, box.top + (pictured + paneled) * k, k * scale);
+    this.#panelPlace =
+      this.#panelAt !== undefined
+        ? Object.freeze({
+            left: box.left,
+            top: box.top + pictured * k,
+            by: k * scale,
+            width: this.#picture.width,
+            top0: this.#picture.height,
+          })
+        : undefined;
     const left = box.left + box.width / 2 - GRIP.width / 2;
     const top = box.top - GRIP.over;
     this.grip.style.transform = `translate(${left}px, ${top}px)`;
@@ -832,13 +963,41 @@ export class TracingPaper {
     this.#showTip();
   }
 
-  /** The paper's size: its picture's, and its options' under it, in their letters' size. */
+  /**
+   * The paper's size: its picture's, a widget's panel under it, and its options' under that, in
+   * their letters' size.
+   */
   #resize(): void {
     const { width, height } = this.#picture;
+    const panel = this.#panelAt?.(width) ?? 0;
+    this.#panelHeight = Number.isFinite(panel) && panel > 0 ? panel : 0;
     this.#size =
-      this.#band === 0
+      this.#band === 0 && this.#panelHeight === 0
         ? this.#picture
-        : Object.freeze({ width, height: height + this.#band * this.#font() });
+        : Object.freeze({ width, height: height + this.#panelHeight + this.#band * this.#font() });
+  }
+
+  /**
+   * A widget's panel under the picture, as high as `heightAt` gives at the picture's width, both in
+   * the paper's units, or none: the paper grows to hold it, which `sized` hears once the picture is
+   * read, and again as another picture or another height comes.
+   */
+  setPanel(heightAt: ((width: number) => number) | undefined): void {
+    this.#panelAt = heightAt;
+    const before = this.#size;
+    this.#resize();
+    if (this.#ready && (this.#size.width !== before.width || this.#size.height !== before.height)) {
+      this.#sized();
+    }
+  }
+
+  /**
+   * Where a widget's panel stands on the stage as the paper was last placed — its corner, CSS
+   * pixels of the stage a unit of the paper, the paper's width in its units and the panel's top on
+   * the paper —, or none while the paper is out of sight or holds no panel.
+   */
+  get panel(): PanelPlace | undefined {
+    return this.#panelPlace;
   }
 
   /** The size of the options' letters on the paper, in its units. */
@@ -902,15 +1061,23 @@ export class TracingPaper {
     this.#reveal.hidden = true;
     this.#group.hidden = false;
     this.choices.classList.add("open");
+    this.#showHead();
     if (!focused) return;
     for (const button of this.#group.children) {
       if ((button as HTMLElement).tabIndex === 0) (button as HTMLElement).focus();
     }
   }
 
-  /** Whether the option at `n` tells nothing on a press: judged, or another is correct. */
+  /**
+   * Whether the option at `n` tells nothing on a press: judged, another correct, or the answers used
+   * up.
+   */
   #settled(n: number): boolean {
-    return (this.#verdicts[n] ?? null) !== null || this.#verdicts.includes("correct");
+    return (
+      (this.#verdicts[n] ?? null) !== null ||
+      this.#verdicts.includes("correct") ||
+      this.#tries?.state === "spent"
+    );
   }
 
   /** Whether the option chosen waits for its verdict, which no other press may overtake. */
@@ -1200,7 +1367,7 @@ export class TracingPaper {
   /** The bar's last button, the sign and the cover, by the reading and what the paper shows. */
   #showReading(): void {
     const labels = this.#labels;
-    const module = this.#source === "module";
+    const module = this.#source !== "photo";
     const reading = module ? undefined : this.#reading;
     this.#mode.hidden = reading === undefined;
     const busy = reading?.state === "busy";
@@ -1341,16 +1508,18 @@ async function readOf(blob: Blob): Promise<Read> {
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (context === null) return { size: sizeOf(width, height), gray: null };
+    const size = sizeOf(width, height);
+    const unit = width > 0 ? size.width / width : 1;
+    if (context === null) return { size, gray: null, unit };
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, width, height);
     // The canvas's memory goes at once, not at a collection: WebKit caps what all canvases hold.
     canvas.width = 0;
     canvas.height = 0;
-    return { size: sizeOf(width, height), gray: grayOf(data, width, height) };
+    return { size, gray: grayOf(data, width, height), unit };
   } catch (error) {
     console.warn("<novatrail-canvas> could not read the task's crop:", error);
-    return { size: LARGEST, gray: null };
+    return { size: LARGEST, gray: null, unit: 1 };
   } finally {
     URL.revokeObjectURL(url);
   }

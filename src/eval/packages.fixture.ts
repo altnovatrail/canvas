@@ -2,25 +2,19 @@
 // index ci-licenses verifies by release-verify, eleven sheets of one answer slot anywhere; and the
 // same package with its canonical view changed, its inventory naming the view anew, as module-kit
 // build would write it — a workbook page among them, which no module of the release has.
-// english-essays 0.4.0 of the same release too, whose essays and choices the generator draws none
-// of.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { canonicalText } from "./tasks.js";
 
-/** The release of modules the tree holds, its tag, the versions of its two packages, as the
- * justfile's modules_tag, module_version and essays_version name them, and the package of
- * check-board. */
+/** The release of modules the tree holds, its tag, the version of its package, as the justfile's
+ * modules_tag and module_version name them, and the package of check-board. */
 export const TAG = "v0.2.23";
-export const VERSIONS = Object.freeze({ board: "0.3.0", essays: "0.4.0" });
+export const VERSIONS = Object.freeze({ board: "0.3.0" });
 export const RELEASE = new URL(`../../tasks/modules-${TAG}/`, import.meta.url);
 export const PACKAGE = new URL(`novatrail-check-board-${VERSIONS.board}/`, RELEASE);
 export const INVENTORY = readFileSync(new URL("inventory.json", PACKAGE), "utf8");
 export const SERVER = readFileSync(new URL("server.json", PACKAGE), "utf8");
-
-/** The package of english-essays the same index names: five essays and three choices. */
-export const ESSAYS = new URL(`novatrail-english-essays-${VERSIONS.essays}/`, RELEASE);
 
 /** The SHA-256 of a text's UTF-8 bytes, in hexadecimal. */
 export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -53,4 +47,38 @@ export function repackaged(change: (view: Json) => void, module?: string): [stri
   inventory.server_part = { digest: `sha256:${sha256(server)}`, size: Buffer.byteLength(server) };
   if (module) inventory.id = module;
   return [canonicalText(inventory), server];
+}
+
+/** The texts of inventory.json and server.json of the package moved to module format 0.7, as
+ * module-kit of 0.7 would build it: its inventory and manifest name 0.7, and its canonical view
+ * gains a memo, and a task on a widget beside the sheets, which the generator draws none of. */
+export function movedToSeven(): [string, string] {
+  const [inventory, server] = repackaged((view) => {
+    (view.manifest as Json).module_format_version = "0.7";
+    view.memo = { parts: [{ text: "Count the posts, not the gaps." }] };
+    (view.tasks as Json)["on-a-widget"] = {
+      ...taskIn(view),
+      id: "on-a-widget",
+      widget: { kind: "cards", scene_schema: 1, scene: { cards: [{ id: "A" }, { id: "B" }] } },
+      items: [
+        {
+          answer_slots: [
+            {
+              binding: "choice",
+              options: ["A", "B"],
+              check: {
+                kind: "choice",
+                key: "B",
+                option_keys: [
+                  { option: "A", key: ["A"] },
+                  { option: "B", key: ["B"] },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+  });
+  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.7" }), server];
 }

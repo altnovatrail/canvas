@@ -35,7 +35,7 @@ export const BOX_RULE: BoxRule = Object.freeze({ margin: 120, limit: 1600 });
 /**
  * Which answer slots the learner's strokes fill, per item, per slot, in the task's order: a
  * workbook's boxes, each whether it holds a stroke, or a sheet's one answer anywhere on
- * it or the whole sheet, whether the sheet holds one. spec's type.
+ * it, whether the sheet holds one. spec's type.
  */
 export type { Filled };
 
@@ -44,7 +44,7 @@ const STROKED: Filled = Object.freeze([Object.freeze([true])]);
 const BLANK: Filled = Object.freeze([Object.freeze([false])]);
 
 /**
- * What a sheet's one answer slot — anywhere on it, or the whole sheet — is filled with: a
+ * What a sheet's one answer slot anywhere on it is filled with: a
  * stroke on the sheet, or none. The same array each time, as a workbook's filling stays the same
  * until a box changes.
  */

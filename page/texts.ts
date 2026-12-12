@@ -5,9 +5,8 @@
 // comes from spec's release, legal-<n>.tar.gz, in English, with its gist in Russian. The statements
 // and where the file goes are the page's words, here.
 
-/** The kinds of task the samples page offers: a sheet, an essay — a sheet whose answer is the
- * whole sheet — and a workbook's page. */
-export type TaskKind = "sheet" | "essay" | "workbook";
+/** The kinds of task the samples page offers: a sheet and a workbook's page. */
+export type TaskKind = "sheet" | "workbook";
 
 /** What a form of markup still lacks, said to the writer, before the sample can be saved. */
 export const LACKS = {
@@ -22,11 +21,6 @@ export const LACKS = {
   rewrittenBlank: "На пустом листе нечего отмечать как зачёркнутое.",
   emptyNote: (box: string) => `Окошко ${box} пустое: отмечать в нём нечего.`,
   boxValue: (box: string) => `Впишите значение окошка ${box} так, как оно написано.`,
-  essayText: "Впишите текст сочинения так, как он написан, или отметьте, что его не прочесть.",
-  illegibleBlank: "На пустом листе нечего отмечать как неразборчивое.",
-  textBlank: "На листе нет штрихов, а текст сочинения вписан: уберите его.",
-  textIllegible:
-    "Сочинение отмечено как непрочитываемое, а текст вписан: уберите текст или отметку.",
 } as const;
 
 /** What the start still lacks before writing: the purpose, the code, the statements. */
@@ -117,12 +111,8 @@ export const TEXTS = {
     "Назначение, код и заявления можно сменить только новым открытием страницы, а написанное не сохранено. Начать заново?",
   offline:
     "Страница работает без сети: всё, что ей нужно, — в этом файле. Образец сохраняется файлом на этом устройстве.",
-  /** What the picker calls a task, by its kind: a sheet whose answer is the whole sheet is an
-   * essay. */
-  taskKind: { sheet: "Лист", essay: "Сочинение", workbook: "Тетрадь" } satisfies Record<
-    TaskKind,
-    string
-  >,
+  /** What the picker calls a task, by its kind. */
+  taskKind: { sheet: "Лист", workbook: "Тетрадь" } satisfies Record<TaskKind, string>,
   task: (kind: string, id: string) => `${kind}: ${id}`,
   /** A template's instance, by its seed. */
   instance: (kind: string, id: string, seed: string) => `${kind}: ${id}, зерно ${seed}`,
@@ -172,12 +162,6 @@ export const TEXTS = {
   lacks: "Чтобы сохранить, осталось:",
   startLacks: "Чтобы начать, осталось:",
   leave: "Написанное не сохранено. Перейти к другой задаче?",
-  /** An essay's markup: its text as written, the writer's mistakes kept, or that it cannot
-   * be read as a whole; the marks of its criteria are the organizer's, after the writing.
-   **/
-  essayText: "Текст сочинения, как написан, — с ошибками, с переносами строк:",
-  essayIllegible: "сочинение не прочесть целиком",
-  essayMarks: "Оценки критериев ставит организатор после письма — страница их не ставит.",
   frame: (part: number, of: number) => `Часть ${part} из ${of}`,
   boxFrame: (box: string) => `Окошко ${box}`,
 } as const;
@@ -203,7 +187,6 @@ export const OPEN = {
   notesTitle: "Отметки",
   partsTitle: "Части решения",
   firstError: "Первая ошибка:",
-  marksTitle: "Оценки критериев",
   id: "ID",
   purpose: "Назначение",
   purposeMeasurement: TEXTS.purpose.measurement,
@@ -255,7 +238,4 @@ export const OPEN = {
   illegiblePart: "написана неразборчиво",
   finalAnswer: "итоговый ответ задачи",
   firstErrorAt: (part: number) => `в части ${part}`,
-  criterion: (n: number) => `Критерий ${n}`,
-  met: "выполнен",
-  notMet: "не выполнен",
 } as const;

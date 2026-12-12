@@ -1,5 +1,5 @@
 // The tasks, worked examples and manifests of the tests and of the demo page: open views of the
-// module format 0.6 that the element takes, each changed only where its test needs it,
+// module format 0.7 that the element takes, each changed only where its test needs it,
 // so that the tests say one thing about the format and change together when it does. A module of
 // the tests alone: the build leaves it out, as it leaves out the tests (tsconfig.build.json), and
 // the package check holds to that (scripts/package.ts).
@@ -50,7 +50,7 @@ export function workbookTask(
 }
 
 /**
- * A module's manifest, whole, as app has its open view: the module of olympiad mathematics, in
+ * A module's manifest, whole, as app has its open view: the module of number puzzles, in
  * English unless the test says another, with the height of a digit only if the test gives one.
  */
 export function moduleManifest(
@@ -59,9 +59,9 @@ export function moduleManifest(
   const { digit_height, explanation = "en" } = change;
   return {
     module_format_version: FORMAT,
-    id: "novatrail/olympiad-math",
+    id: "example/number-puzzles",
     version: "0.1.0",
-    title: "Olympiad mathematics, grades 1–6",
+    title: "Number puzzles",
     subject: "mathematics",
     audience: { age_categories: ["under_13"] },
     languages: { explanation },

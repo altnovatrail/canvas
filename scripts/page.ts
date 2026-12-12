@@ -14,11 +14,12 @@
 // The policy of scripts/csp.ts goes into a <meta> element with the hashes of both. The tasks are
 // worked out here, from tutor's file of open tasks in tasks/, checked against its sum, and put into
 // the bundle: a page has no synchronous hash for openTasksOf. Every task of the file goes in, bank
-// by bank: openTasksOf refuses a task with a field outside the open view, so no key, solution or
+// by bank, but one bound to the whole sheet, a binding the module format does not have:
+// openTasksOf refuses a task with a field outside the open view, so no key, solution or
 // trap reaches the file a release carries, and a task that names a picture stops the build, since
 // tutor's file carries no media for it. So do the tasks of modules, for an eval set, of the copy of
 // what module-kit open wrote in tasks/modules-<tag>/, held to its sum (scripts/modules.ts): each
-// module's sheets of one answer slot anywhere or on the whole sheet and its pages of a workbook,
+// module's sheets of one answer slot anywhere and its pages of a workbook,
 // with the files of media/ their statements name, inline, and its manifest; a choice the learner
 // taps, which app shows, the page leaves out. The license notices of all the code the file carries
 // — its own, every package bundled, the icons' set — go into the file itself, and the notices of
@@ -167,9 +168,10 @@ export interface PageModule {
 
 /**
  * The tasks the page offers: every task of the file, bank by bank in the file's order, beside its
- * open view. A sheet whose one answer slot is the whole sheet is an essay. A task that names a
- * picture is an Error, since the build carries no media, and so is a sheet of another shape than
- * one answer slot anywhere or on the whole sheet, which the page could not mark up.
+ * open view, but a task bound to the whole sheet, a binding tutor's file holds and the module format
+ * does not, which the page leaves out. A task that names a picture is an Error, since the build
+ * carries no media, and so is a sheet of another shape than one answer slot anywhere, which the
+ * page could not mark up.
  */
 export function pageTasksOf(
   file: {
@@ -178,22 +180,21 @@ export function pageTasksOf(
   views: OpenTasks,
 ): PageTask[] {
   return file.banks.flatMap(({ bank, tasks }) =>
-    tasks.map((task, index) => {
+    tasks.flatMap((task, index): PageTask[] => {
       const view = views.get(bank)?.[index];
       if (!view) throw new Error(`no task ${index} in ${bank}`);
+      const slots = task.items.flatMap((item) => item.answer_slots ?? []);
+      if (slots.some(({ binding }) => (binding as string) === "sheet")) return [];
       if (task.statement?.some((part) => part.picture !== undefined)) {
         throw new Error(`${bank} ${task.id} names a picture, and the build carries no media`);
       }
-      if ("workbook" in view.canvas) return { kind: "workbook" as const, bank, task, open: view };
-      // The page marks a sheet up by its one answer slot, anywhere on it or the whole sheet: a task
-      // of more slots, or of a zone or a choice, it could not mark up.
+      if ("workbook" in view.canvas) return [{ kind: "workbook", bank, task, open: view }];
+      // The page marks a sheet up by its one answer slot anywhere on it: a task of more slots, or of
+      // a zone or a choice, it could not mark up.
       const kind = kindOf(task);
-      if (kind === undefined) {
-        throw new Error(
-          `${bank} ${task.id} has not one answer slot anywhere or on the whole sheet`,
-        );
-      }
-      return { kind, bank, task, open: view };
+      if (kind === undefined)
+        throw new Error(`${bank} ${task.id} has not one answer slot anywhere`);
+      return [{ kind, bank, task, open: view }];
     }),
   );
 }

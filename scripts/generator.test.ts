@@ -73,7 +73,6 @@ test("the package and the calls are the ones ci-licenses names in the justfile",
   expect(justfile).toContain(`\nmodules_tag := "${TAG}"\n`);
   expect(justfile).toContain('\nmodule_id := "novatrail/check-board"\n');
   expect(justfile).toContain(`\nmodule_version := "${VERSIONS.board}"\n`);
-  expect(justfile).toContain(`\nessays_version := "${VERSIONS.essays}"\n`);
   expect(justfile).toContain(` build/synthetic-module ${CALLS.join(" ")} > /dev/null\n`);
 });
 

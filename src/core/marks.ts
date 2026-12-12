@@ -69,8 +69,9 @@ export const SNAP_RULE: SnapRule = Object.freeze({
  * reader gives it, in the consumer's words — the element words nothing. Where it is: a group of
  * strokes by its label, an answer cell by its place, or a box on the crop the model saw,
  * [ymin, xmin, ymax, xmax] in whole thousandths of its height and width, min < max. On a
- * workbook a mark stands on a cell alone. On a task from paper a mark may be a verdict too, a
- * tick or a cross at a box alone: the box of an answer its reading gave.
+ * workbook a mark stands on a cell alone. On a sheet and on a task from paper a mark may be a line
+ * marker, under the line of the first mistake, at a box alone; on a task from paper a verdict too,
+ * a tick or a cross at a box alone: the box of an answer its reading gave.
  */
 export type {
   Anchor,
@@ -102,16 +103,16 @@ export interface Paper {
  * mark of a box the submission found empty holds no strokes, and its `box` is then the cell's own:
  * `shownOf` frames it alone. A verdict stands by the group of strokes `verdictsOf` gives it, its
  * `box` theirs, or, with none, by the answer's box laid on the sheet by the crop's `sheetBox`: the
- * answer may be ink on the photo of the page. `correct` says a tick or a cross. A wavy
- * line holds on to the strokes its box takes, as a frame does, and with none stands under the box
- * laid on the sheet, the place of the mistake; `wavy` says it is one.
+ * answer may be ink on the photo of the page. `correct` says a tick or a cross. A line
+ * marker holds on to the strokes of the line its box takes (`lineOf`), and with none stands at
+ * the box laid on the sheet, the place of the mistake; `line` says it is one.
  */
 export interface Placed {
   readonly ids: readonly number[];
   readonly box: Box;
   readonly cell?: Box;
   readonly correct?: boolean;
-  readonly wavy?: true;
+  readonly line?: true;
 }
 
 /**
@@ -171,6 +172,29 @@ export function snapOf(
       for (const point of points) if (within(point)) inside += 1;
       const [above, below] = rule.share;
       return inside > 0 && below * inside >= above * points.length;
+    })
+    .map(({ id }) => id)
+    .sort(byNumber);
+}
+
+/**
+ * The line of the strokes `taken`, by ID in ascending order: the band of height their points
+ * span, and every stroke of `strokes` whose own height lies at least half within it, those taken
+ * among them. A model's box lands on the line of a mistake but not on the digit within it, so a
+ * line marker stands under the whole line. A stroke of no height joins when it lies within the
+ * band. With none taken there is no band, and no line.
+ */
+export function lineOf(taken: readonly number[], strokes: readonly Stroke[]): number[] {
+  if (taken.length === 0) return [];
+  const own = new Set(taken);
+  const band = boxOf(strokes.filter(({ id }) => own.has(id)).flatMap(({ points }) => points));
+  return strokes
+    .filter(({ id, points }) => {
+      if (own.has(id)) return true;
+      const { minY, maxY } = boxOf(points);
+      const inside = Math.min(maxY, band.maxY) - Math.max(minY, band.minY);
+      if (maxY === minY) return inside >= 0;
+      return 2 * inside >= maxY - minY;
     })
     .map(({ id }) => id)
     .sort(byNumber);
@@ -254,13 +278,13 @@ export function placesOf(
   return marks.marks.map((mark, n) => {
     const { at } = mark;
     if (mark.kind === "verdict") return verdicts.get(n) ?? null;
-    if (mark.kind === "wavy_line") {
-      const ids = snapOf(mark.at.box, crop, sent, rule);
+    if (mark.kind === "line_marker") {
+      const ids = lineOf(snapOf(mark.at.box, crop, sent, rule), sent);
       const box =
         ids.length === 0
           ? onSheetOf(mark.at.box, crop)
           : boxOf(ids.flatMap((id) => byId.get(id)?.points ?? []));
-      return { ids, box, wavy: true };
+      return { ids, box, line: true };
     }
     let ids: number[] = [];
     if ("group" in at) ids = [...(tables.get(at.group) ?? [])].sort(byNumber);
@@ -273,13 +297,13 @@ export function placesOf(
 /**
  * The rectangle a mark shows now: around the points of those of its strokes the sheet shows,
  * in units, or null while it shows none of them. A mark of a box that was empty shows the box
- * itself, always, a verdict its box, and a wavy line of no strokes its box.
+ * itself, always, a verdict its box, and a line marker of no strokes its box.
  * `shown` gives the box of a stroke's points by its ID while the stroke is
  * on the screen — not erased, nor under the eraser under way. New strokes are none of a
  * mark's.
  */
 export function shownOf(placed: Placed, shown: (id: number) => Box | undefined): Box | null {
-  if (placed.correct !== undefined || (placed.wavy && placed.ids.length === 0)) return placed.box;
+  if (placed.correct !== undefined || (placed.line && placed.ids.length === 0)) return placed.box;
   // A mark of a box that was empty stands round the box alone, whatever is written in it since.
   if (placed.cell !== undefined && placed.ids.length === 0) return placed.cell;
   const boxes = placed.ids.flatMap((id) => shown(id) ?? []);
@@ -702,8 +726,9 @@ function numbersOf(value: unknown, path: string, groups: readonly Group[]): Crop
 }
 
 /**
- * A mark checked: a frame, or on a task from paper, `paper`, a verdict too, at a box alone and with
- * whether the answer is right, and a wavy line, at a box alone.
+ * A mark checked: a frame; on a sheet and on a task from paper a line marker too, at a box alone;
+ * and on a task from paper, `paper`, a verdict, at a box alone and with whether the answer is right.
+ * A workbook, `labels` null, takes frames alone.
  */
 function markOf(
   value: unknown,
@@ -712,9 +737,18 @@ function markOf(
   paper: boolean,
 ): Mark {
   const mark = record(value, path);
-  const kinds = paper ? '"frame", "verdict" and "wavy_line" marks' : '"frame" marks';
-  if (mark.kind !== "frame" && !(paper && (mark.kind === "verdict" || mark.kind === "wavy_line"))) {
-    throw new TypeError(`${path}.kind: the sheet draws ${kinds}, not ${shown(mark.kind)}`);
+  const kinds = paper
+    ? '"frame", "line_marker" and "verdict" marks'
+    : labels === null
+      ? '"frame" marks'
+      : '"frame" and "line_marker" marks';
+  const drawn =
+    mark.kind === "frame" ||
+    (mark.kind === "line_marker" && labels !== null) ||
+    (mark.kind === "verdict" && paper);
+  if (!drawn) {
+    const where = labels === null ? "the workbook" : "the sheet";
+    throw new TypeError(`${path}.kind: ${where} draws ${kinds}, not ${shown(mark.kind)}`);
   }
   if (typeof mark.name !== "string" || mark.name.trim() === "") {
     throw new TypeError(
@@ -724,10 +758,10 @@ function markOf(
   const at = anchorOf(mark.at, `${path}.at`, labels);
   if (mark.kind === "frame") return { kind: "frame", at, name: mark.name };
   if (!("box" in at)) {
-    const which = mark.kind === "verdict" ? "a verdict stands" : "a wavy line stands";
+    const which = mark.kind === "verdict" ? "a verdict stands" : "a line marker stands";
     throw new TypeError(`${path}.at: ${which} at a box alone, not ${shown(mark.at)}`);
   }
-  if (mark.kind === "wavy_line") return { kind: "wavy_line", at, name: mark.name };
+  if (mark.kind === "line_marker") return { kind: "line_marker", at, name: mark.name };
   if (typeof mark.correct !== "boolean") {
     throw new TypeError(
       `${path}.correct: whether the answer is right, true or false, not ${shown(mark.correct)}`,

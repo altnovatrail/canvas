@@ -2,8 +2,8 @@
 // of open tasks of a release of tutor, which the tree holds as it came and ci-licenses verifies by
 // spec's release-verify. A sample names its task without its key: the
 // release's tag, the file's digest, the bank, the bank's digest as the file gives it, the task's
-// ID, and the digest of its open view, as the module format takes a digest. The file is of the
-// version of the module format the element reads, or it is refused. A task holds the fields of the
+// ID, and the digest of its open view, as the module format takes a digest. The file is of a
+// version of the module format the samples read, or it is refused. A task holds the fields of the
 // open view alone, at every depth, or the file is refused: what a sample or the samples page
 // takes of it is open. Of a task, the samples take only its ID, its kind of canvas and a
 // workbook's items, which have the shape the layout of a page reads.
@@ -13,6 +13,18 @@ import type * as open from "@altnovatrail/spec/formatv0/open";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { FORMAT } from "../core/manifest.js";
 import type { WorkbookItem } from "../core/task.js";
+
+/**
+ * The versions of the module format of the release files the samples read — tutor's file of open
+ * tasks, module-kit's open views and a module's package: the element's, and 0.6 before it while the
+ * copies in tasks/ are of releases of 0.6 (Д28 in run/DEBT.md). A module of 0.6 moved to 0.7 keeps
+ * its open view, by the format's rule on moving a module, so its tasks' digests are the same in
+ * either; the element itself reads its own version alone.
+ */
+export const RELEASE_FORMATS: readonly string[] = Object.freeze(["0.6", FORMAT]);
+
+/** The versions of RELEASE_FORMATS, as a refusal names them. */
+const FORMATS_SAID = `${RELEASE_FORMATS.join(" or ")}, the versions the samples read`;
 
 /**
  * The file of open tasks the synthetic samples answer: tutor's release, the file's name in it and
@@ -40,8 +52,8 @@ export type OpenTasks = ReadonlyMap<string, readonly OpenTask[]>;
  * The tasks of a file of open tasks of tutor, given as its parsed JSON, of the release `tag`, with
  * the SHA-256 of its bytes in hexadecimal. `sha256` gives that of a text's UTF-8 bytes: the
  * caller's, as the DOM-free part has no hash of its own. A file of another format, of tasks of a
- * version of the module format other than the element's (FORMAT), or a task with neither a sheet
- * nor a workbook, is a TypeError.
+ * version of the module format the samples do not read, RELEASE_FORMATS, or a task with neither a
+ * sheet nor a workbook, is a TypeError.
  */
 export function openTasksOf(
   file: unknown,
@@ -58,9 +70,8 @@ export function openTasksOf(
   if (format !== "tutor-open-tasks" || version !== 0 || !Array.isArray(banks)) {
     throw new TypeError("a file of open tasks is tutor-open-tasks of the version 0, with banks");
   }
-  // The platform reads the current version of the module format alone.
-  if (module_format_version !== FORMAT) {
-    throw new TypeError(`a file of open tasks is of the module format ${FORMAT}, the element's`);
+  if (!RELEASE_FORMATS.includes(module_format_version as string)) {
+    throw new TypeError(`a file of open tasks is of the module format ${FORMATS_SAID}`);
   }
   const tasks = new Map<string, readonly OpenTask[]>();
   for (const { bank, digest, tasks: given } of banks) {
@@ -108,7 +119,7 @@ export const MODULES_FILE = Object.freeze({
 export interface ModuleViews {
   readonly module: string;
   readonly version: string;
-  /** The open view of its manifest, which the element reads the height of a digit of. */
+  /** The open view of its manifest, moved to the element's version, which reads its digits. */
   readonly manifest: Readonly<Record<string, unknown>>;
   /** Its tasks and their instances, in module-kit's order: each open view, and a sample's view. */
   readonly tasks: readonly {
@@ -127,7 +138,7 @@ const SEED = /^(0|[1-9]\d*)$/;
  * a sample's digest is module-kit's, which modules' eval-match holds it to. The
  * source of a sample is the release of modules that published the package, whose index holds it
  * (ModuleSource of the contracts), and a template's instance names its seed. A file of another
- * format, of another version of the module format than the element's, or a task of another digest
+ * format, of a version of the module format the samples do not read, or a task of another digest
  * is a TypeError.
  */
 export function openViewsOf(text: string, sha256: (text: string) => string): ModuleViews[] {
@@ -146,8 +157,8 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
       "a file of open views is module-kit-open-views of the version 0, with modules",
     );
   }
-  if (file.module_format_version !== FORMAT) {
-    throw new TypeError(`a file of open views is of the module format ${FORMAT}, the element's`);
+  if (!RELEASE_FORMATS.includes(file.module_format_version as string)) {
+    throw new TypeError(`a file of open views is of the module format ${FORMATS_SAID}`);
   }
   return file.modules.map((given: Record<string, unknown>) => {
     const { id: module, version, release, package_digest: packageDigest, manifest, tasks } = given;
@@ -163,8 +174,9 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
     if (typeof packageDigest !== "string" || !DIGEST.test(packageDigest)) {
       throw new TypeError(`${module} ${version} has no digest of its package`);
     }
-    if (given.module_format_version !== FORMAT) {
-      throw new TypeError(`${module} ${version} is not of the module format ${FORMAT}`);
+    // module-kit writes the open views of one version of the format, its own.
+    if (given.module_format_version !== file.module_format_version) {
+      throw new TypeError(`${module} ${version} is not of the file's module format`);
     }
     if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
       throw new TypeError(`${module} ${version} has no manifest`);
@@ -179,7 +191,9 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
     return {
       module,
       version,
-      manifest: manifest as Record<string, unknown>,
+      // The element reads its own version of the format alone, and a module of 0.6 moved to it
+      // changes nothing but the version: the page gives it the manifest as moved.
+      manifest: { ...(manifest as Record<string, unknown>), module_format_version: FORMAT },
       tasks: tasks.map((entry: Record<string, unknown>) => {
         const { task, open_view_digest: digest, seed } = entry;
         const id = (task as { readonly id?: unknown } | undefined)?.id;
@@ -237,14 +251,14 @@ export interface RefusedTask {
 /**
  * The tasks of a module's package as `module-kit build` writes it, given the texts of its
  * inventory.json and server.json, for samples that name the release of modules `tag`.
- * The inventory is of the module format the element reads, and names server.json by its digest
- * and size; the package's digest is that of the inventory's text. Of the canonical view the
- * samples take each task's open view alone, which the walk of the open view projects from it, as
+ * The inventory is of a version of the module format the samples read, and names server.json by
+ * its digest and size; the package's digest is that of the inventory's text. Of the canonical view
+ * the samples take each task's open view alone, which the walk of the open view projects from it, as
  * the server does. The generator draws a sheet whose one answer slot is anywhere on it and a page
- * of a workbook: a template, whose instance by a seed is module-kit's, and a choice, an essay or a
- * zone are refused, each with why. `sha256` gives the SHA-256 of a text's UTF-8 bytes in
- * hexadecimal. A package out of shape, or whose manifest names another version of the format, is a
- * TypeError.
+ * of a workbook: a template, whose instance by a seed is module-kit's, and a choice or a zone are
+ * refused, each with why. `sha256` gives the SHA-256 of a text's UTF-8 bytes in
+ * hexadecimal. A package out of shape, or whose manifest names another version of the format than
+ * its inventory, is a TypeError.
  */
 export function moduleTasksOf(
   inventoryText: string,
@@ -260,8 +274,8 @@ export function moduleTasksOf(
     readonly server_part?: { readonly digest?: unknown; readonly size?: unknown };
   };
   const { id: module, version } = inventory;
-  if (inventory.module_format_version !== FORMAT) {
-    throw new TypeError(`a package is of the module format ${FORMAT}, the element's`);
+  if (!RELEASE_FORMATS.includes(inventory.module_format_version as string)) {
+    throw new TypeError(`a package is of the module format ${FORMATS_SAID}`);
   }
   if (typeof module !== "string" || !MODULE_ID.test(module)) {
     throw new TypeError("a package's inventory names a module's ID, <publisher>/<name>");
@@ -281,8 +295,8 @@ export function moduleTasksOf(
     readonly manifest?: { readonly module_format_version?: unknown };
   };
   // module-kit builds a package of one version of the format, its manifest's.
-  if (manifest?.module_format_version !== FORMAT) {
-    throw new TypeError(`the package's manifest is not of the module format ${FORMAT}`);
+  if (manifest?.module_format_version !== inventory.module_format_version) {
+    throw new TypeError("the package's manifest is not of its inventory's module format");
   }
   if (given === null || typeof given !== "object" || Array.isArray(given)) {
     throw new TypeError("the package's canonical view has no tasks");
@@ -328,7 +342,7 @@ function utf8Size(text: string): number {
 }
 
 /** Why the generator draws no sample of a task's open view, if it draws none: it draws a sheet of
- * one answer slot anywhere on it, and a page of a workbook. */
+ * one answer slot anywhere on it, and a page of a workbook, neither on a widget. */
 function undrawn(view: Record<string, unknown>): string | undefined {
   const { canvas, items } = view as {
     readonly canvas?: { readonly kind?: unknown };
@@ -337,6 +351,8 @@ function undrawn(view: Record<string, unknown>): string | undefined {
       readonly line?: unknown;
     }[];
   };
+  // The sample would draw the sheet with no panel of the widget, which the learner writes beside.
+  if (Object.hasOwn(view, "widget")) return "a task on a widget";
   if (canvas?.kind === "workbook") {
     // A page's answers are its boxes: an item of an answer slot beside them the page does not draw.
     const boxed = (items ?? []).every((item) => Array.isArray(item.line) && !item.answer_slots);
@@ -349,16 +365,16 @@ function undrawn(view: Record<string, unknown>): string | undefined {
   const binding = items?.length === 1 && slots.length === 1 ? slots[0]?.binding : undefined;
   if (binding === "anywhere") return undefined;
   if (binding === "choice") return "a choice";
-  if (binding === "sheet") return "an essay";
   if (binding === "zone") return "an answer slot in a zone";
   return "not one answer slot anywhere on the sheet";
 }
 
 /**
  * What a field of the open view holds: a text, a number or a truth value ("leaf"), a list of texts
- * ("leaves"), one object of a shape, or a list of such objects.
+ * ("leaves"), any JSON whose schema is another's, as a widget's scene by its kind ("json"), one
+ * object of a shape, or a list of such objects.
  */
-type Field = "leaf" | "leaves" | { readonly one: Shape } | { readonly each: Shape };
+type Field = "leaf" | "leaves" | "json" | { readonly one: Shape } | { readonly each: Shape };
 
 /** The fields of an object of the open view, by name. */
 interface Shape {
@@ -399,10 +415,15 @@ const CANVAS = { kind: "leaf", grid: "leaf", grid_step: "leaf" } as const satisf
   keyof open.Canvas,
   Field
 >;
+const WIDGET = { kind: "leaf", scene_schema: "leaf", scene: "json" } as const satisfies Record<
+  keyof open.Widget,
+  Field
+>;
 const TASK = {
   id: "leaf",
   statement: { each: STATEMENT_PART },
   canvas: { one: CANVAS },
+  widget: { one: WIDGET },
   items: { each: ITEM },
   givens: "leaves",
   unknown: "leaf",
@@ -446,6 +467,9 @@ function openOf(
         throw new TypeError(`${at} is no list of texts`);
       }
       view[name] = [...given];
+    } else if (field === "json") {
+      // A copy, as of every field: the view is the caller's, the task the file's.
+      view[name] = JSON.parse(JSON.stringify(given));
     } else if ("one" in field) {
       view[name] = openOf(given, field.one, at, closed);
     } else {

@@ -1,0 +1,522 @@
+import { describe, expect, test } from "vitest";
+import {
+  callable,
+  fitsVersion,
+  type InitParams,
+  panelHeight,
+  partsOnPaper,
+  partTakesTap,
+  partTapped,
+  READY_WITHIN,
+  sendable,
+  speaks,
+  viewable,
+  type WidgetPart,
+  WidgetSession,
+} from "./widget.js";
+
+const BUNDLE = { protocol: "1.3", kind: "cards", kind_version: "1.0" };
+const PARAMS: InitParams = {
+  segment: { scenes: { key: {} }, steps: [{ scene: "key", moves: [] }] },
+  mode: "child",
+  seed: "7",
+  language: "en",
+  theme: "light",
+  reduced_motion: false,
+};
+const PART: WidgetPart = {
+  id: "A",
+  label: "Card A",
+  box: { x: 10, y: 20, width: 100, height: 140 },
+  changed: 0,
+};
+
+function ready(session: WidgetSession, version = 0, parts: readonly WidgetPart[] = [PART]) {
+  const id = (session.init as { id: number }).id;
+  return session.receive({
+    jsonrpc: "2.0",
+    id,
+    result: {
+      protocol: "1.3",
+      kind: "cards",
+      kind_version: "1.0",
+      version,
+      parts,
+      size: { ratio: 2 },
+    },
+  });
+}
+
+const state = (version: number) => ({
+  jsonrpc: "2.0",
+  method: "state",
+  params: { version, state: { chosen: "A" }, event: { by: "learner", move: { choose: "A" } } },
+});
+
+describe("the host's session", () => {
+  test("speaks 1.0 to 1.3, and no other version", () => {
+    for (const v of ["1.0", "1.1", "1.2", "1.3"]) expect(speaks(v)).toBe(true);
+    for (const v of ["1.4", "2.0", "0.9", "1", "01.0", 1.3, undefined])
+      expect(speaks(v)).toBe(false);
+    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.4" }, PARAMS)).toThrow();
+    expect(READY_WITHIN).toBeGreaterThanOrEqual(5000);
+  });
+
+  test("sends init in the bundle's version, with every param", () => {
+    const session = new WidgetSession({ ...BUNDLE, protocol: "1.0" }, PARAMS);
+    expect(session.init).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "init",
+      params: { protocol: "1.0", ...PARAMS },
+    });
+    expect(session.status).toBe("loading");
+    expect(session.version).toBe(0);
+  });
+
+  test("sends a step that hides parts to a bundle of 1.3 alone, as it is given", () => {
+    const hiding: InitParams = {
+      ...PARAMS,
+      segment: {
+        scenes: { key: {} },
+        steps: [
+          { scene: "key", moves: [] },
+          { scene: "key", moves: [], hidden: ["B"] },
+        ],
+      },
+    };
+    const session = new WidgetSession(BUNDLE, hiding);
+    expect(session.init).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "init",
+      params: { protocol: "1.3", ...hiding },
+    });
+    expect(sendable(session.init)).toBe(true);
+    for (const v of ["1.0", "1.1", "1.2"]) {
+      expect(fitsVersion(v, hiding)).toBe(false);
+      expect(fitsVersion(v, PARAMS)).toBe(true);
+      expect(() => new WidgetSession({ ...BUNDLE, protocol: v }, hiding)).toThrow();
+    }
+    expect(fitsVersion("1.2", { ...PARAMS, segment: undefined, scene: {} })).toBe(true);
+    // The schema of 1.3 still bounds what a step hides.
+    const empty = {
+      ...PARAMS,
+      segment: { scenes: { key: {} }, steps: [{ scene: "key", moves: [], hidden: [] }] },
+    };
+    expect(sendable(new WidgetSession(BUNDLE, empty).init)).toBe(false);
+  });
+
+  test("is ready at a ready that matches the bundle and the version, its parts and size given", () => {
+    const session = new WidgetSession(BUNDLE, PARAMS);
+    expect(ready(session)).toEqual([{ kind: "ready", parts: [PART], size: { ratio: 2 } }]);
+    expect(session.status).toBe("ready");
+  });
+
+  test("goes on from a resumed version, and fails a ready of another", () => {
+    const resume = { state: {}, version: 4 };
+    const session = new WidgetSession(BUNDLE, { ...PARAMS, resume });
+    expect(session.version).toBe(4);
+    expect(ready(session, 4)[0]?.kind).toBe("ready");
+    const other = new WidgetSession(BUNDLE, { ...PARAMS, resume });
+    expect(ready(other, 0)).toEqual([{ kind: "fail", code: "refused" }]);
+  });
+
+  test("fails a ready of another kind or protocol, or with a part changed after it", () => {
+    for (const result of [
+      { protocol: "1.1", kind: "cards", kind_version: "1.0" },
+      { protocol: "1.3", kind: "cells", kind_version: "1.0" },
+      { protocol: "1.3", kind: "cards", kind_version: "2.0" },
+    ]) {
+      const session = new WidgetSession(BUNDLE, PARAMS);
+      const effects = session.receive({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { ...result, version: 0, parts: [], size: { ratio: 1 } },
+      });
+      expect(effects).toEqual([{ kind: "fail", code: "refused" }]);
+    }
+    const late = new WidgetSession(BUNDLE, PARAMS);
+    expect(ready(late, 0, [{ ...PART, changed: 1 }])[0]?.kind).toBe("fail");
+    const twice = new WidgetSession(BUNDLE, PARAMS);
+    expect(ready(twice, 0, [PART, PART])[0]?.kind).toBe("fail");
+  });
+
+  test("fails a message the schemas refuse, one before ready, and an answer to nothing", () => {
+    for (const message of [
+      "{}",
+      { jsonrpc: "2.0" },
+      { jsonrpc: "2.0", id: 1, result: { protocol: "1.2" } },
+      { jsonrpc: "2.0", method: "connect" },
+    ]) {
+      const session = new WidgetSession(BUNDLE, PARAMS);
+      expect(session.receive(message)).toEqual([{ kind: "fail", code: "refused" }]);
+      expect(session.status).toBe("failed");
+      // Nothing more is taken.
+      expect(ready(session)).toEqual([]);
+    }
+    const early = new WidgetSession(BUNDLE, PARAMS);
+    expect(early.receive(state(1))).toEqual([{ kind: "fail", code: "refused" }]);
+    const stray = new WidgetSession(BUNDLE, PARAMS);
+    expect(
+      stray.receive({ jsonrpc: "2.0", id: 99, result: { outcome: "stale", version: 0 } }),
+    ).toEqual([{ kind: "fail", code: "refused" }]);
+    const nulled = new WidgetSession(BUNDLE, PARAMS);
+    expect(
+      nulled.receive({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "x" } })[0],
+    ).toEqual({
+      kind: "fail",
+      code: "refused",
+    });
+  });
+
+  test("fails at an error answering init, and at the widget's own failed, ready or not", () => {
+    const session = new WidgetSession(BUNDLE, PARAMS);
+    expect(
+      session.receive({
+        jsonrpc: "2.0",
+        id: 1,
+        error: { code: -32001, message: "v", data: { protocol: "1.0" } },
+      }),
+    ).toEqual([{ kind: "fail", code: "rpc:-32001" }]);
+    const early = new WidgetSession(BUNDLE, PARAMS);
+    const failed = { jsonrpc: "2.0", method: "failed", params: { version: 0, code: "kind-error" } };
+    expect(early.receive(failed)).toEqual([{ kind: "fail", code: "kind-error" }]);
+    const later = new WidgetSession(BUNDLE, PARAMS);
+    ready(later);
+    expect(later.receive(failed)).toEqual([{ kind: "fail", code: "kind-error" }]);
+  });
+
+  test("takes each state at the next version alone, and parts and size at the version now", () => {
+    const session = new WidgetSession(BUNDLE, PARAMS);
+    ready(session);
+    expect(session.receive(state(1))).toEqual([
+      {
+        kind: "state",
+        version: 1,
+        state: { chosen: "A" },
+        event: { by: "learner", move: { choose: "A" } },
+      },
+    ]);
+    expect(session.version).toBe(1);
+    const parts = {
+      jsonrpc: "2.0",
+      method: "parts",
+      params: { version: 1, parts: [{ ...PART, changed: 1 }] },
+    };
+    expect(session.receive(parts)).toEqual([{ kind: "parts", parts: [{ ...PART, changed: 1 }] }]);
+    expect(
+      session.receive({ jsonrpc: "2.0", method: "parts", params: { version: 1, moving: true } }),
+    ).toEqual([{ kind: "moving" }]);
+    const size = {
+      jsonrpc: "2.0",
+      method: "size",
+      params: { version: 1, size: { width: 300, height: 100 } },
+    };
+    expect(session.receive(size)).toEqual([{ kind: "size", size: { width: 300, height: 100 } }]);
+    for (const wrong of [
+      state(1),
+      state(3),
+      { ...size, params: { ...size.params, version: 0 } },
+      { ...parts, params: { ...parts.params, version: 2 } },
+      { jsonrpc: "2.0", method: "parts", params: { version: 1, parts: [{ ...PART, changed: 2 }] } },
+    ]) {
+      const again = new WidgetSession(BUNDLE, PARAMS);
+      ready(again);
+      again.receive(state(1));
+      expect(again.receive(wrong), JSON.stringify(wrong)).toEqual([
+        { kind: "fail", code: "refused" },
+      ]);
+    }
+  });
+
+  test("fails parts whose outline leaves its box or has no area", () => {
+    const outlined = (outline: { x: number; y: number }[][]) => ({
+      jsonrpc: "2.0",
+      method: "parts",
+      params: { version: 0, parts: [{ ...PART, outline }] },
+    });
+    const fine = new WidgetSession(BUNDLE, PARAMS);
+    ready(fine);
+    expect(
+      fine.receive(
+        outlined([
+          [
+            { x: 10, y: 20 },
+            { x: 110, y: 20 },
+            { x: 60, y: 160 },
+          ],
+        ]),
+      )[0]?.kind,
+    ).toBe("parts");
+    for (const outline of [
+      [
+        [
+          { x: 10, y: 20 },
+          { x: 111, y: 20 },
+          { x: 60, y: 160 },
+        ],
+      ],
+      [
+        [
+          { x: 10, y: 20 },
+          { x: 60, y: 90 },
+          { x: 110, y: 160 },
+        ],
+      ],
+    ]) {
+      const session = new WidgetSession(BUNDLE, PARAMS);
+      ready(session);
+      expect(session.receive(outlined(outline))[0]).toEqual({ kind: "fail", code: "refused" });
+    }
+  });
+
+  test("takes polygons of an outline that share a side, and fails those that overlap", () => {
+    const outlined = (outline: { x: number; y: number }[][]) => ({
+      jsonrpc: "2.0",
+      method: "parts",
+      params: { version: 0, parts: [{ ...PART, outline }] },
+    });
+    const square = (x: number, y: number, side = 40) => [
+      { x, y },
+      { x: x + side, y },
+      { x: x + side, y: y + side },
+      { x, y: y + side },
+    ];
+    // An L, one corner of it reflex, and the square in its bend: they share two sides.
+    const bend = [
+      { x: 10, y: 20 },
+      { x: 90, y: 20 },
+      { x: 90, y: 60 },
+      { x: 50, y: 60 },
+      { x: 50, y: 100 },
+      { x: 10, y: 100 },
+    ];
+    for (const outline of [
+      [square(10, 20), square(50, 20), square(10, 60)],
+      [bend, square(50, 60)],
+    ]) {
+      const session = new WidgetSession(BUNDLE, PARAMS);
+      ready(session);
+      expect(session.receive(outlined(outline))[0]?.kind, JSON.stringify(outline)).toBe("parts");
+    }
+    for (const outline of [
+      [square(10, 20), square(30, 40)],
+      [square(10, 20), square(10, 20)],
+      [square(10, 20, 80), square(30, 40)],
+      [square(10, 20), square(10, 40)],
+      [bend, square(30, 40)],
+    ]) {
+      const session = new WidgetSession(BUNDLE, PARAMS);
+      ready(session);
+      expect(session.receive(outlined(outline))[0], JSON.stringify(outline)).toEqual({
+        kind: "fail",
+        code: "refused",
+      });
+    }
+  });
+
+  test("sends calls with their batch and the reply's version once ready, and reads their answers", () => {
+    const session = new WidgetSession(BUNDLE, PARAMS);
+    expect(session.call("highlight", { parts: ["A"] }, 0, 0)).toBeUndefined();
+    ready(session);
+    const batch = session.batch();
+    expect(session.batch()).toBe(batch + 1);
+    const call = session.call("highlight", { parts: ["A"] }, 0, batch);
+    expect(call?.message).toEqual({
+      jsonrpc: "2.0",
+      id: call?.id,
+      method: "call",
+      params: { handle: "highlight", arguments: { parts: ["A"] }, version: 0, batch },
+    });
+    const id = call?.id as number;
+    expect(
+      session.receive({ jsonrpc: "2.0", id, result: { outcome: "done", version: 0, value: 1 } }),
+    ).toEqual([{ kind: "answer", id, outcome: { outcome: "done", version: 0, value: 1 } }]);
+    // The same answer twice answers no request.
+    expect(
+      session.receive({ jsonrpc: "2.0", id, result: { outcome: "done", version: 0 } })[0]?.kind,
+    ).toBe("fail");
+  });
+
+  test("takes a call's change before its answer, and an error answering it as refused", () => {
+    const session = new WidgetSession(BUNDLE, PARAMS);
+    ready(session);
+    const first = session.call("choose", { part: "A" }, 0, 0)?.id as number;
+    session.receive({
+      ...state(1),
+      params: { ...state(1).params, event: { by: "tutor", move: { choose: "A" } } },
+    });
+    expect(
+      session.receive({ jsonrpc: "2.0", id: first, result: { outcome: "done", version: 1 } })[0],
+    ).toEqual({
+      kind: "answer",
+      id: first,
+      outcome: { outcome: "done", version: 1 },
+    });
+    const second = session.call("nothing", {}, 1, 1)?.id as number;
+    expect(
+      session.receive({ jsonrpc: "2.0", id: second, error: { code: -32602, message: "no" } })[0],
+    ).toEqual({
+      kind: "answer",
+      id: second,
+      outcome: { outcome: "refused", version: 1, reason: "rpc:-32602" },
+    });
+    const third = session.call("highlight", { parts: ["Z"] }, 1, 2)?.id as number;
+    expect(
+      session.receive({ jsonrpc: "2.0", id: third, result: { outcome: "done", version: 0 } })[0]
+        ?.kind,
+    ).toBe("fail");
+  });
+
+  test("notifies a ready widget alone, and fails by its own word once", () => {
+    const session = new WidgetSession(BUNDLE, PARAMS);
+    expect(session.notify("mode", { mode: "grown_up" })).toBeUndefined();
+    ready(session);
+    expect(session.notify("view", { step: 1 })).toEqual({
+      jsonrpc: "2.0",
+      method: "view",
+      params: { step: 1 },
+    });
+    // A widget ready is not silent.
+    expect(session.fail("silent")).toBeUndefined();
+    expect(session.fail("navigated")).toEqual({ kind: "fail", code: "navigated" });
+    expect(session.fail("navigated")).toBeUndefined();
+    expect(session.notify("mode", { mode: "child" })).toBeUndefined();
+    const silent = new WidgetSession(BUNDLE, PARAMS);
+    expect(silent.fail("silent")).toEqual({ kind: "fail", code: "silent" });
+  });
+
+  test("closes at once: nothing is sent or taken after, and a failed widget stays failed", () => {
+    const session = new WidgetSession(BUNDLE, PARAMS);
+    ready(session);
+    session.close();
+    expect(session.status).toBe("closed");
+    expect(session.receive(state(1))).toEqual([]);
+    expect(session.call("highlight", {}, 0, 0)).toBeUndefined();
+    expect(session.fail("navigated")).toBeUndefined();
+    const failed = new WidgetSession(BUNDLE, PARAMS);
+    failed.receive("x");
+    failed.close();
+    expect(failed.status).toBe("failed");
+  });
+});
+
+describe("the panel on the paper", () => {
+  test("is as high as the widget asks, at the paper's width", () => {
+    expect(panelHeight({ ratio: 2 }, 600)).toBe(300);
+    expect(panelHeight({ width: 300, height: 200 }, 600)).toBe(400);
+    expect(panelHeight({ width: 600, height: 200 }, 600)).toBe(200);
+  });
+
+  test("lays the widget's parts into the paper's frame, outlines too", () => {
+    const parts = partsOnPaper(
+      [
+        PART,
+        {
+          ...PART,
+          id: "B",
+          outline: [
+            [
+              { x: 10, y: 20 },
+              { x: 110, y: 20 },
+              { x: 60, y: 160 },
+            ],
+          ],
+        },
+      ],
+      { left: 0, top: 300, unit: 0.5 },
+    );
+    expect(parts[0]).toEqual({
+      id: "A",
+      label: "Card A",
+      box: { x: 5, y: 310, width: 50, height: 70 },
+      changed: 0,
+    });
+    expect(parts[1]?.outline).toEqual([
+      [
+        { x: 5, y: 310 },
+        { x: 55, y: 310 },
+        { x: 30, y: 380 },
+      ],
+    ]);
+    expect(Object.isFrozen(parts[1]?.outline?.[0]?.[0])).toBe(true);
+  });
+});
+
+test("checks what the host would send against the protocol's schema of the messages to a widget", () => {
+  expect(callable("move", { cell: 2 })).toBe(true);
+  expect(callable("Move", {})).toBe(false);
+  expect(callable("move", [])).toBe(false);
+  expect(callable("move", undefined)).toBe(false);
+  expect(viewable({ step: 0 })).toBe(true);
+  expect(viewable({ step: 2, option: 63 })).toBe(true);
+  expect(viewable({ step: 1000 })).toBe(false);
+  expect(viewable({ option: 1 })).toBe(false);
+  expect(sendable({ jsonrpc: "2.0", method: "mode", params: { mode: "grown_up" } })).toBe(true);
+  expect(sendable({ jsonrpc: "2.0", method: "mode", params: { mode: "teacher" } })).toBe(false);
+});
+
+describe("a tap on the parts", () => {
+  const part = (id: string, x: number, y: number, width: number, height: number) => ({
+    id,
+    label: id,
+    box: { x, y, width, height },
+    changed: 0,
+  });
+  // Two cards in a group round them, and a ring whose outline leaves its middle out.
+  const group = part("cards", 0, 0, 220, 100);
+  const a = part("A", 10, 10, 90, 80);
+  const b = part("B", 120, 10, 90, 80);
+  const ring = {
+    ...part("ring", 300, 0, 100, 100),
+    outline: [
+      [
+        { x: 300, y: 0 },
+        { x: 400, y: 0 },
+        { x: 400, y: 20 },
+        { x: 300, y: 20 },
+      ],
+    ],
+  };
+
+  test("lands on the card under it, never on the group that holds the cards' middles", () => {
+    const parts = [group, a, b, ring];
+    expect(partTapped(parts, { x: 50, y: 50 })?.id).toBe("A");
+    expect(partTapped(parts, { x: 150, y: 20 })?.id).toBe("B");
+    // Between the cards: the group alone holds the point, and takes no tap.
+    expect(partTapped(parts, { x: 110, y: 50 })).toBeUndefined();
+    // A part with an outline is tapped within it, not within the rest of its box.
+    expect(partTapped(parts, { x: 350, y: 10 })?.id).toBe("ring");
+    // Left of the outline, level with its corners: the ray through a corner counts once.
+    expect(partTapped(parts, { x: 290, y: 0 })).toBeUndefined();
+    expect(partTapped(parts, { x: 290, y: 20 })).toBeUndefined();
+    expect(partTapped(parts, { x: 350, y: 60 })).toBeUndefined();
+    expect(partTapped(parts, { x: 500, y: 50 })).toBeUndefined();
+  });
+
+  test("of overlapping parts that hold no other's middle, lands on the least", () => {
+    const big = part("big", 0, 0, 100, 100);
+    const small = part("small", 70, 70, 80, 80);
+    expect(partTapped([big, small], { x: 80, y: 80 })?.id).toBe("small");
+    // Two parts of one box hold each other's middle and are no containers: the later takes it.
+    const twin = part("twin", 0, 0, 100, 100);
+    expect(partTapped([big, twin], { x: 50, y: 50 })?.id).toBe("twin");
+    expect(partTapped([twin, big], { x: 50, y: 50 })?.id).toBe("big");
+  });
+
+  test("tap_on admits each part it names and each whose middle a part it names holds", () => {
+    const clue = part("clue", 300, 0, 100, 100);
+    const parts = [group, a, b, ring, clue];
+    // The group admits its cards, by their middles, and itself; not a part beside it.
+    expect(partTakesTap(parts, a, ["cards"])).toBe(true);
+    expect(partTakesTap(parts, group, ["cards"])).toBe(true);
+    expect(partTakesTap(parts, clue, ["cards"])).toBe(false);
+    // A card named alone admits that card, not its neighbour.
+    expect(partTakesTap(parts, a, ["A"])).toBe(true);
+    expect(partTakesTap(parts, b, ["A"])).toBe(false);
+    // A part with an outline holds a middle within its polygons alone: the clue's lies outside the ring's.
+    expect(partTakesTap(parts, clue, ["ring"])).toBe(false);
+    expect(partTakesTap(parts, a, [])).toBe(false);
+  });
+});

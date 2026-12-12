@@ -32,7 +32,7 @@ describe("the settings", () => {
     expect(PEN_SETTINGS).toEqual({
       pen: "pen",
       styles: {
-        pen: { pen: "pen", color: "#1c1c1e", width: 3, opacity: 100 },
+        pen: { pen: "pen", color: "#1c1c1e", width: 4.5, opacity: 100 },
         liner: { pen: "liner", color: "#0a63d6", width: 2, opacity: 100 },
         marker: { pen: "marker", color: "#ffcc00", width: 18, opacity: 40 },
       },

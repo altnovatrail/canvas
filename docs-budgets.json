@@ -16,7 +16,7 @@
     "R23": 20,
     "R24": 15,
     "R25": 17,
-    "R26": 18,
+    "R26": 19,
     "R27": 19,
     "R28": 24,
     "R29": 15,
@@ -29,11 +29,11 @@
     "R54": 30,
     "R57": 13,
     "R87": 13,
-    "R89": 15
+    "R89": 16
   },
   "sections": {
-    "architecture 3.1": 28,
-    "architecture 3.3": 53,
-    "architecture 3.7": 46
+    "architecture 3.1": 31,
+    "architecture 3.3": 57,
+    "architecture 3.7": 47
   }
 }

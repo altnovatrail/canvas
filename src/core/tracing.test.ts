@@ -21,6 +21,7 @@ import {
   onSheet,
   onTracing,
   optionsOf,
+  optionTriesOf,
   PAPER_GRIDS,
   rectOf,
   rulingsOf,
@@ -119,6 +120,33 @@ describe("the options of a task of a module", () => {
       undefined,
     ]) {
       expect(() => verdictsOf(value, 3), JSON.stringify(value)).toThrow(/optionVerdicts/);
+    }
+  });
+});
+
+describe("the band's state on the last answer", () => {
+  test("is a state last or spent, 1 or 2 tries and words not blank, frozen, on options alone", () => {
+    const tries = optionTriesOf({ state: "last", tries: 2, line: "One more try" }, 2);
+    expect(tries).toEqual({ state: "last", tries: 2, line: "One more try" });
+    expect(Object.isFrozen(tries)).toBe(true);
+    expect(optionTriesOf({ state: "spent", tries: 1, line: "No tries left" }, 2)?.state).toBe(
+      "spent",
+    );
+    expect(optionTriesOf(undefined, 0)).toBeUndefined();
+    expect(() => optionTriesOf({ state: "last", tries: 2, line: "One more try" }, 0)).toThrow(
+      /has no options/,
+    );
+    for (const value of [
+      null,
+      "last",
+      { state: "left", tries: 2, line: "x" },
+      { state: "last", tries: 2.5, line: "x" },
+      { state: "last", tries: "2", line: "x" },
+      { state: "last", tries: 2, line: "" },
+      { state: "last", tries: 2, line: " \n" },
+      { state: "last", tries: 2 },
+    ]) {
+      expect(() => optionTriesOf(value, 3), JSON.stringify(value)).toThrow(/optionTries/);
     }
   });
 });
@@ -482,13 +510,15 @@ describe("the work of a task from paper for checking", () => {
     expect(of({ kind: "verdict", at: box, name: "T" })).toThrow(/correct: whether the answer/);
     expect(of({ kind: "verdict", at: box, correct: "yes", name: "T" })).toThrow(/correct/);
     expect(of({ kind: "verdict", at: box, correct: true, name: " " })).toThrow(/name/);
-    expect(of({ kind: "wavy_line", at: { group: "A" }, name: "T" })).toThrow(
-      /a wavy line stands at a box alone/,
+    expect(of({ kind: "line_marker", at: { group: "A" }, name: "T" })).toThrow(
+      /a line marker stands at a box alone/,
     );
-    expect(of({ kind: "wavy_line", at: box, name: "" })).toThrow(/name/);
+    expect(of({ kind: "line_marker", at: box, name: "" })).toThrow(/name/);
     expect(of({ kind: "underline", at: box, name: "T" })).toThrow(
-      /"frame", "verdict" and "wavy_line" marks/,
+      /"frame", "line_marker" and "verdict" marks/,
     );
+    // A wavy line is no mark: api sends none.
+    expect(of({ kind: "wavy_line", at: box, name: "T" })).toThrow(/not "wavy_line"/);
     const { tracing: _, ...sheet } = work.submission;
     expect(() =>
       marksOf(
@@ -497,27 +527,27 @@ describe("the work of a task from paper for checking", () => {
           marks: [{ kind: "verdict", at: box, correct: true, name: "T" }],
         }),
       ),
-    ).toThrow(/the sheet draws "frame" marks, not "verdict"/);
+    ).toThrow(/the sheet draws "frame" and "line_marker" marks, not "verdict"/);
   });
 
-  test("stands a wavy line under the strokes its box takes, or under its box", () => {
+  test("stands a line marker under the line of the strokes its box takes, or at its box, for the mistake may be the photo's ink", () => {
     const work = paperWorkForCheck(strokes, paper, tracing, rectOf(at, size), null, 24);
     if (work === null) throw new Error("no work");
     const [top, left, bottom, right] = work.submission.crop.sheetBox;
     const far: [number, number, number, number] = [0, 900, 100, 1000];
-    const wavy = (box: [number, number, number, number]) => ({
-      kind: "wavy_line",
+    const marker = (box: [number, number, number, number]) => ({
+      kind: "line_marker",
       at: { box },
-      name: "Tutor's mark: where the mistake is",
+      name: "Tutor's mark: where the mistake is. Open the hint",
     });
     const marks = marksOf(
-      stored({ submission: work.submission, marks: [wavy([0, 0, 1000, 1000]), wavy(far)] }),
+      stored({ submission: work.submission, marks: [marker([0, 0, 1000, 1000]), marker(far)] }),
     );
-    expect(marks.marks[0]).toEqual(wavy([0, 0, 1000, 1000]));
+    expect(marks.marks[0]).toEqual(marker([0, 0, 1000, 1000]));
     const [taken, none] = placesOf(marks, strokes, null, undefined, paper);
     if (!taken || !none) throw new Error("no place");
     expect(taken.ids.length).toBeGreaterThan(0);
-    expect(taken.wavy).toBe(true);
+    expect(taken.line).toBe(true);
     // Its strokes erased, it goes with them.
     expect(shownOf(taken, () => undefined)).toBeNull();
     const there = {
@@ -526,7 +556,7 @@ describe("the work of a task from paper for checking", () => {
       maxX: left + ((right - left) * far[3]) / 1000,
       maxY: top + ((bottom - top) * far[2]) / 1000,
     };
-    expect(none).toEqual({ ids: [], box: there, wavy: true });
+    expect(none).toEqual({ ids: [], box: there, line: true });
     expect(shownOf(none, () => undefined)).toEqual(there);
   });
 
