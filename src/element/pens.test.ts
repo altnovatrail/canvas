@@ -338,8 +338,8 @@ test("each choice changes pens and sends penchange, frozen, bubbling and compose
   slider.value = "55";
   slider.dispatchEvent(new Event("input", { bubbles: true }));
   expect(element.pens.styles.liner.opacity).toBe(55);
-  expect(slider.getAttribute("aria-valuetext")).toBe("55 %");
-  expect(pop.querySelector("output")?.textContent).toBe("55 %");
+  expect(slider.getAttribute("aria-valuetext")).toBe("55%");
+  expect(pop.querySelector("output")?.textContent).toBe("55%");
   await userEvent.click(choice("Красный"));
   expect(element.pens.styles.liner.color).toBe(PALETTE[4]);
   expect(choice("Красный").getAttribute("aria-pressed")).toBe("true");

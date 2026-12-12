@@ -11,7 +11,7 @@
 import type { Box } from "../core/geometry.js";
 import type { Point } from "../core/screen.js";
 import { SVG, write } from "./attributes.js";
-import { labelsFor } from "./labels.js";
+import { labelsFor, percentText } from "./labels.js";
 import { plainButton } from "./tools.js";
 
 /** A corner of the box: top or bottom, left or right. */
@@ -186,9 +186,6 @@ export class Selection {
     this.bar.classList.toggle("scaling", scaling);
     if (!scaling || factor === this.#percentDrawn) return;
     this.#percentDrawn = factor;
-    this.#percent.textContent = new Intl.NumberFormat(this.#lang, {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(factor);
+    this.#percent.textContent = percentText(this.#lang, factor);
   }
 }

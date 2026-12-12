@@ -394,7 +394,7 @@ The package enters its consumer as a web component, the element `<novatrail-canv
     | the popovers | Pen settings; Eraser settings | «Настройки пера»; «Настройки ластика» |
     | the kinds of pen, and their group | Pen, Liner, Marker; Kind of pen | «Ручка», «Линер», «Маркер»; «Вид пера» |
     | the widths, and their group | Width {n} of {total}; Width | «Толщина {n} из {total}»; «Толщина» |
-    | the opacity, and its value | Opacity; {percent}% | «Непрозрачность»; «{percent} %» |
+    | the opacity, and its value | Opacity; {percent}% | «Непрозрачность»; «{percent}%» |
     | the colours, and their group | Black, Blue, Green, Yellow, Red; Other colours; Colour | «Чёрный», «Синий», «Зелёный», «Жёлтый», «Красный»; «Другие цвета»; «Цвет» |
     | the other colours | Grey, Purple, Orange, Teal, Pink, Brown, Sky blue, Light green, Amber, Violet, Scarlet, White | «Серый», «Фиолетовый», «Оранжевый», «Бирюзовый», «Розовый», «Коричневый», «Голубой», «Салатовый», «Янтарный», «Сиреневый», «Алый», «Белый» |
     | the eraser's modes, and their group | Whole stroke, Partly; What to erase | «Штрих целиком», «Частично»; «Что стирать» |

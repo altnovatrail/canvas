@@ -127,6 +127,17 @@ test("Larger, Smaller and the percentage scale it about its centre, each telling
   expect(element.tracing?.scale).toBe(0.4);
 });
 
+test("in Russian the percentage stands against its sign, as in English", async () => {
+  const { element, grip } = await paper();
+  element.lang = "ru";
+  choose(grip);
+  await settle();
+  expect(buttonOf(element, "100%").getAttribute("aria-label")).toBe("100%: вернуть 100%");
+  buttonOf(element, "Увеличить").click();
+  await settle();
+  expect(buttonOf(element, "120%").getAttribute("aria-label")).toBe("120%: вернуть 100%");
+});
+
 test("hiding the paper and showing it again keeps its scale and its place", async () => {
   const { element, grip, changes } = await paper();
   choose(grip);

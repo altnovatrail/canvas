@@ -57,7 +57,7 @@ import {
 } from "../core/tracing.js";
 import { SVG, write } from "./attributes.js";
 import { ICONS, type IconName, ROW } from "./icons.js";
-import { type Labels, say } from "./labels.js";
+import { type Labels, percentText, say } from "./labels.js";
 import { lineOf } from "./notation.js";
 import { arrowedTo, asRadio, draw, plainButton } from "./tools.js";
 
@@ -1337,10 +1337,7 @@ export class TracingPaper {
 
   /** The percentage, in the element's language, and the name of the button that sets it back. */
   #showScale(): void {
-    const percent = new Intl.NumberFormat(this.#lang, {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }).format(this.#scale);
+    const percent = percentText(this.#lang, this.#scale);
     if (this.#percent.textContent !== percent) this.#percent.textContent = percent;
     if (this.#labels !== undefined) {
       write(this.#percent, "aria-label", say(this.#labels.scaleReset, { percent }));
