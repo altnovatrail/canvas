@@ -499,4 +499,20 @@ test("with forced colours a marked word and a verdict's ring are the system's hi
     loop.getAttribute("height"),
   ]).toEqual(["158", "238", "84", "64"]);
   expect(getComputedStyle(tick).stroke).toBe(system("CanvasText"));
+  // Rings «Not yet» round two cells of a table that touch go inside them and never meet; a ring
+  // round a place with room about it stands its full 5 units out. The row that holds the cells is
+  // no place beside them.
+  const left = { x: 40, y: 400, width: 60, height: 40 };
+  const right = { x: 100, y: 400, width: 60, height: 40 };
+  const far = { x: 300, y: 400, width: 60, height: 40 };
+  const row = { x: 40, y: 400, width: 120, height: 40 };
+  new Overlay(overlay).ring([left, right, far], [row, left, right, far]);
+  const rings = [...(root?.querySelectorAll(".overlay .ring") ?? [])]
+    .slice(-3)
+    .map((ring) => ["x", "width"].map((name) => Number(ring.getAttribute(name))));
+  expect(rings).toEqual([
+    [41.75, 56.5],
+    [101.75, 56.5],
+    [295, 70],
+  ]);
 });

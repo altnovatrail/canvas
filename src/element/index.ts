@@ -2507,7 +2507,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       if (laid) this.#changed();
       return Object.freeze({ verdict: "right" });
     }
-    this.#overlay.ring(judged.rings.flatMap((id) => boxes.get(id) ?? []));
+    this.#overlay.ring(
+      judged.rings.flatMap((id) => boxes.get(id) ?? []),
+      [...boxes.values()],
+    );
     return Object.freeze({ verdict: "not_yet", text: judged.text, trap: judged.trap });
   }
 

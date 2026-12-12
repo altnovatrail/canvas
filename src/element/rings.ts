@@ -10,8 +10,13 @@ import type { PlaceBox } from "../core/places.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** A ring of a verdict: this far out of its place's box, in the paper's units, rounded so. */
-const RING = Object.freeze({ out: 5, round: 14 });
+/**
+ * A ring of a verdict: this far out of its place's box, in the paper's units, rounded so — or less,
+ * so that it stays within half the free room to the place beside it, its stroke's half and a unit
+ * of air inside that: round cells of a table that touch, it goes inside the cell, and two rings
+ * never meet.
+ */
+const RING = Object.freeze({ out: 5, round: 14, half: 1.25, air: 0.5 });
 /** The marker under a word, out of its box, rounded so. */
 const LIT = Object.freeze({ out: 2, round: 6 });
 /**
@@ -35,6 +40,26 @@ const TICK: readonly (readonly [number, number])[] = [
 /** The outline of a hint, out of its part's box, and its label at its top left corner. */
 const SHOWN = Object.freeze({ out: 6, round: 14 });
 const LABEL = Object.freeze({ dx: 8, dy: -10, height: 20, pad: 8, font: 11.5, em: 0.62 });
+
+const holds = (a: PlaceBox, b: PlaceBox): boolean =>
+  a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + b.width && a.y + a.height >= b.y + b.height;
+
+/**
+ * Half the free room between a box and the nearest of the others beside it: a box that holds it or
+ * that it holds, as a row holds its cells, and one that overlaps it, as a gap's box a bead's edge,
+ * are not beside it.
+ */
+function roomBeside(box: PlaceBox, others: readonly PlaceBox[]): number {
+  let room = Number.POSITIVE_INFINITY;
+  for (const other of others) {
+    if (other === box || holds(other, box) || holds(box, other)) continue;
+    const gapX = Math.max(other.x - (box.x + box.width), box.x - (other.x + other.width));
+    const gapY = Math.max(other.y - (box.y + box.height), box.y - (other.y + other.height));
+    const gap = Math.max(gapX, gapY);
+    if (gap >= 0) room = Math.min(room, gap / 2);
+  }
+  return room;
+}
 
 function roundedAround(box: PlaceBox, out: number, round: number, name: string): SVGRectElement {
   const rect = document.createElementNS(SVG, "rect");
@@ -152,10 +177,13 @@ export class Overlay {
     return this.#shown.childElementCount > 0;
   }
 
-  /** Rings round these boxes, in place of any. */
-  ring(boxes: readonly PlaceBox[]): void {
+  /** Rings round these boxes, in place of any, each clear of the places beside it among `places`. */
+  ring(boxes: readonly PlaceBox[], places: readonly PlaceBox[] = []): void {
     this.#rings.replaceChildren(
-      ...boxes.map((box) => roundedAround(box, RING.out, RING.round, "ring")),
+      ...boxes.map((box) => {
+        const out = Math.min(RING.out, roomBeside(box, places) - RING.half - RING.air);
+        return roundedAround(box, out, Math.max(4, RING.round + out - RING.out), "ring");
+      }),
     );
   }
 
