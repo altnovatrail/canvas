@@ -1,13 +1,21 @@
-// The check `marks` of a lesson's step, judged on the device by spec's module format: the marks
-// the reading gave against those the step expects, the words for the first wrong place that an
-// entry of `wrong` matches, and where the rings go.
+// The check `marks` of a lesson's step, judged on the device by spec's module format: the words
+// the reading marked and the marks the program holds on the parts against those the step expects,
+// the words for the first wrong place that an entry of `wrong` matches, and where the rings go.
 
 import type { ExpectedMarks } from "@altnovatrail/spec/formatv0/open";
-import type { MarkName, Reading, ReadMark } from "./places.js";
+
+/** A mark on a place, by the module format's names. */
+export type MarkName = "loop" | "cross_out" | "mark" | "tick" | "cross";
+
+/** A mark the program holds on a part: one a tap put, or one laid. */
+export interface PlaceMark {
+  readonly place: string;
+  readonly mark: MarkName;
+}
 
 /**
  * What a step's marks came to: right; or not yet, with the step's words, whether they are its
- * trap's, and the places to ring — each a place or a group, its IDs in the reading's order.
+ * trap's, and the places to ring, each once.
  */
 export type Judgement =
   | { readonly right: true }
@@ -15,99 +23,62 @@ export type Judgement =
       readonly right: false;
       readonly text: string;
       readonly trap: boolean;
-      readonly rings: readonly (readonly string[])[];
+      readonly rings: readonly string[];
     };
 
-/** A wrong place: the place or group, and the mark drawn on it, or "none" for one missing. */
+/** A wrong place: the place, and the mark on it, or "none" for one missing. */
 interface Wrong {
-  readonly at: readonly string[];
+  readonly at: string;
   readonly mark: MarkName | "none";
 }
 
-/** A place or group's key, its order no matter: a loop round a group is a group whatever its order. */
-function keyOf(ids: readonly string[]): string {
-  return ids.length === 1 ? (ids[0] as string) : `\u0000${[...ids].sort().join("\u0000")}`;
-}
-
-function idsOf(entry: { readonly place?: string; readonly group?: readonly string[] }): string[] {
-  return entry.group !== undefined
-    ? [...entry.group]
-    : entry.place !== undefined
-      ? [entry.place]
-      : [];
-}
-
 /**
- * Judges a step's marks. Where the step expects one loop, the last loop drawn is the answer and the
- * loops before it count for nothing. A place named is wrong when it lacks its mark or holds
- * another; unless others are ignored, a place not named is wrong when it holds a mark. The first
- * entry of `wrong` that matches a wrong place — its place, or any place of a group, and its mark or
- * any — gives the words, else `otherwise`. A ring goes round each place or group that holds a
- * wrong mark, and none round one that only lacks its mark: the ring would show the answer. The
- * marks the program put, `program`, stand beside those read whatever the last loop: the program's
- * loop is no loop drawn, and the last loop drawn drops none of them.
+ * Judges a step's marks: the words `marked`, each of which holds `mark`, and the marks the program
+ * holds on the parts, `program`, put by taps or laid. A place named is wrong when it lacks its mark
+ * or holds another; unless others are ignored, a place not named is wrong when it holds a mark. The
+ * first entry of `wrong` that matches a wrong place — its place, and its mark or any — gives the
+ * words, else `otherwise`. A ring goes round each place that holds a wrong mark, and none round one
+ * that only lacks its mark: the ring would show the answer.
  */
 export function judgeMarks(
   check: ExpectedMarks,
-  reading: Reading,
-  program: readonly ReadMark[] = [],
+  marked: readonly string[],
+  program: readonly PlaceMark[] = [],
 ): Judgement {
-  const oneLoop = check.places.filter((entry) => entry.mark === "loop").length === 1;
-  let got: readonly ReadMark[] = reading.marks;
-  if (oneLoop) {
-    const last = reading.lastLoop;
-    got = [
-      ...got.filter((mark) => mark.mark !== "loop"),
-      ...(last === undefined ? [] : [{ ...last, mark: "loop" } as ReadMark]),
-    ];
-  }
-  got = [...got, ...program];
+  const got: PlaceMark[] = [
+    ...marked.map((place) => ({ place, mark: "mark" as const })),
+    ...program,
+  ];
   const held = new Map<string, MarkName[]>();
-  const placesOf = new Map<string, readonly string[]>();
-  for (const mark of got) {
-    const ids = idsOf(mark);
-    const key = keyOf(ids);
-    held.set(key, [...(held.get(key) ?? []), mark.mark]);
-    placesOf.set(key, ids);
-  }
+  for (const { place, mark } of got) held.set(place, [...(held.get(place) ?? []), mark]);
   const named = new Set<string>();
   const wrong: Wrong[] = [];
   for (const entry of check.places) {
-    const ids = idsOf(entry);
-    const key = keyOf(ids);
-    named.add(key);
-    const marks = held.get(key) ?? [];
-    if (!marks.includes(entry.mark)) wrong.push({ at: placesOf.get(key) ?? ids, mark: "none" });
-    for (const mark of marks) {
-      if (mark !== entry.mark) wrong.push({ at: placesOf.get(key) ?? ids, mark });
-    }
+    named.add(entry.place);
+    const marks = held.get(entry.place) ?? [];
+    if (!marks.includes(entry.mark)) wrong.push({ at: entry.place, mark: "none" });
+    for (const mark of marks) if (mark !== entry.mark) wrong.push({ at: entry.place, mark });
   }
   if (check.others !== "ignored") {
-    for (const mark of got) {
-      const ids = idsOf(mark);
-      if (!named.has(keyOf(ids))) wrong.push({ at: ids, mark: mark.mark });
-    }
+    for (const { place, mark } of got) if (!named.has(place)) wrong.push({ at: place, mark });
   }
   if (wrong.length === 0) return Object.freeze({ right: true });
   const entry = (check.wrong ?? []).find((words) =>
     wrong.some(
       (place) =>
-        place.at.includes(words.place) && (words.mark === undefined || words.mark === place.mark),
+        place.at === words.place && (words.mark === undefined || words.mark === place.mark),
     ),
   );
-  const rings = new Map<string, readonly string[]>();
-  for (const place of wrong) {
-    if (place.mark !== "none") rings.set(keyOf(place.at), Object.freeze([...place.at]));
-  }
+  const rings = new Set(wrong.filter(({ mark }) => mark !== "none").map(({ at }) => at));
   return Object.freeze({
     right: false,
     text: entry?.text ?? check.otherwise,
     trap: entry?.trap === true,
-    rings: Object.freeze([...rings.values()]),
+    rings: Object.freeze([...rings]),
   });
 }
 
-const MARKS: readonly unknown[] = ["loop", "cross_out", "mark", "bar", "tick", "cross"];
+const MARKS: readonly unknown[] = ["loop", "cross_out", "mark", "tick", "cross"];
 /**
  * The taps of the format — a cross, a ring, or ✓ that a second tap turns to ✗ — and the marks the
  * program lays once a step is right.
@@ -121,11 +92,10 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
 
 /**
  * A step's check marks that a consumer gives, checked by the module format's schema as far as the
- * judging reads it: places, each one place or a group of two or more, with a mark; `others`;
- * `wrong`, each a place, a mark or "none", words and whether a trap; `tap`, the mark a tap puts;
- * `lays`, with a tap of a cross or ✓ alone — a ring laid would be one mark with a ring tapped —, one
- * or more parts each once with the mark the program lays on it; and
- * `otherwise`. Anything else is a TypeError.
+ * judging reads it: places, each a place with a mark; `others`; `wrong`, each a place, a mark or
+ * "none", words and whether a trap; `tap`, the mark a tap puts; `lays`, with a tap of a cross or ✓
+ * alone — a ring laid would be one mark with a ring tapped —, one or more parts each once with the
+ * mark the program lays on it; and `otherwise`. Anything else is a TypeError.
  */
 export function marksCheckOf(value: unknown): ExpectedMarks {
   const fail = (what: string): never => {
@@ -136,16 +106,8 @@ export function marksCheckOf(value: unknown): ExpectedMarks {
   const { places, others, wrong, tap, lays, otherwise } = check;
   if (!Array.isArray(places) || places.length === 0) fail("its places a list of one or more");
   for (const entry of places as unknown[]) {
-    const { place, group, mark } = (entry ?? {}) as Record<string, unknown>;
-    const one = place !== undefined && group === undefined && isPlace(place);
-    const many =
-      place === undefined &&
-      Array.isArray(group) &&
-      group.length >= 2 &&
-      group.every(isPlace) &&
-      new Set(group).size === group.length;
-    if (!(one || many) || !MARKS.includes(mark))
-      fail("each place one place or a group, with a mark");
+    const { place, mark } = (entry ?? {}) as Record<string, unknown>;
+    if (!isPlace(place) || !MARKS.includes(mark)) fail("each place a place with a mark");
   }
   if (others !== undefined && others !== "wrong" && others !== "ignored") {
     fail('its others "wrong" or "ignored"');

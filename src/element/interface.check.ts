@@ -304,13 +304,15 @@ sheet.paper = {
   words: [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } }],
 };
 const marked: spec.MarksVerdict = sheet.checkMarks({
-  places: [{ place: "A", mark: "loop" }],
-  otherwise: "Circle it.",
+  places: [{ place: "horns", mark: "mark" }],
+  otherwise: "Mark the sign.",
 });
 export const said: string | undefined = marked.verdict === "not_yet" ? marked.text : undefined;
 export const hinted: Promise<WidgetCallOutcome> = sheet.showHint({ handle: "show", arguments: {} });
 // @ts-expect-error A check names the marks it expects.
-sheet.checkMarks({ otherwise: "Circle it." });
+sheet.checkMarks({ otherwise: "Mark the sign." });
+// @ts-expect-error A mark is expected on one place, never on a group.
+sheet.checkMarks({ places: [{ group: ["A", "B"], mark: "loop" }], otherwise: "Circle both." });
 // @ts-expect-error A hint is one call.
 sheet.showHint(calls);
 // A step of a tap: a tap crosses a card out, and the program rings the one left once right.

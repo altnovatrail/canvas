@@ -16,7 +16,6 @@ import toHost from "@altnovatrail/spec/widget-protocol/schemas/to-host.schema.js
 import toWidget from "@altnovatrail/spec/widget-protocol/schemas/to-widget.schema.json" with {
   type: "json",
 };
-import { within } from "./places.js";
 import { Schemas } from "./widgetschema.js";
 
 /** The protocol version this host speaks: it loads a bundle of 1.0 up to it, and no other. */
@@ -487,16 +486,27 @@ export function partsOnPaper(
   );
 }
 
-/** Whether a part holds a point on the paper: within a polygon of its outline, or else its box. */
-function partHolds(part: PaperPart, { x, y }: WidgetPoint): boolean {
-  if (part.outline !== undefined) {
-    return part.outline.some((polygon) =>
-      within(
-        [x, y],
-        polygon.map((p) => [p.x, p.y] as const),
-      ),
-    );
+/**
+ * Whether a point lies within a polygon: a ray from it to the right crosses its sides an odd number
+ * of times, a side crossed when one end is above the point and the other is not, so that a ray
+ * through a corner or along a side counts the same in every engine.
+ */
+function within(p: WidgetPoint, polygon: readonly WidgetPoint[]): boolean {
+  let inside = false;
+  for (const [a, b] of sidesOf(polygon)) {
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
   }
+  return inside;
+}
+
+/** Whether a part holds a point on the paper: within a polygon of its outline, or else its box. */
+function partHolds(part: PaperPart, point: WidgetPoint): boolean {
+  if (part.outline !== undefined) {
+    return part.outline.some((polygon) => within(point, polygon));
+  }
+  const { x, y } = point;
   const { box } = part;
   return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 }

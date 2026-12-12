@@ -35,22 +35,6 @@ const TICK: readonly (readonly [number, number])[] = [
 const SHOWN = Object.freeze({ out: 6, round: 14 });
 const LABEL = Object.freeze({ dx: 8, dy: -10, height: 20, pad: 8, font: 11.5, em: 0.62 });
 
-/** The box round several, or none for none. */
-export function boxAround(boxes: readonly PlaceBox[]): PlaceBox | undefined {
-  if (boxes.length === 0) return undefined;
-  let left = Number.POSITIVE_INFINITY;
-  let top = Number.POSITIVE_INFINITY;
-  let right = Number.NEGATIVE_INFINITY;
-  let bottom = Number.NEGATIVE_INFINITY;
-  for (const { x, y, width, height } of boxes) {
-    left = Math.min(left, x);
-    top = Math.min(top, y);
-    right = Math.max(right, x + width);
-    bottom = Math.max(bottom, y + height);
-  }
-  return { x: left, y: top, width: right - left, height: bottom - top };
-}
-
 function roundedAround(box: PlaceBox, out: number, round: number, name: string): SVGRectElement {
   const rect = document.createElementNS(SVG, "rect");
   rect.setAttribute("class", name);

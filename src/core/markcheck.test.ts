@@ -1,13 +1,11 @@
 import type { ExpectedMarks } from "@altnovatrail/spec/formatv0/open";
 import { describe, expect, test } from "vitest";
-import { judgeMarks, marksCheckOf } from "./markcheck.js";
-import type { Circled, Reading, ReadMark } from "./places.js";
+import { judgeMarks, type MarkName, marksCheckOf, type PlaceMark } from "./markcheck.js";
 
-const read = (marks: readonly ReadMark[], lastLoop?: Circled): Reading => ({ marks, lastLoop });
-const on = (place: string, mark: ReadMark["mark"]): ReadMark => ({ place, mark }) as ReadMark;
+const on = (place: string, mark: MarkName): PlaceMark => ({ place, mark });
 
-// The step Conclude of the lesson's key, as spec's mockup writes it: the signs marked, the
-// creatures without horns and those with a hat crossed out, and the one left circled.
+// The step Conclude of the lesson's key: the signs marked by the pen, the creatures without horns
+// and those with a hat crossed out by taps, and the one left ringed.
 const conclude: ExpectedMarks = {
   places: [
     { place: "horns", mark: "mark" },
@@ -15,6 +13,7 @@ const conclude: ExpectedMarks = {
     ...["C", "D", "A", "E"].map((place) => ({ place, mark: "cross_out" as const })),
     { place: "B", mark: "loop" },
   ],
+  tap: "cross_out",
   otherwise: "Look at each card again: horns, and no hat.",
   wrong: [
     { place: "A", mark: "loop", trap: true, text: "A has horns — and a hat as well." },
@@ -23,28 +22,27 @@ const conclude: ExpectedMarks = {
     { place: "B", mark: "none", text: "Who is left? Circle it." },
   ],
 };
-const signs = [on("horns", "mark"), on("no-hat", "mark")];
+const signs = ["horns", "no-hat"];
 const outs = (...ids: string[]) => ids.map((id) => on(id, "cross_out"));
 
 describe("the check marks", () => {
   test("every place named holds its mark: right", () => {
-    const marks = [...signs, ...outs("C", "D", "A", "E"), on("B", "loop")];
-    expect(judgeMarks(conclude, read(marks, { place: "B" }))).toEqual({ right: true });
+    const program = [...outs("C", "D", "A", "E"), on("B", "loop")];
+    expect(judgeMarks(conclude, signs, program)).toEqual({ right: true });
   });
 
-  test("the trap: a ring round the card circled alone, none round a card that only lacks its mark", () => {
-    const marks = [...signs, ...outs("C", "D"), on("A", "loop")];
-    expect(judgeMarks(conclude, read(marks, { place: "A" }))).toEqual({
+  test("the trap: a ring round the card ringed alone, none round a card that only lacks its mark", () => {
+    const program = [...outs("C", "D"), on("A", "loop")];
+    expect(judgeMarks(conclude, signs, program)).toEqual({
       right: false,
       text: "A has horns — and a hat as well.",
       trap: true,
-      rings: [["A"]],
+      rings: ["A"],
     });
   });
 
   test("only a mark missing: the words say it, and no ring shows the answer", () => {
-    const marks = [...signs, ...outs("C", "D", "A", "E")];
-    expect(judgeMarks(conclude, read(marks))).toEqual({
+    expect(judgeMarks(conclude, signs, outs("C", "D", "A", "E"))).toEqual({
       right: false,
       text: "Who is left? Circle it.",
       trap: false,
@@ -52,54 +50,58 @@ describe("the check marks", () => {
     });
   });
 
-  test("one loop expected: the last loop is the answer, the loops before it count for nothing", () => {
-    const marks = [...signs, ...outs("C", "D", "A", "E"), on("A", "loop"), on("B", "loop")];
-    expect(judgeMarks(conclude, read(marks, { place: "B" }))).toEqual({ right: true });
+  test("every ring counts: two rings where one is expected are wrong", () => {
+    const program = [...outs("C", "D", "E"), on("A", "loop"), on("B", "loop")];
+    expect(judgeMarks(conclude, signs, program)).toMatchObject({ right: false, rings: ["A"] });
   });
 
   test("a mark on a place not named is wrong, unless the others are ignored", () => {
     const crossed: ExpectedMarks = {
       places: [{ place: "A", mark: "cross_out" }],
+      tap: "cross_out",
       otherwise: "Cross out A.",
     };
-    const marks = [on("A", "cross_out"), on("C", "mark")];
-    expect(judgeMarks(crossed, read(marks))).toEqual({
+    expect(judgeMarks(crossed, ["C"], outs("A"))).toEqual({
       right: false,
       text: "Cross out A.",
       trap: false,
-      rings: [["C"]],
+      rings: ["C"],
     });
-    expect(judgeMarks({ ...crossed, others: "ignored" }, read(marks))).toEqual({ right: true });
+    expect(judgeMarks({ ...crossed, others: "ignored" }, ["C"], outs("A"))).toEqual({
+      right: true,
+    });
   });
 
-  test("a place holding its mark and another is wrong, and an entry with no mark matches any", () => {
+  test("a word marked where a part is expected, or a word not marked, is judged by its place", () => {
+    const words: ExpectedMarks = {
+      places: [
+        { place: "horns", mark: "mark" },
+        { place: "no-hat", mark: "mark" },
+      ],
+      otherwise: "Mark both signs.",
+      wrong: [{ place: "hat", mark: "mark", trap: true, text: "A hat is not a sign of these." }],
+    };
+    expect(judgeMarks(words, ["no-hat", "horns"])).toEqual({ right: true });
+    expect(judgeMarks(words, ["horns", "hat"])).toEqual({
+      right: false,
+      text: "A hat is not a sign of these.",
+      trap: true,
+      rings: ["hat"],
+    });
+  });
+
+  test("a place holding another mark is wrong, and an entry with no mark matches any", () => {
     const table: ExpectedMarks = {
       places: [{ place: "A-horns", mark: "tick" }],
+      tap: "tick",
       otherwise: "A tick or a cross in every cell.",
       wrong: [{ place: "A-horns", text: "Row A: does A have horns?" }],
     };
-    expect(judgeMarks(table, read([on("A-horns", "cross")]))).toEqual({
+    expect(judgeMarks(table, [], [on("A-horns", "cross")])).toEqual({
       right: false,
       text: "Row A: does A have horns?",
       trap: false,
-      rings: [["A-horns"]],
-    });
-  });
-
-  test("a group whatever its order; a wrong group is one ring, matched by any of its places", () => {
-    const both: ExpectedMarks = {
-      places: [{ group: ["A", "B"], mark: "loop" }],
-      otherwise: "Circle both.",
-      wrong: [{ place: "C", mark: "loop", text: "C has a hat." }],
-    };
-    const loop = { group: ["B", "A"], mark: "loop" } as const;
-    expect(judgeMarks(both, read([loop], { group: loop.group }))).toEqual({ right: true });
-    const three = { group: ["A", "B", "C"], mark: "loop" } as const;
-    expect(judgeMarks(both, read([three], { group: three.group }))).toEqual({
-      right: false,
-      text: "C has a hat.",
-      trap: false,
-      rings: [["A", "B", "C"]],
+      rings: ["A-horns"],
     });
   });
 });
@@ -137,6 +139,13 @@ describe("a step of a tap", () => {
       { ...tap, tap: "cross" },
       { ...cells, tap: "mark" },
       { ...tap, tap: "bar" },
+      { ...tap, places: [{ group: ["A", "B"], mark: "loop" }] },
+      { ...tap, places: [{ place: "A", mark: "bar" }] },
+      { ...tap, places: [null] },
+      { ...tap, others: "some" },
+      { ...tap, wrong: {} },
+      { ...tap, wrong: [{ place: "A", mark: "bar", text: "No bar." }] },
+      { ...tap, wrong: [{ place: "A", text: "" }] },
       { ...rings, lays: [{ place: "C", mark: "loop" }] },
       { ...tap, tap: undefined },
       { ...tap, lays: [] },
@@ -155,20 +164,24 @@ describe("a step of a tap", () => {
     }
   });
 
-  test("the program's marks stand beside those read, and the last loop drawn drops no loop of the program", () => {
-    expect(judgeMarks(tap, read([]), outs("C", "D", "A", "E"))).toEqual({ right: true });
-    // The ring round the one card left is the program's: a loop drawn after it is a loop of its own.
-    const ring: ExpectedMarks = { places: [{ place: "B", mark: "loop" }], otherwise: "Circle it." };
-    const drawn = read([on("A", "loop")], { place: "A" });
-    expect(judgeMarks(ring, drawn, [on("B", "loop")])).toMatchObject({
+  test("the program's marks are the parts' marks, beside the words marked", () => {
+    expect(judgeMarks(tap, [], outs("C", "D", "A", "E"))).toEqual({ right: true });
+    const ring: ExpectedMarks = {
+      places: [
+        { place: "horns", mark: "mark" },
+        { place: "B", mark: "loop" },
+      ],
+      otherwise: "Circle it.",
+    };
+    expect(judgeMarks(ring, ["horns"], [on("B", "loop")])).toEqual({ right: true });
+    expect(judgeMarks(ring, ["horns"], [on("A", "loop"), on("B", "loop")])).toMatchObject({
       right: false,
-      rings: [["A"]],
+      rings: ["A"],
     });
-    expect(judgeMarks(ring, read([]), [on("B", "loop")])).toEqual({ right: true });
-    expect(judgeMarks(tap, read([]), outs("C", "D", "A"))).toMatchObject({ right: false });
+    expect(judgeMarks(tap, [], outs("C", "D", "A"))).toMatchObject({ right: false });
   });
 
-  test("on a step of rings by taps, every ring counts, the trap's too, whatever loop was drawn last", () => {
+  test("on a step of rings by taps, every ring counts, the trap's too", () => {
     const rings: ExpectedMarks = {
       places: [
         { place: "A", mark: "loop" },
@@ -182,22 +195,22 @@ describe("a step of a tap", () => {
       otherwise: "Tap every creature with spots and two eyes.",
     };
     const ringed = (...ids: string[]) => ids.map((id) => on(id, "loop"));
-    expect(judgeMarks(rings, read([]), ringed("A", "B"))).toEqual({ right: true });
-    expect(judgeMarks(rings, read([]), ringed("A", "B", "C"))).toEqual({
+    expect(judgeMarks(rings, [], ringed("A", "B"))).toEqual({ right: true });
+    expect(judgeMarks(rings, [], ringed("A", "B", "C"))).toEqual({
       right: false,
       text: "C has spots — but two eyes?",
       trap: true,
-      rings: [["C"]],
+      rings: ["C"],
     });
-    expect(judgeMarks(rings, read([]), ringed("B"))).toEqual({
+    expect(judgeMarks(rings, [], ringed("B"))).toEqual({
       right: false,
       text: "One is not ringed yet.",
       trap: false,
       rings: [],
     });
-    // One ring expected: the program's rings are no loops drawn, and the last one drops none of them.
+    // One ring expected: every ring counts, the last one as any.
     const one: ExpectedMarks = { ...rings, places: [{ place: "A", mark: "loop" }] };
-    expect(judgeMarks(one, read([]), ringed("A", "C"))).toMatchObject({ right: false, trap: true });
+    expect(judgeMarks(one, [], ringed("A", "C"))).toMatchObject({ right: false, trap: true });
   });
 
   test("on a step of ✓ and ✗ by taps, the cells are judged and the cards fixed before ignored", () => {
@@ -212,20 +225,16 @@ describe("a step of a tap", () => {
       otherwise: "Some cells are still empty.",
     };
     const cards = [...outs("C", "D", "A", "E"), on("B", "loop")];
-    const filled = (c: ReadMark["mark"]) => [
-      ...cards,
-      on("cell:A:horns", "tick"),
-      on("cell:C:horns", c),
-    ];
-    expect(judgeMarks(cells, read([]), filled("cross"))).toEqual({ right: true });
-    expect(judgeMarks(cells, read([]), filled("tick"))).toEqual({
+    const filled = (c: MarkName) => [...cards, on("cell:A:horns", "tick"), on("cell:C:horns", c)];
+    expect(judgeMarks(cells, [], filled("cross"))).toEqual({ right: true });
+    expect(judgeMarks(cells, [], filled("tick"))).toEqual({
       right: false,
       text: "Row C: does C have horns?",
       trap: false,
-      rings: [["cell:C:horns"]],
+      rings: ["cell:C:horns"],
     });
     // A cell left empty only lacks its mark: no ring, the words of otherwise.
-    expect(judgeMarks(cells, read([]), [...cards, on("cell:A:horns", "tick")])).toEqual({
+    expect(judgeMarks(cells, [], [...cards, on("cell:A:horns", "tick")])).toEqual({
       right: false,
       text: "Some cells are still empty.",
       trap: false,

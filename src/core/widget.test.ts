@@ -487,6 +487,9 @@ describe("a tap on the parts", () => {
     expect(partTapped(parts, { x: 110, y: 50 })).toBeUndefined();
     // A part with an outline is tapped within it, not within the rest of its box.
     expect(partTapped(parts, { x: 350, y: 10 })?.id).toBe("ring");
+    // Left of the outline, level with its corners: the ray through a corner counts once.
+    expect(partTapped(parts, { x: 290, y: 0 })).toBeUndefined();
+    expect(partTapped(parts, { x: 290, y: 20 })).toBeUndefined();
     expect(partTapped(parts, { x: 350, y: 60 })).toBeUndefined();
     expect(partTapped(parts, { x: 500, y: 50 })).toBeUndefined();
   });

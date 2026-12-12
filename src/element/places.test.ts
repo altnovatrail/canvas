@@ -8,8 +8,8 @@ import type { NovatrailCanvas } from "./index.js";
 import { GRIP_MS, hand, paperCrop, pin, placed, settle } from "./pointer.fixture.js";
 
 // The reading of marks and the check marks of a step of a lesson in the three engines: spec's
-// vectors read by each engine's doubles, and the element's lesson paper — its words, the widget's
-// parts, the verdict, its rings, and a hint's outline — with the tests' own widget, `probe`, served
+// vectors read by each engine's doubles, and the element's lesson paper — its words marked by the
+// pen, the widget's parts marked by taps, the verdict, its rings, and a hint's outline — with the tests' own widget, `probe`, served
 // from the widgets' domain of the tests (scripts/widgets.ts).
 
 const VECTORS = import.meta.glob<MarkVector>(
@@ -19,7 +19,7 @@ const VECTORS = import.meta.glob<MarkVector>(
 
 describe("spec's vectors of the reading of marks, in this engine", () => {
   test("the package carries them", () => {
-    expect(Object.keys(VECTORS).length).toBeGreaterThanOrEqual(18);
+    expect(Object.keys(VECTORS).length).toBeGreaterThanOrEqual(6);
   });
   for (const [path, vector] of Object.entries(VECTORS)) {
     const name = path.split("/").at(-1);
@@ -99,6 +99,18 @@ function onPaper(id: number, points: readonly (readonly [number, number])[]): Hi
   };
 }
 
+/** A mark of the program on a part, as a tap puts it and a history has it. */
+function tapped(place: string, mark: "cross_out" | "loop", t = 1): HistoryEvent {
+  return { kind: "mark", t, place, mark, on: true };
+}
+
+/** A line under the word "horns", 40..160 across, its bottom at 80. */
+const UNDER_HORNS: readonly (readonly [number, number])[] = [
+  [42, 86],
+  [100, 88],
+  [158, 87],
+];
+
 /** A loop round a box, in 24 points, its last past its first. */
 function loopRound(x: number, y: number, width: number, height: number) {
   const points: [number, number][] = [];
@@ -120,8 +132,9 @@ function partA(element: NovatrailCanvas) {
 
 const circleA: ExpectedMarks = {
   places: [{ place: "a", mark: "loop" }],
+  tap: "loop",
   otherwise: "Circle the cell.",
-  wrong: [{ place: "a", mark: "cross_out", text: "Circle it, do not cross it out.", trap: true }],
+  wrong: [{ place: "horns", mark: "mark", text: "Not the sign: the cell.", trap: true }],
 };
 
 describe("a step of a tap", () => {
@@ -338,6 +351,7 @@ describe("a step of a tap", () => {
         { place: "horns", mark: "mark" },
         { place: "a", mark: "loop" },
       ],
+      tap: "loop",
       otherwise: "Circle it.",
     };
     expect(element.checkMarks(ringA)).toEqual({ verdict: "right" });
@@ -453,41 +467,52 @@ describe("a step of a lesson", () => {
       element.checkMarks({ places: [{ place: "z", mark: "loop" }], otherwise: "Circle z." }),
     ).toThrow(/no place z/);
     expect(element.checkMarks(circleA)).toEqual({ verdict: "empty" });
-    const a = partA(element);
-    // Crossed out: the trap's words, and a ring round the part.
-    element.history = [
-      onPaper(1, [
-        [a.x + 2, a.y + a.height / 2],
-        [a.x + a.width - 2, a.y + a.height / 2 + 3],
-      ]),
-    ];
+    // The sign marked in place of the cell: the trap's words, and a ring round the word.
+    element.history = [onPaper(1, UNDER_HORNS)];
     expect(element.checkMarks(circleA)).toEqual({
       verdict: "not_yet",
-      text: "Circle it, do not cross it out.",
+      text: "Not the sign: the cell.",
       trap: true,
     });
     expect(rings()).toHaveLength(1);
     const ring = rings()[0];
     // Shown, not only there: the sheet's focus ring shares the class and is hidden till focus.
     expect(ring && getComputedStyle(ring).display).not.toBe("none");
-    expect(Number(ring?.getAttribute("x"))).toBeCloseTo(a.x - 5, 6);
-    expect(Number(ring?.getAttribute("width"))).toBeCloseTo(a.width + 10, 6);
-    // A change of the strokes takes the ring away; a loop round the part is right.
-    element.history = [onPaper(2, loopRound(a.x, a.y, a.width, a.height))];
+    expect(Number(ring?.getAttribute("x"))).toBeCloseTo(35, 6);
+    expect(Number(ring?.getAttribute("width"))).toBeCloseTo(130, 6);
+    // A change of the history takes the ring away; the part ringed by a tap is right.
+    element.history = [tapped("a", "loop")];
     expect(rings()).toHaveLength(0);
     expect(element.checkMarks(circleA)).toEqual({ verdict: "right" });
     expect(rings()).toHaveLength(0);
   });
 
-  test("the same picture with other words takes the rings away, with the same words keeps them", async () => {
+  test("no stroke on a part is read, on a step of no tap too: strokes there alone are an empty sheet", async () => {
     const { element, rings } = await lesson();
     const a = partA(element);
+    const markHorns: ExpectedMarks = {
+      places: [{ place: "horns", mark: "mark" }],
+      otherwise: "Mark the sign.",
+    };
+    // A loop round the part and a line across it: scratch, no mark, so nothing to judge.
     element.history = [
-      onPaper(1, [
+      onPaper(1, loopRound(a.x, a.y, a.width, a.height)),
+      onPaper(2, [
         [a.x + 2, a.y + a.height / 2],
-        [a.x + a.width - 2, a.y + a.height / 2],
+        [a.x + a.width - 2, a.y + a.height / 2 + 3],
       ]),
     ];
+    expect(element.checkMarks(markHorns)).toEqual({ verdict: "empty" });
+    expect(element.checkMarks(circleA)).toEqual({ verdict: "empty" });
+    // The word marked beside them is right: the strokes on the part are no mark on a place not named.
+    element.history = [...element.history, onPaper(3, UNDER_HORNS)];
+    expect(element.checkMarks(markHorns)).toEqual({ verdict: "right" });
+    expect(rings()).toHaveLength(0);
+  });
+
+  test("the same picture with other words takes the rings away, with the same words keeps them", async () => {
+    const { element, rings } = await lesson();
+    element.history = [onPaper(1, UNDER_HORNS)];
     element.checkMarks(circleA);
     const paper = element.paper;
     if (paper === undefined) throw new Error("no paper");
@@ -547,9 +572,8 @@ describe("a step of a lesson", () => {
       words: [...WORDS, { id: "hat", box: { x: 50, y: 10, width: 30, height: 10 } }],
     };
     expect(element.keepStep(["horns"])).toBe(false);
-    const a = partA(element);
     element.history = [
-      // A wave over "horns", a line under "hat", and "a" crossed out.
+      // A wave over "horns", a line under "hat", and "a" crossed out by a tap.
       onPaper(1, [
         [42, 36],
         [72, 30],
@@ -561,10 +585,7 @@ describe("a step of a lesson", () => {
         [204, 84],
         [316, 86],
       ]),
-      onPaper(3, [
-        [a.x + 2, a.y + a.height / 2],
-        [a.x + a.width - 2, a.y + a.height / 2 + 3],
-      ]),
+      tapped("a", "cross_out", 300),
     ];
     expect(lit()).toHaveLength(2);
     const told: unknown[] = [];
@@ -576,6 +597,7 @@ describe("a step of a lesson", () => {
       t: expect.any(Number),
       ids: [1, 2],
       words: ["horns"],
+      places: ["a"],
     };
     expect(element.history.at(-1)).toEqual(kept);
     expect(told).toEqual([[kept]]);
@@ -589,6 +611,7 @@ describe("a step of a lesson", () => {
         { place: "horns", mark: "mark" },
         { place: "a", mark: "cross_out" },
       ],
+      tap: "cross_out",
       otherwise: "Cross it out.",
     };
     expect(element.checkMarks(crossA)).toEqual({ verdict: "right" });
@@ -633,17 +656,11 @@ describe("a step of a lesson", () => {
         { place: "horns", mark: "mark" },
         { place: "a", mark: "loop" },
       ],
+      tap: "loop",
       otherwise: "Mark the sign, then circle the cell.",
       wrong: [{ place: "a", mark: "none", text: "Now circle the cell." }],
     };
-    // Under the word "horns": 40..160 across, its bottom at 80.
-    element.history = [
-      onPaper(1, [
-        [42, 86],
-        [100, 88],
-        [158, 87],
-      ]),
-    ];
+    element.history = [onPaper(1, UNDER_HORNS)];
     expect(element.checkMarks(underline)).toEqual({
       verdict: "not_yet",
       text: "Now circle the cell.",
@@ -654,13 +671,7 @@ describe("a step of a lesson", () => {
 
   test("the pen's touch takes the rings away", async () => {
     const { element, canvas, view, rings } = await lesson();
-    const a = partA(element);
-    element.history = [
-      onPaper(1, [
-        [a.x + 2, a.y + a.height / 2],
-        [a.x + a.width - 2, a.y + a.height / 2],
-      ]),
-    ];
+    element.history = [onPaper(1, UNDER_HORNS)];
     element.checkMarks(circleA);
     expect(rings()).toHaveLength(1);
     const pen = hand(canvas, view, { pointerType: "pen" });
@@ -709,8 +720,7 @@ describe("a step of a lesson", () => {
   test("a right verdict takes the hint's outline away", async () => {
     const { element, outlines } = await lesson();
     await element.showHint({ handle: "echo", arguments: { parts: ["a"] } });
-    const a = partA(element);
-    element.history = [onPaper(1, loopRound(a.x, a.y, a.width, a.height))];
+    element.history = [tapped("a", "loop")];
     expect(element.checkMarks(circleA)).toEqual({ verdict: "right" });
     expect(outlines()).toHaveLength(0);
   });

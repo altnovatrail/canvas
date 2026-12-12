@@ -36,7 +36,7 @@ export interface Probe {
   }[];
   /** What each pointer down on the sheet does, by its `pointerId`. */
   readonly roles: ReadonlyMap<number, Role>;
-  /** The widget's parts in the tracing paper's frame, as the reading of marks would take them. */
+  /** The widget's parts in the tracing paper's frame, as taps and a verdict's rings take them. */
   readonly widgetParts: readonly PaperPart[];
 }
 

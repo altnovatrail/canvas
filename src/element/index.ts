@@ -129,13 +129,7 @@ import {
   type PageText,
   pieceWidth,
 } from "../core/page.js";
-import {
-  onStatement,
-  type Place,
-  type PlaceBox,
-  type PlaceRole,
-  readMarks,
-} from "../core/places.js";
+import { onStatement, type PlaceBox, readMarks, type Word } from "../core/places.js";
 import { encodePNG } from "../core/png.js";
 import { type PointerSample, Recorder } from "../core/recorder.js";
 import { fitScale, K_MAX, type Point, scaleFor, toSheet, type View } from "../core/screen.js";
@@ -239,7 +233,7 @@ import { Parts } from "./parts.js";
 import { pensStyle, samePens, screenColourOf } from "./pens.js";
 import { Pictures } from "./pictures.js";
 import { attachProbe } from "./probe.js";
-import { boxAround, Overlay, type PartMark } from "./rings.js";
+import { Overlay, type PartMark } from "./rings.js";
 import { type Corner, Selection } from "./selection.js";
 import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
@@ -2471,13 +2465,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       throw new TypeError(`<${TAG}> shows no step of a lesson: it has no marks to judge`);
     }
     const checked = marksCheckOf(check);
-    // On a step of a tap the strokes on the parts are scratch: the words alone are read.
-    const tapping = checked.tap !== undefined;
-    const places = this.#placesFor(checked);
-    const held = new Set(places.map(({ id }) => id));
-    const missing = checked.places
-      .flatMap(({ place, group }) => group ?? (place === undefined ? [] : [place]))
-      .find((id) => !held.has(id));
+    const words = this.#wordPlaces();
+    const boxes = new Map<string, PlaceBox>([
+      ...words.map(({ id, box }) => [id, box] as const),
+      ...this.#host.parts.map(({ id, box }) => [id, box] as const),
+    ]);
+    const missing = checked.places.find(({ place }) => !boxes.has(place))?.place;
     if (!this.#tracingPaper.pictured || missing !== undefined) {
       throw new TypeError(
         `<${TAG}> holds ${missing === undefined ? "no read picture" : `no place ${missing}`} now: a step's marks are judged once its picture is read and its widget is ready and still`,
@@ -2489,27 +2482,18 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       .map(({ points }) => points.map(({ x, y }) => [x, y] as const));
     this.#overlay.clearRings();
     this.#rightNow = false;
-    // A word a step moved on keeps is marked as the marker shows it, its strokes gone.
-    const keeps = work.kept.filter((word) => this.#words.some(({ id }) => id === word));
+    // The strokes are read against the words alone: one on a part is scratch, as a part takes its
+    // marks by taps. A word a step moved on keeps is marked as the marker shows it, its strokes gone.
+    const marked = new Set(readMarks(words, strokes));
+    for (const word of work.kept) if (words.some(({ id }) => id === word)) marked.add(word);
     // The marks a step lays once right are its own result, not marks to judge on it again: a later
     // step that expects them reads them as any. Another mark on the same part is judged.
     const lays = new Map((checked.lays ?? []).map(({ place, mark }) => [place, mark]));
     const program = [...work.marks]
       .filter(([place, mark]) => lays.get(place) !== mark)
       .map(([place, mark]) => Object.freeze({ place, mark }));
-    const read = readMarks(tapping ? this.#wordPlaces() : places, strokes);
-    // On a step of a tap only what is judged counts: the strokes on the parts are scratch.
-    const drawn = tapping ? read.marks.length > 0 : strokes.length > 0;
-    if (!drawn && keeps.length === 0 && program.length === 0) {
-      return Object.freeze({ verdict: "empty" });
-    }
-    const marked = new Set(
-      read.marks.flatMap((each) => ("place" in each && each.mark === "mark" ? [each.place] : [])),
-    );
-    const kept = keeps
-      .filter((word) => !marked.has(word))
-      .map((word) => Object.freeze({ place: word, mark: "mark" as const }));
-    const judged = judgeMarks(checked, { ...read, marks: [...read.marks, ...kept] }, program);
+    if (marked.size === 0 && program.length === 0) return Object.freeze({ verdict: "empty" });
+    const judged = judgeMarks(checked, [...marked], program);
     if (judged.right) {
       this.#hint = undefined;
       this.#overlay.clearOutline();
@@ -2523,13 +2507,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       if (laid) this.#changed();
       return Object.freeze({ verdict: "right" });
     }
-    const boxes = new Map(places.map((place) => [place.id, place.box]));
-    this.#overlay.ring(
-      judged.rings.flatMap((ids) => {
-        const around = boxAround(ids.flatMap((id) => boxes.get(id) ?? []));
-        return around === undefined ? [] : [around];
-      }),
-    );
+    this.#overlay.ring(judged.rings.flatMap((id) => boxes.get(id) ?? []));
     return Object.freeze({ verdict: "not_yet", text: judged.text, trap: judged.trap });
   }
 
@@ -2559,7 +2537,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
         readMarks(
           places,
           traced.map(({ points }) => points),
-        ).marks.flatMap((read) => ("place" in read && read.mark === "mark" ? [read.place] : [])),
+        ),
       );
       off = traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id);
       kept = words.filter((word) => marked.has(word));
@@ -2592,49 +2570,19 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     return done;
   }
 
-  /**
-   * The places of a step of a lesson in the paper's units: the statement's words, from its
-   * picture's pixels, and the widget's parts as it last reported them, a part a cell where the step
-   * expects ✓ or ✗ on it and a gap where it expects a bar.
-   */
-  #placesFor(check: ExpectedMarks): Place[] {
-    const roles = new Map<string, PlaceRole>();
-    for (const entry of check.places) {
-      if (entry.place === undefined) continue;
-      if (entry.mark === "tick" || entry.mark === "cross") roles.set(entry.place, "cell");
-      if (entry.mark === "bar") roles.set(entry.place, "gap");
-    }
-    const words = this.#wordPlaces();
-    const parts: Place[] = this.#host.parts.map(({ id, box, outline }) => {
-      const role = roles.get(id);
-      return {
-        id,
-        ...(role === undefined ? {} : { as: role }),
-        box,
-        // A cell and a gap are read by their box, as the format reads them.
-        ...(outline === undefined || role !== undefined
-          ? {}
-          : { outline: outline.map((polygon) => polygon.map(({ x, y }) => [x, y] as const)) }),
-      };
-    });
-    return [...words, ...parts];
-  }
-
   /** The statement's words in the paper's units, from its picture's pixels. */
-  #wordPlaces(): Place[] {
+  #wordPlaces(): Word[] {
     const unit = this.#tracingPaper.unit;
     return this.#words.map(({ id, box }) => ({
       id,
-      as: "word",
       box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
     }));
   }
 
   /**
    * The marker under each word of the statement that the strokes on the tracing paper mark, read
-   * by the words alone as Check reads them: a stroke on the statement lies on no part of the
-   * widget, which lies under it. It follows every change of the strokes, and judges nothing. A
-   * word a step moved on keeps, the history's, stays under it whatever the strokes.
+   * as Check reads them. It follows every change of the strokes, and judges nothing. A word a step
+   * moved on keeps, the history's, stays under it whatever the strokes.
    */
   #lightWords(): void {
     if (
@@ -2650,11 +2598,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       .filter(({ id }) => work.onTracing(id))
       .map(({ points }) => points.map(({ x, y }) => [x, y] as const));
     const words = this.#wordPlaces();
-    const marked = new Set(
-      readMarks(words, strokes).marks.flatMap((read) =>
-        "place" in read && read.mark === "mark" ? [read.place] : [],
-      ),
-    );
+    const marked = new Set(readMarks(words, strokes));
     const kept = new Set(work.kept);
     this.#overlay.light(
       words.filter(({ id }) => marked.has(id) || kept.has(id)).map(({ box }) => box),
