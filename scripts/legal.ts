@@ -44,9 +44,9 @@ import type { Block, Inline, LegalSet } from "../page/sets.ts";
  * the file together.
  */
 export const LEGAL_FILE = Object.freeze({
-  tag: "v0.25.1",
+  tag: "v0.31.0",
   name: "legal-3.tar.gz",
-  sha256: "9315c242a00e2451fb45f6b9a15ea3184953d953535a06707be52a3aa432d832",
+  sha256: "2c2462e1dc5e1eb41ed926d0296e66e1d3498e197e201d7de395a0cb53911dda",
 });
 
 /** Where the file lies in the tree: a folder of its tag, for release-verify knows a file of spec by
