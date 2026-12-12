@@ -15,7 +15,8 @@ export interface MarkVector {
 /** Holds the reading of a vector, with the thresholds given, to the words it marks, in any order. */
 export function holdsVector(vector: MarkVector, thresholds: Thresholds = THRESHOLDS): void {
   const read = readMarks(vector.words, vector.strokes, thresholds);
-  expect([...read].sort()).toEqual([...vector.marked].sort());
+  const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+  expect([...read].sort(byCodeUnits)).toEqual([...vector.marked].sort(byCodeUnits));
 }
 
 /** Each threshold 1 percent higher and lower, one at a time: the vectors stand clear of each. */

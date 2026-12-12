@@ -15,7 +15,7 @@ test("serves spec's documents of the host's cases and the tests' own widget", ()
     "/probe.html",
   ]);
   for (const { html, policy } of served.values()) {
-    expect(html.match(/<script>/g)?.length).toBe(1);
+    expect(html.match(/<script>/gi)?.length).toBe(1);
     expect(policy).toMatch(/^default-src 'none'; script-src 'sha256-/);
   }
 });

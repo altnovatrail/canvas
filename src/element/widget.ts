@@ -193,7 +193,7 @@ export function sameView(a: WidgetView | undefined, b: WidgetView | undefined): 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (typeof value === "object" && value !== null) {
-    const names = Object.keys(value).sort();
+    const names = Object.keys(value).sort((a, b) => (a < b ? -1 : Number(a > b)));
     const members = names.map(
       (name) => `${JSON.stringify(name)}:${canonical((value as Record<string, unknown>)[name])}`,
     );
@@ -515,7 +515,9 @@ export class WidgetHost {
       if (this.#port !== channel.port1) return;
       for (const effect of session.receive(event.data)) this.#apply(effect);
     };
-    target.postMessage({ jsonrpc: "2.0", method: "connect" }, "*", [channel.port2]);
+    // The frame's sandbox has no allow-same-origin, so its origin is opaque and "*" alone reaches
+    // it; the port goes to the one window this host made.
+    target.postMessage({ jsonrpc: "2.0", method: "connect" }, "*", [channel.port2]); // NOSONAR
     channel.port1.postMessage(session.init);
   }
 

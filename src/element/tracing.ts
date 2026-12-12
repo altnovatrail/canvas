@@ -331,7 +331,7 @@ export class TracingPaper {
   #picture: Size = LARGEST;
   #size: Size = LARGEST;
   /** The height of a widget's panel under the picture, in the paper's units: 0 without one. */
-  #panel = 0;
+  #panelHeight = 0;
   /** A widget's panel's height at a width of the paper, both in its units; none without a widget. */
   #panelAt: ((width: number) => number) | undefined;
   /** Where the panel stood on the stage as the paper was last placed; none while it is out of sight. */
@@ -867,14 +867,14 @@ export class TracingPaper {
     // The picture above, the edge round it and the options under it, and between the picture and
     // the options a widget's panel, which the ground leaves clear.
     const pictured = this.#picture.height * scale;
-    const paneled = this.#panel * scale;
+    const paneled = this.#panelHeight * scale;
     this.overlay.setAttribute("transform", `translate(${x} ${y}) scale(${scale})`);
     for (const [shape, top, tall] of [
-      [this.#ground, y, this.#panel > 0 ? pictured : height],
+      [this.#ground, y, this.#panelHeight > 0 ? pictured : height],
       [
         this.#groundBelow,
         y + pictured + paneled,
-        this.#panel > 0 ? height - pictured - paneled : 0,
+        this.#panelHeight > 0 ? height - pictured - paneled : 0,
       ],
       [this.#image, y, pictured],
       [this.#edge, y, height],
@@ -970,11 +970,11 @@ export class TracingPaper {
   #resize(): void {
     const { width, height } = this.#picture;
     const panel = this.#panelAt?.(width) ?? 0;
-    this.#panel = Number.isFinite(panel) && panel > 0 ? panel : 0;
+    this.#panelHeight = Number.isFinite(panel) && panel > 0 ? panel : 0;
     this.#size =
-      this.#band === 0 && this.#panel === 0
+      this.#band === 0 && this.#panelHeight === 0
         ? this.#picture
-        : Object.freeze({ width, height: height + this.#panel + this.#band * this.#font() });
+        : Object.freeze({ width, height: height + this.#panelHeight + this.#band * this.#font() });
   }
 
   /**

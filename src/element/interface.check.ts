@@ -314,7 +314,7 @@ sheet.checkMarks({ otherwise: "Mark the sign." });
 // @ts-expect-error A mark is expected on one place, never on a group.
 sheet.checkMarks({ places: [{ group: ["A", "B"], mark: "loop" }], otherwise: "Circle both." });
 // @ts-expect-error A hint is one call.
-sheet.showHint(calls);
+void sheet.showHint(calls);
 // A step of a tap: a tap crosses a card out, and the program rings the one left once right.
 sheet.tapMark = "cross_out";
 export const tapping: "cross_out" | "loop" | "tick" | undefined = sheet.tapMark;

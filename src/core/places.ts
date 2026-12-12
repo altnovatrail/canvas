@@ -105,9 +105,8 @@ function onWords(
   });
   if (on.length < 2) return on;
   const half = ({ frame }: ReadWord): number => (frame.top + frame.bottom) / 2;
-  const nearest = on.reduce((best, word) =>
-    Math.abs(half(word) - middle) < Math.abs(half(best) - middle) ? word : best,
-  );
+  const distances = on.map((word) => Math.abs(half(word) - middle));
+  const nearest = on[distances.indexOf(Math.min(...distances))] as ReadWord;
   const line = half(nearest);
   return on.filter(({ frame }) => frame.top <= line && line <= frame.bottom);
 }
