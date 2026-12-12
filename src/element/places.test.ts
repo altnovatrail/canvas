@@ -182,6 +182,32 @@ describe("a step of a tap", () => {
     expect(element.history.filter(({ kind }) => kind === "mark")).toHaveLength(2);
   });
 
+  test("a tap on a part that tapOn does not admit puts no mark and writes no stroke", async () => {
+    const { element, canvas, view } = await lesson();
+    expect(element.tapOn).toBeUndefined();
+    expect(() => {
+      element.tapOn = "a" as never;
+    }).toThrow(TypeError);
+    expect(() => {
+      element.tapOn = [1] as never;
+    }).toThrow(TypeError);
+    element.tapMark = "cross_out";
+    // The probe's one part is a, so z admits nothing: a tap on a is a clue's, and does nothing.
+    element.tapOn = ["z"];
+    const { x, y } = middleOfA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history).toEqual([]);
+    element.tapOn = ["a"];
+    expect(element.tapOn).toEqual(["a"]);
+    pen.down(x, y);
+    pen.up(x, y);
+    expect(element.history).toEqual([
+      { kind: "mark", t: expect.any(Number), place: "a", mark: "cross_out", on: true },
+    ]);
+  });
+
   test("a tap of ✓ goes round in a cell: ✓, then ✗, then none, each drawn by the program and judged", async () => {
     const { element, root, canvas, view } = await lesson();
     const told: unknown[] = [];

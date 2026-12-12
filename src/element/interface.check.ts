@@ -322,6 +322,11 @@ export const tapping: "cross_out" | "loop" | "tick" | undefined = sheet.tapMark;
 sheet.tapMark = "tick";
 // @ts-expect-error A tap puts a cross, a loop or ✓.
 sheet.tapMark = "cross";
+// Only the cards to sift take a tap: a group names its cards, and a card shown as a clue takes none.
+sheet.tapOn = ["choices"];
+export const tappable: readonly string[] | undefined = sheet.tapOn;
+// @ts-expect-error The parts are a list of IDs.
+sheet.tapOn = "choices";
 export const tapped: spec.MarksVerdict = sheet.checkMarks({
   places: [{ place: "A", mark: "cross_out" }],
   tap: "cross_out",
@@ -329,6 +334,7 @@ export const tapped: spec.MarksVerdict = sheet.checkMarks({
   otherwise: "Cross out A.",
 });
 sheet.tapMark = undefined;
+sheet.tapOn = undefined;
 // The step moves on: its marked words stay lit, its strokes on words go, its marks are fixed.
 export const movedOn: boolean = sheet.keepStep(["horns"]);
 // @ts-expect-error The words kept are their IDs.

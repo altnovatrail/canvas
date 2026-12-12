@@ -216,7 +216,7 @@ import {
   timingsOf,
   tutorPlanOf,
 } from "../core/tutor.js";
-import { partTapped } from "../core/widget.js";
+import { type PaperPart, partTakesTap, partTapped } from "../core/widget.js";
 import {
   type Cutting,
   nextIdOf,
@@ -1657,6 +1657,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #overlaid = 0;
   /** The mark a tap puts on a part on the step shown, as the consumer set it. */
   #tapMark: TapMark | undefined;
+  /** The parts a tap takes on the step shown, as the consumer set them: every part while undefined. */
+  #tapOn: readonly string[] | undefined;
   /** The line marker the pen's press under way came down on: a tap of it presses the marker. */
   #markerDown: Shown | undefined;
   /**
@@ -2459,6 +2461,18 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#tapMark = mark;
   }
 
+  /** The parts a tap takes on the step shown, by their IDs: see the contract. */
+  get tapOn(): readonly string[] | undefined {
+    return this.#tapOn;
+  }
+
+  set tapOn(ids: readonly string[] | undefined) {
+    if (ids !== undefined && !(Array.isArray(ids) && ids.every((id) => typeof id === "string"))) {
+      throw new TypeError(`tapOn: an array of part IDs or undefined, not ${String(ids)}`);
+    }
+    this.#tapOn = ids === undefined ? undefined : Object.freeze([...ids]);
+  }
+
   /** Judges the learner's marks on a step of a lesson by its check marks: see the contract. */
   checkMarks(check: ExpectedMarks): MarksVerdict {
     if (this.#paper?.source !== "lesson") {
@@ -2641,17 +2655,21 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       if (marker.node.isConnected) this.#pressMarker(marker.index, marker.node);
       return;
     }
-    const part = this.#tapOf(stroke);
-    if (part === undefined) {
+    const tapped = this.#tapOf(stroke);
+    if (tapped === undefined) {
       this.#work.write(stroke, this.#writeOn);
       this.#changed();
       return;
     }
     // The stroke under way was painted as it went: the sheet is drawn without it.
     this.#request();
+    const part = tapped.id;
     const mark = this.#tapMark;
     const work = this.#work;
     if (mark === undefined || work.fixed.has(part) || this.#rightNow) return;
+    // A part the step's tapOn does not admit — a card shown as a clue — takes no tap, and no stroke.
+    const on = this.#tapOn;
+    if (on !== undefined && !partTakesTap(this.#host.parts, tapped, on)) return;
     const held = work.marks.get(part);
     const time = performance.now();
     let done: boolean;
@@ -2665,16 +2683,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The part a finished stroke taps, by its ID, or `undefined` when it is a stroke: a tap is a
+   * The part a finished stroke taps, or `undefined` when it is a stroke: a tap is a
    * press on the tracing paper of a lesson's step that sets `tapMark`, its every point within
    * `TAP_PX` on the screen of where it came down, and over a part that holds the middle of no
    * other part.
    */
-  #tapOf(stroke: Stroke): string | undefined {
+  #tapOf(stroke: Stroke): PaperPart | undefined {
     if (this.#tapMark === undefined || this.#paper?.source !== "lesson") return undefined;
     if (this.#writeOn !== "tracing" || !this.#tapped(stroke, "tracing")) return undefined;
     const [first] = stroke.points;
-    return first === undefined ? undefined : partTapped(this.#host.parts, first)?.id;
+    return first === undefined ? undefined : partTapped(this.#host.parts, first);
   }
 
   /**

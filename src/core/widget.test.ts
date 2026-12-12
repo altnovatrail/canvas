@@ -5,6 +5,7 @@ import {
   type InitParams,
   panelHeight,
   partsOnPaper,
+  partTakesTap,
   partTapped,
   READY_WITHIN,
   sendable,
@@ -502,5 +503,20 @@ describe("a tap on the parts", () => {
     const twin = part("twin", 0, 0, 100, 100);
     expect(partTapped([big, twin], { x: 50, y: 50 })?.id).toBe("twin");
     expect(partTapped([twin, big], { x: 50, y: 50 })?.id).toBe("big");
+  });
+
+  test("tap_on admits each part it names and each whose middle a part it names holds", () => {
+    const clue = part("clue", 300, 0, 100, 100);
+    const parts = [group, a, b, ring, clue];
+    // The group admits its cards, by their middles, and itself; not a part beside it.
+    expect(partTakesTap(parts, a, ["cards"])).toBe(true);
+    expect(partTakesTap(parts, group, ["cards"])).toBe(true);
+    expect(partTakesTap(parts, clue, ["cards"])).toBe(false);
+    // A card named alone admits that card, not its neighbour.
+    expect(partTakesTap(parts, a, ["A"])).toBe(true);
+    expect(partTakesTap(parts, b, ["A"])).toBe(false);
+    // A part with an outline holds a middle within its polygons alone: the clue's lies outside the ring's.
+    expect(partTakesTap(parts, clue, ["ring"])).toBe(false);
+    expect(partTakesTap(parts, a, [])).toBe(false);
   });
 });

@@ -511,6 +511,12 @@ function partHolds(part: PaperPart, point: WidgetPoint): boolean {
   return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 }
 
+/** The middle of a part's box. */
+const middleOf = ({ box }: PaperPart): WidgetPoint => ({
+  x: box.x + box.width / 2,
+  y: box.y + box.height / 2,
+});
+
 /**
  * The part a tap at a point on the paper lands on: one that holds the point and holds the middle
  * of no part smaller than itself — a card, not the group round it, which takes no tap —, the least
@@ -518,17 +524,28 @@ function partHolds(part: PaperPart, point: WidgetPoint): boolean {
  * that two parts of one box still take a tap; or none.
  */
 export function partTapped(parts: readonly PaperPart[], at: WidgetPoint): PaperPart | undefined {
-  const middle = ({ box }: PaperPart): WidgetPoint => ({
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-  });
   const areaOf = ({ box }: PaperPart): number => box.width * box.height;
   let found: PaperPart | undefined;
   for (const part of parts) {
     if (!partHolds(part, at)) continue;
     const area = areaOf(part);
-    if (parts.some((other) => areaOf(other) < area && partHolds(part, middle(other)))) continue;
+    if (parts.some((other) => areaOf(other) < area && partHolds(part, middleOf(other)))) continue;
     if (found === undefined || area <= areaOf(found)) found = part;
   }
   return found;
+}
+
+/**
+ * Whether a step's `tap_on`, the IDs `on`, admits a part to a tap: it names the part, or a part
+ * that holds the part's middle — a group its cards, a column its cells. The kind lays a part inside
+ * another, and the middle is how the paper, which knows boxes alone, tells it.
+ */
+export function partTakesTap(
+  parts: readonly PaperPart[],
+  part: PaperPart,
+  on: readonly string[],
+): boolean {
+  if (on.includes(part.id)) return true;
+  const middle = middleOf(part);
+  return parts.some((other) => other !== part && on.includes(other.id) && partHolds(other, middle));
 }
