@@ -422,6 +422,20 @@ export class WidgetHost {
     this.panel.style.transform = `translate(${place.left}px, ${place.top}px) scale(${place.by * unit})`;
   }
 
+  /** The panel's box on the stage, CSS px, while it is in sight. */
+  get box(): { left: number; top: number; right: number; bottom: number } | undefined {
+    const place = this.#place;
+    const css = this.#css;
+    if (this.panel.hidden || place === undefined || css === undefined) return undefined;
+    const by = (place.by * place.width) / css;
+    return {
+      left: place.left,
+      top: place.top,
+      right: place.left + place.by * place.width,
+      bottom: place.top + panelHeight(this.#size, css) * by,
+    };
+  }
+
   /** A batch of calls, in order, each awaited, stopping at the first not done. */
   async call(calls: readonly WidgetCall[]): Promise<readonly WidgetCallOutcome[]> {
     const session = this.#session;
