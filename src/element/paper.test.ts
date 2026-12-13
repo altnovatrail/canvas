@@ -767,9 +767,9 @@ test("keeps the tracing paper where it lies for a new object of the same crop", 
   element.paper = again;
   expect(element.paper).toBe(again);
   expect(element.tracing).toEqual({ at: [100, 200], hidden: true, scale: 1 });
-  // Another crop is another task: its paper starts again.
+  // Another crop is another task: its paper starts again, opaque.
   element.paper = { statement: await paperCrop() };
-  expect(element.tracing).toEqual({ at: [180, 60], hidden: false, scale: 1 });
+  expect(element.tracing).toEqual({ at: [180, 60], hidden: false, scale: 1, opaque: true });
   expect(told).toHaveLength(0);
 });
 

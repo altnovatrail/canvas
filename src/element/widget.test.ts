@@ -278,7 +278,7 @@ test("lays a segment's step by its view, and none without a segment", async () =
 });
 
 test("gives the pointers over the panel to the widget alone while its step waits on it", async () => {
-  const { element, panel, states } = await ready();
+  const { element, root, panel, states } = await ready();
   const box = panel.getBoundingClientRect();
   const over = { x: box.width / 2, y: box.height / 2 };
   // A step of marks: the sheet takes the press, the widget hears nothing.
@@ -286,7 +286,7 @@ test("gives the pointers over the panel to the widget alone while its step waits
   await settle();
   expect(states).toEqual([]);
   expect(probe(element).strokes.length).toBe(1);
-  // A step of the widget: the press is the widget's, and the sheet takes none.
+  // A step of the widget: the press over the panel is the widget's, and the sheet takes none.
   element.widgetActive = true;
   await userEvent.click(panel, { position: over, force: true });
   await expect.poll(() => states.length).toBe(1);
@@ -301,6 +301,31 @@ test("gives the pointers over the panel to the widget alone while its step waits
     expect(states[1]?.event).toMatchObject({ by: "learner", move: { type: "pen" } });
     expect(probe(element).strokes.length).toBe(1);
   }
+  // Off the panel the sheet takes the pointer as on any step: the pen writes beside the widget.
+  const sheet = root.querySelector(".sheet")?.getBoundingClientRect();
+  if (sheet === undefined) throw new Error("the element has no sheet");
+  const under = box.bottom + 24;
+  expect(under).toBeLessThan(Math.min(sheet.bottom, innerHeight));
+  const told = states.length;
+  const at = element.getBoundingClientRect();
+  await userEvent.click(element, {
+    position: { x: box.left + over.x - at.left, y: under - at.top },
+  });
+  await settle();
+  expect(probe(element).strokes.length).toBe(2);
+  if (devtools) {
+    const client = { clientX: box.left + over.x, clientY: under };
+    await input("mousePressed", client, { pointerType: "pen", force: 0.5 });
+    await input("mouseReleased", client, { pointerType: "pen" });
+    await settle();
+    expect(probe(element).strokes.length).toBe(3);
+  }
+  expect(states.length).toBe(told);
+  // The panel is hit through the drawing surface's hole, and no layer over the paper moved under it.
+  const hit = root.elementFromPoint(box.left + over.x, box.top + over.y);
+  expect(hit === panel || panel.contains(hit)).toBe(true);
+  expect(root.elementFromPoint(box.left + over.x, under)?.tagName).toBe("CANVAS");
+  expect(getComputedStyle(panel.parentElement ?? panel).zIndex).toBe("auto");
   expect(() => {
     element.widgetActive = 1 as unknown as boolean;
   }).toThrow(TypeError);

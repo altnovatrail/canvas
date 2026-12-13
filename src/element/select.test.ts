@@ -356,9 +356,7 @@ test("a grip shrinks the strokes taken no smaller than a quarter, and the share 
   grip.dispatchEvent(new PointerEvent("pointermove", { ...gripPointer, ...to, buttons: 1 }));
   await settle();
   const percent = root.querySelector<HTMLElement>(".selection-bar .percent");
-  expect(percent?.textContent).toBe(
-    new Intl.NumberFormat("ru", { style: "percent", maximumFractionDigits: 0 }).format(0.25),
-  );
+  expect(percent?.textContent).toBe("25%");
   grip.dispatchEvent(new PointerEvent("pointerup", { ...gripPointer, ...to, button: 0 }));
   await settle();
   expect(lastOf(element, "scale").factor).toBe(0.25);

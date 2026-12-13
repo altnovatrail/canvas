@@ -298,7 +298,7 @@ const LABELS: ReadonlyMap<string, Labels> = new Map([
       scaleButtons: "Масштаб задачи",
       smaller: "Уменьшить",
       larger: "Увеличить",
-      scaleReset: "{percent}: вернуть 100 %",
+      scaleReset: "{percent}: вернуть 100%",
       fit: "Вписать",
       opaque: "Непрозрачная",
       recognise: "Распознать",
@@ -327,7 +327,7 @@ const LABELS: ReadonlyMap<string, Labels> = new Map([
       widths: "Толщина",
       widthAt: "Толщина {n} из {total}",
       opacity: "Непрозрачность",
-      percent: "{percent} %",
+      percent: "{percent}%",
       colour: "Цвет",
       black: "Чёрный",
       blue: "Синий",
@@ -412,6 +412,18 @@ const PLACE = /\{(\w+)\}/g;
 /** The places a label names, each once, in the order it names them. */
 export function placesOf(label: string): string[] {
   return [...new Set([...label.matchAll(PLACE)].map(([, name]) => String(name)))];
+}
+
+/**
+ * A share as a whole percentage in a language, its sign against the number in every language:
+ * "90%", «90%». Intl puts a space between them in Russian, which NovaTrail does not write.
+ */
+export function percentText(lang: string | undefined, share: number): string {
+  return new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 })
+    .formatToParts(share)
+    .filter((part) => part.type !== "literal" || part.value.trim() !== "")
+    .map((part) => part.value)
+    .join("");
 }
 
 /**

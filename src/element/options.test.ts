@@ -899,7 +899,7 @@ test("the line of the last answer stands only while the options are open: shut b
   expect(head?.hidden).toBe(false);
 });
 
-test("lays a task of a module's paper opaque, white over the grid, its options' band too, and lets a photo's grid show through", async () => {
+test("lays a task of a module's paper opaque, white over the grid, its options' band too, with no Opaque, where a photo's has Opaque, pressed as it comes", async () => {
   const { root, edge } = await module();
   const layer = root.querySelector<SVGSVGElement>(".tracing");
   const ground = root.querySelector<SVGRectElement>(".tracing .ground");
@@ -924,8 +924,13 @@ test("lays a task of a module's paper opaque, white over the grid, its options' 
   const through = own?.querySelector<SVGSVGElement>(".tracing");
   const bare = own?.querySelector<SVGRectElement>(".tracing .ground");
   if (!through || !bare) throw new Error("no tracing paper");
-  expect(getComputedStyle(through).mixBlendMode).toBe("multiply");
-  expect(getComputedStyle(bare).fill).toBe("none");
+  expect(getComputedStyle(through).mixBlendMode).toBe("normal");
+  expect(getComputedStyle(bare).fill).toBe("rgb(255, 255, 255)");
+  expect(
+    own
+      ?.querySelector<HTMLButtonElement>(".tracing-scale button.opaque")
+      ?.getAttribute("aria-pressed"),
+  ).toBe("true");
 });
 
 test("gives a task of a module's work the crop of the strokes alone beside the crop with the paper, the paper's strokes while it is shown, as a sheet's crop is made", async () => {

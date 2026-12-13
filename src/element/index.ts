@@ -660,10 +660,20 @@ canvas {
   touch-action: none;
 }
 .sheet.example canvas { pointer-events: none; touch-action: auto; }
-/* A step that waits on the widget gives it every pointer over its panel; the layer inherits, so that
-   a consumer's none on the element still holds. */
-.sheet.widget-active canvas { pointer-events: none; touch-action: auto; }
-.sheet.widget-active > .stage > .widget { pointer-events: inherit; }
+/* A step that waits on the widget gives it every pointer over its panel, and the sheet every other:
+   the drawing surface has a hole where the panel stands, --panel-* on the sheet, through which the
+   panel under it is hit, and the ink there is out of sight while the step lasts; the layer has no
+   box of its own, so that the panel overflowing it alone is hit, and inherits, so that a
+   consumer's none on the element still holds. */
+.sheet.widget-active canvas {
+  clip-path: polygon(
+    evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    var(--panel-left, 0px) var(--panel-top, 0px), var(--panel-right, 0px) var(--panel-top, 0px),
+    var(--panel-right, 0px) var(--panel-bottom, 0px), var(--panel-left, 0px) var(--panel-bottom, 0px),
+    var(--panel-left, 0px) var(--panel-top, 0px)
+  );
+}
+.sheet.widget-active > .stage > .widget { pointer-events: inherit; width: 0; height: 0; }
 .widget-panel {
   position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #fff;
 }
@@ -679,7 +689,7 @@ canvas {
 .tracing { mix-blend-mode: multiply; }
 .tracing .ground { fill: none; }
 /* A task of a module's paper is opaque: white over the grid, its options' band too. A photo's is
-   too while the learner keeps it opaque by its bar's Opaque. */
+   too as it comes, till the learner lets the grid through by its bar's Opaque. */
 .tracing.module, .tracing.opaque { mix-blend-mode: normal; }
 .tracing.module .ground, .tracing.opaque .ground { fill: #fff; }
 .tracing .edge {
@@ -1647,6 +1657,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   );
   #widgetMode: "child" | "grown_up" = "child";
   #widgetActive = false;
+  /** The panel's box the drawing surface's hole was last given, empty while it is out of sight. */
+  #hole = "";
   /** Over a step of a lesson: the rings of its verdict and the outline of its hint. */
   readonly #overlay = new Overlay(this.#tracingPaper.overlay);
   /** The words of a step of a lesson's statement, as the consumer gave them, in its picture's pixels. */
@@ -2346,7 +2358,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (this.#paper === undefined) this.#paperGrid = PAPER_GRIDS[0] as PaperGrid;
     this.#paper = paper;
     // An object of its own: a state given back is the element's own only if it is this very one.
-    this.#tracing = tracingState(TRACING_START.at, TRACING_START.hidden, 1, false);
+    // A photo comes opaque, on white, so that the grid and strokes under it do not cross its print;
+    // a module's or a lesson's paper is opaque whatever its state says.
+    this.#tracing = tracingState(TRACING_START.at, TRACING_START.hidden, 1, source === "photo");
     this.#placing = true;
     this.#reading = undefined;
     this.#tracingPaper.reading = undefined;
@@ -3291,6 +3305,18 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#host.hosts ? (width: number) => this.#host.height(width) : undefined,
     );
     this.#request();
+  }
+
+  /** Where the panel stands on the stage, for the hole a step that waits on the widget makes. */
+  #holePanel(): void {
+    const box = this.#host.box;
+    const hole = box === undefined ? "" : `${box.left} ${box.top} ${box.right} ${box.bottom}`;
+    if (hole === this.#hole) return;
+    this.#hole = hole;
+    for (const side of ["left", "top", "right", "bottom"] as const) {
+      if (box === undefined) this.#sheet.style.removeProperty(`--panel-${side}`);
+      else this.#sheet.style.setProperty(`--panel-${side}`, `${box[side]}px`);
+    }
   }
 
   #removeWidget(): void {
@@ -6221,6 +6247,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       fit: screen.k / this.#zoom,
     });
     this.#host.place(this.#tracingPaper.panel);
+    this.#holePanel();
     if (viewBox === this.#viewBox) return;
     this.#viewBox = viewBox;
     for (const layer of [
