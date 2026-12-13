@@ -917,7 +917,7 @@ describe("a step of a lesson moved on", () => {
     expect(() =>
       Work.restore([...at, { kind: "keep", t: 20, ids: [3], words: [] }], new Clock(), true),
     ).toThrow(
-      /^history\[3\]: a step moved on that takes off \[3\], keeps \[\] and fixes \[\], but none/,
+      /^history\[3\]: a step moved on that takes off \[3\], keeps \[\], fixes \[\] and joins \[\], but none/,
     );
     expect(() =>
       Work.restore(
@@ -987,6 +987,48 @@ describe("the program's marks on a lesson's parts", () => {
     work.mark("A", "cross_out", true, 1060);
     expect(work.keep([], [], 1070)).toBe(true);
     expect(work.history.at(-1)).toMatchObject({ places: ["A"] });
+  });
+
+  test("a step moved on joins the runs of its rings that it fixes, and a history given again keeps them", () => {
+    const work = lesson();
+    for (const [n, place] of ["place-1", "place-2", "place-3", "place-5"].entries()) {
+      work.mark(place, "loop", true, 1010 + n);
+    }
+    // A run of one, a part named twice, a part not fixed now and a part in two runs are left out.
+    const runs = [
+      ["place-1", "place-1"],
+      ["place-1", "place-2", "place-3"],
+      ["place-5"],
+      ["place-4", "place-5"],
+    ];
+    expect(work.keep([], [], 1020, runs)).toBe(true);
+    expect(work.history.at(-1)).toEqual({
+      kind: "keep",
+      t: 20,
+      ids: [],
+      words: [],
+      places: ["place-1", "place-2", "place-3", "place-5"],
+      joined: [["place-1", "place-2", "place-3"]],
+    });
+    expect(work.joined).toEqual([["place-1", "place-2", "place-3"]]);
+    work.mark("gap-3-4", "bar", true, 1030);
+    work.mark("gap-1-2", "bar", true, 1035);
+    // The rings fixed before join no run of a later step, and marks that are no rings none at all.
+    const later = [
+      ["place-1", "gap-3-4"],
+      ["gap-3-4", "gap-1-2"],
+    ];
+    expect(work.keep([], [], 1040, later)).toBe(true);
+    expect(work.history.at(-1)).toEqual({
+      kind: "keep",
+      t: 40,
+      ids: [],
+      words: [],
+      places: ["gap-3-4", "gap-1-2"],
+    });
+    const restored = Work.restore(JSON.parse(JSON.stringify(work.history)), new Clock(), true);
+    expect(restored.history).toEqual(work.history);
+    expect(restored.joined).toEqual([["place-1", "place-2", "place-3"]]);
   });
 
   test("of a history given to the sheet are replayed, and one the sheet could not have written is a TypeError", () => {

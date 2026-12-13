@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.7, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.8, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // The workbook's lines, laid out on its page, stand on the template in place of the grid —
@@ -110,7 +110,7 @@ import { type Contact, Hands } from "../core/hands.js";
 import { begins, type HistoryEvent, sameHistory, writtenBy } from "../core/history.js";
 import type { InkPoint, Stroke } from "../core/ink.js";
 import { type Manifest, NO_MANIFEST, type Settings, settingsOf } from "../core/manifest.js";
-import { judgeMarks, marksCheckOf } from "../core/markcheck.js";
+import { judgeMarks, marksCheckOf, type PlaceMark } from "../core/markcheck.js";
 import {
   type Marks,
   marksOf,
@@ -216,7 +216,7 @@ import {
   timingsOf,
   tutorPlanOf,
 } from "../core/tutor.js";
-import { type PaperPart, partTakesTap, partTapped } from "../core/widget.js";
+import { landTap, onAnyPart, type PaperPart, partTapped } from "../core/widget.js";
 import {
   type Cutting,
   nextIdOf,
@@ -696,7 +696,8 @@ canvas {
   fill: none; stroke: rgba(60, 60, 67, 0.3); stroke-width: 1px; vector-effect: non-scaling-stroke;
 }
 /* Over a step of a lesson: the program's marks on the parts, a part crossed out faded by the
-   paper's white under an even cross of red ink and a loop as a green rounded frame round it; the marker under each
+   paper's white under an even cross of red ink, a loop as a green rounded frame round it, and a
+   bar and a hop in the same green; the marker under each
    word a stroke marks, multiplied over the picture so that its letters stay black; the rings of
    «Not yet» round the places to look at again; and the dashed outline of a hint round the parts
    it shows, with its label, in the paper's units as the mockup. */
@@ -706,6 +707,8 @@ canvas {
 .overlay .program polyline {
   fill: none; stroke: #1d8f4e; stroke-width: 3.5px; stroke-linecap: round; stroke-linejoin: round;
 }
+.overlay .program .bar line { stroke: #1d8f4e; }
+.overlay .program .hop path { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; stroke-linecap: round; }
 .overlay .lit .word { fill: #ffeb99; mix-blend-mode: multiply; }
 /* The focus ring of the sheet is a .ring too, hidden till focus: the verdict's is always shown. */
 .overlay .ring { display: inline; fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
@@ -999,7 +1002,8 @@ canvas {
   .tracing.module .ground, .tracing.opaque .ground { fill: Canvas; }
   .tracing .edge { stroke: CanvasText; }
   .overlay .program .veil { fill: Canvas; }
-  .overlay .program line, .overlay .program .frame, .overlay .program polyline { stroke: CanvasText; }
+  .overlay .program line, .overlay .program .frame, .overlay .program polyline,
+  .overlay .program .bar line, .overlay .program .hop path { stroke: CanvasText; }
   .overlay .lit .word { fill: none; stroke: Highlight; stroke-width: 2px; mix-blend-mode: normal; }
   .overlay .ring { stroke: Highlight; }
   .overlay .outline { stroke: LinkText; }
@@ -1288,6 +1292,17 @@ const SELECT_PAD_PX = 10;
 
 /** How far on the screen, in CSS pixels, a press may stray from where it came down and be a tap. */
 const TAP_PX = 10;
+/** The marks a tap puts, as a step's check's `tap` names them. */
+const TAP_MARKS: readonly unknown[] = ["cross_out", "loop", "tick", "bar", "hop"];
+
+/** The least box that holds these boxes, one at least. */
+function unionOf(boxes: readonly PlaceBox[]): PlaceBox {
+  const left = Math.min(...boxes.map(({ x }) => x));
+  const top = Math.min(...boxes.map(({ y }) => y));
+  const right = Math.max(...boxes.map(({ x, width }) => x + width));
+  const bottom = Math.max(...boxes.map(({ y, height }) => y + height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
 
 /**
  * The least change of size a grip's drag makes a scale of, as the mockup's: a hand that only
@@ -1671,6 +1686,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #tapMark: TapMark | undefined;
   /** The parts a tap takes on the step shown, as the consumer set them: every part while undefined. */
   #tapOn: readonly string[] | undefined;
+  /** Whether the step shown is a single choice: a tap moves its one ring. */
+  #tapPick = false;
+  /** Whether the step shown draws its rings on neighbours of `tapOn` as one ring round them. */
+  #tapJoined = false;
   /** The line marker the pen's press under way came down on: a tap of it presses the marker. */
   #markerDown: Shown | undefined;
   /**
@@ -2159,7 +2178,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.7: its ID, its statement, which the
+   * The open view of the task, of the module format 0.8: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows —, the widget of a task on a
    * widget, which the element checks and draws nothing of — `widget` hosts it —, and its
@@ -2199,7 +2218,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.7 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.8 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
    * on a workbook fill the lines' boxes with their values. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
@@ -2469,10 +2488,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   set tapMark(mark: TapMark | undefined) {
-    if (mark !== undefined && mark !== "cross_out" && mark !== "loop" && mark !== "tick") {
-      throw new TypeError(`tapMark: "cross_out", "loop", "tick" or undefined, not ${String(mark)}`);
+    if (mark !== undefined && !TAP_MARKS.includes(mark)) {
+      throw new TypeError(
+        `tapMark: "cross_out", "loop", "tick", "bar", "hop" or undefined, not ${String(mark)}`,
+      );
     }
     this.#tapMark = mark;
+    this.#drawProgram();
   }
 
   /** The parts a tap takes on the step shown, by their IDs: see the contract. */
@@ -2485,6 +2507,31 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       throw new TypeError(`tapOn: an array of part IDs or undefined, not ${String(ids)}`);
     }
     this.#tapOn = ids === undefined ? undefined : Object.freeze([...ids]);
+    this.#drawProgram();
+  }
+
+  /** Whether the step shown is a single choice, judged at each tap: see the contract. */
+  get tapPick(): boolean {
+    return this.#tapPick;
+  }
+
+  set tapPick(one: boolean) {
+    if (typeof one !== "boolean") throw new TypeError(`tapPick: a boolean, not ${String(one)}`);
+    this.#tapPick = one;
+    this.#drawProgram();
+  }
+
+  /** Whether the rings of the step shown are joined round neighbours: see the contract. */
+  get tapJoined(): boolean {
+    return this.#tapJoined;
+  }
+
+  set tapJoined(joined: boolean) {
+    if (typeof joined !== "boolean") {
+      throw new TypeError(`tapJoined: a boolean, not ${String(joined)}`);
+    }
+    this.#tapJoined = joined;
+    this.#drawProgram();
   }
 
   /** Judges the learner's marks on a step of a lesson by its check marks: see the contract. */
@@ -2511,25 +2558,31 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#overlay.clearRings();
     this.#rightNow = false;
     // The strokes are read against the words alone: one on a part is scratch, as a part takes its
-    // marks by taps. A word a step moved on keeps is marked as the marker shows it, its strokes gone.
+    // marks by taps. A word a step moved on keeps is marked as the marker shows it, its strokes gone,
+    // and is no mark of this step's own, as a mark a step moved on fixed is none.
     const marked = new Set(readMarks(words, strokes));
-    for (const word of work.kept) if (words.some(({ id }) => id === word)) marked.add(word);
+    const kept = new Set(work.kept);
+    const stayed: PlaceMark[] = [];
+    const own: PlaceMark[] = [];
+    for (const { id } of words) {
+      if (kept.has(id)) stayed.push({ place: id, mark: "mark" });
+      else if (marked.has(id)) own.push({ place: id, mark: "mark" });
+    }
     // The marks a step lays once right are its own result, not marks to judge on it again: a later
     // step that expects them reads them as any. Another mark on the same part is judged.
     const lays = new Map((checked.lays ?? []).map(({ place, mark }) => [place, mark]));
-    const program = [...work.marks]
-      .filter(([place, mark]) => lays.get(place) !== mark)
-      .map(([place, mark]) => Object.freeze({ place, mark }));
-    if (marked.size === 0 && program.length === 0) return Object.freeze({ verdict: "empty" });
-    const judged = judgeMarks(checked, [...marked], program);
-    if (judged.right) {
+    for (const [place, mark] of work.marks) {
+      if (work.fixed.has(place)) stayed.push({ place, mark });
+      else if (lays.get(place) !== mark) own.push({ place, mark });
+    }
+    const judged = judgeMarks(checked, stayed, own);
+    if (judged.verdict === "empty") return Object.freeze({ verdict: "empty" });
+    if (judged.verdict === "right") {
       this.#hint = undefined;
       this.#overlay.clearOutline();
       let laid = false;
-      for (const [place, mark] of lays) {
-        if (!work.marks.has(place)) {
-          laid = work.mark(place, mark as ProgramMark, true, performance.now()) || laid;
-        }
+      for (const { place, mark } of judged.laid) {
+        laid = work.mark(place, mark as ProgramMark, true, performance.now()) || laid;
       }
       this.#rightNow = true;
       if (laid) this.#changed();
@@ -2573,7 +2626,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       off = traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id);
       kept = words.filter((word) => marked.has(word));
     }
-    if (!work.keep(off, kept, performance.now())) return false;
+    if (!work.keep(off, kept, performance.now(), this.#ownRuns())) return false;
     this.#rightNow = false;
     this.#endDrawing();
     this.#changed();
@@ -2647,12 +2700,45 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       return;
     }
     const parts = this.#host.parts;
-    this.#overlay.mark(
-      [...marks].flatMap(([id, mark]): PartMark[] => {
-        const part = parts.find((each) => each.id === id);
-        return part === undefined ? [] : [{ box: part.box, mark }];
+    const boxOfPart = (id: string) => parts.find((each) => each.id === id)?.box;
+    // A run of rings drawn as one: those a step moved on fixed so, and the step's own while it joins.
+    const runs = [...this.#work.joined, ...this.#ownRuns()];
+    const inRun = new Set(runs.flat());
+    const joined = runs.flatMap((run): PartMark[] => {
+      const boxes = run.flatMap((id) => boxOfPart(id) ?? []);
+      return boxes.length === 0 ? [] : [{ box: unionOf(boxes), mark: "loop" }];
+    });
+    this.#overlay.mark([
+      ...[...marks].flatMap(([id, mark]): PartMark[] => {
+        const box = inRun.has(id) && mark === "loop" ? undefined : boxOfPart(id);
+        return box === undefined ? [] : [{ box, mark }];
       }),
-    );
+      ...joined,
+    ]);
+  }
+
+  /**
+   * The step's own rings that stand next to each other in `tapOn`, runs of two or more, while the
+   * step joins them: a ring put since the last `keep` on each part of a run.
+   */
+  #ownRuns(): readonly (readonly string[])[] {
+    const on = this.#tapOn;
+    if (!this.#tapJoined || this.#tapPick || this.#tapMark !== "loop" || on === undefined)
+      return [];
+    const work = this.#work;
+    const ringed = (id: string) => work.marks.get(id) === "loop" && !work.fixed.has(id);
+    // A part named twice in tapOn stands in one run once.
+    const runs: string[][] = [];
+    let run: string[] = [];
+    for (const id of [...new Set(on), undefined]) {
+      if (id !== undefined && ringed(id)) {
+        run.push(id);
+        continue;
+      }
+      if (run.length > 1) runs.push(run);
+      run = [];
+    }
+    return runs;
   }
 
   /**
@@ -2677,15 +2763,28 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     }
     // The stroke under way was painted as it went: the sheet is drawn without it.
     this.#request();
-    const part = tapped.id;
+    // A press over the widget that lands on no part the step names — a card shown as a clue, a
+    // basket whose thing alone is named — takes no tap, and writes no stroke.
+    if (tapped.part === undefined) return;
+    const part = tapped.part.id;
     const mark = this.#tapMark;
     const work = this.#work;
     if (mark === undefined || work.fixed.has(part) || this.#rightNow) return;
-    // A part the step's tapOn does not admit — a card shown as a clue — takes no tap, and no stroke.
-    const on = this.#tapOn;
-    if (on !== undefined && !partTakesTap(this.#host.parts, tapped, on)) return;
     const held = work.marks.get(part);
     const time = performance.now();
+    if (this.#tapPick && mark === "loop") {
+      // A single choice: its one ring moves to the part tapped, and stays on the part ringed.
+      if (held !== undefined) return;
+      const on = this.#tapOn;
+      const before = [...work.marks].find(
+        ([id, each]) =>
+          each === "loop" && !work.fixed.has(id) && (on === undefined || on.includes(id)),
+      );
+      let moved = before !== undefined && work.mark(before[0], "loop", false, time);
+      moved = work.mark(part, "loop", true, time) || moved;
+      if (moved) this.#changed();
+      return;
+    }
     let done: boolean;
     if (held === undefined) done = work.mark(part, mark, true, time);
     else {
@@ -2697,16 +2796,22 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The part a finished stroke taps, or `undefined` when it is a stroke: a tap is a
-   * press on the tracing paper of a lesson's step that sets `tapMark`, its every point within
-   * `TAP_PX` on the screen of where it came down, and over a part that holds the middle of no
-   * other part.
+   * What a finished stroke taps, or `undefined` when it is a stroke: a tap is a press on the
+   * tracing paper of a lesson's step that sets `tapMark`, its every point within `TAP_PX` on the
+   * screen of where it came down, that lands on a part — of `tapOn` as the module format lands a
+   * tap, or, while it is undefined, one that holds the middle of no other part —, or that lies over
+   * a part of the widget and lands on none, a tap of nothing.
    */
-  #tapOf(stroke: Stroke): PaperPart | undefined {
+  #tapOf(stroke: Stroke): { readonly part: PaperPart | undefined } | undefined {
     if (this.#tapMark === undefined || this.#paper?.source !== "lesson") return undefined;
     if (this.#writeOn !== "tracing" || !this.#tapped(stroke, "tracing")) return undefined;
     const [first] = stroke.points;
-    return first === undefined ? undefined : partTapped(this.#host.parts, first);
+    if (first === undefined) return undefined;
+    const parts = this.#host.parts;
+    const on = this.#tapOn;
+    const part = on === undefined ? partTapped(parts, first) : landTap(parts, on, first);
+    if (part !== undefined) return { part };
+    return onAnyPart(parts, first) ? { part: undefined } : undefined;
   }
 
   /**
@@ -2994,7 +3099,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.7", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.8", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
    * and the lines are in the element's own `lang`. The rest of it the element passes over, but for

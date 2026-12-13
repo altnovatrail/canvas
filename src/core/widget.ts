@@ -535,17 +535,114 @@ export function partTapped(parts: readonly PaperPart[], at: WidgetPoint): PaperP
   return found;
 }
 
+/** The least width and height of a part's target for a tap, in the paper's units: a fingertip's. */
+export const TAP_TARGET = 24;
+
+/** Twice the signed area of a polygon, and the sums its centroid divides. */
+function moments(polygon: readonly WidgetPoint[]): { area: number; x: number; y: number } {
+  let area = 0;
+  let x = 0;
+  let y = 0;
+  for (const [i, a] of polygon.entries()) {
+    const b = polygon[(i + 1) % polygon.length] as WidgetPoint;
+    const cross = a.x * b.y - b.x * a.y;
+    area += cross;
+    x += (a.x + b.x) * cross;
+    y += (a.y + b.y) * cross;
+  }
+  return { area, x, y };
+}
+
 /**
- * Whether a step's `tap_on`, the IDs `on`, admits a part to a tap: it names the part, or a part
- * that holds the part's middle — a group its cards, a column its cells. The kind lays a part inside
- * another, and the middle is how the paper, which knows boxes alone, tells it.
+ * A part's middle, as the widget protocol gives it: the centroid of its outline's polygons, their
+ * areas taken together, whichever way each runs, or the middle of its box.
  */
-export function partTakesTap(
+function centreOf(part: PaperPart): WidgetPoint {
+  if (part.outline === undefined) return middleOf(part);
+  let area = 0;
+  let x = 0;
+  let y = 0;
+  for (const polygon of part.outline) {
+    const m = moments(polygon);
+    const sign = m.area < 0 ? -1 : 1;
+    area += m.area * sign;
+    x += m.x * sign;
+    y += m.y * sign;
+  }
+  return { x: x / (3 * area), y: y / (3 * area) };
+}
+
+/** Whether a point lies within a polygon or on one of its sides. */
+function onOrWithin(p: WidgetPoint, polygon: readonly WidgetPoint[]): boolean {
+  for (const [a, b] of sidesOf(polygon)) {
+    const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (
+      cross === 0 &&
+      p.x >= Math.min(a.x, b.x) &&
+      p.x <= Math.max(a.x, b.x) &&
+      p.y >= Math.min(a.y, b.y) &&
+      p.y <= Math.max(a.y, b.y)
+    ) {
+      return true;
+    }
+  }
+  return within(p, polygon);
+}
+
+const inBox = (box: WidgetBox, { x, y }: WidgetPoint): boolean =>
+  x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+
+/**
+ * Whether a part's target holds a point: the point lies on the part, by its outline or else its
+ * box, or, where its box is narrower or lower than `target`, within the box widened or heightened
+ * about its middle to `target`.
+ */
+function targetHolds(part: PaperPart, point: WidgetPoint, target: number): boolean {
+  const on =
+    part.outline === undefined
+      ? inBox(part.box, point)
+      : part.outline.some((polygon) => onOrWithin(point, polygon));
+  if (on) return true;
+  const { x, y, width, height } = part.box;
+  if (width >= target && height >= target) return false;
+  const w = Math.max(width, target);
+  const h = Math.max(height, target);
+  return inBox({ x: x + width / 2 - w / 2, y: y + height / 2 - h / 2, width: w, height: h }, point);
+}
+
+/**
+ * The part of a step's `tap_on`, the IDs `on` in their order, that a tap at a point lands on, as
+ * the module format lands a tap: of the parts whose target holds the point, the one whose middle
+ * lies nearest, of those as near the one of the smallest box, so that a thing in the middle of its
+ * basket takes the tap, and of those the first in `on`; or none. A part named that the widget does
+ * not report takes none. By + − × ÷ and comparisons alone, so every engine lands alike.
+ */
+export function landTap(
   parts: readonly PaperPart[],
-  part: PaperPart,
   on: readonly string[],
-): boolean {
-  if (on.includes(part.id)) return true;
-  const middle = middleOf(part);
-  return parts.some((other) => other !== part && on.includes(other.id) && partHolds(other, middle));
+  at: WidgetPoint,
+  target = TAP_TARGET,
+): PaperPart | undefined {
+  const byId = new Map(parts.map((part) => [part.id, part]));
+  let best: PaperPart | undefined;
+  let nearest = Number.POSITIVE_INFINITY;
+  let least = Number.POSITIVE_INFINITY;
+  for (const id of on) {
+    const part = byId.get(id);
+    if (part === undefined || !targetHolds(part, at, target)) continue;
+    const middle = centreOf(part);
+    const distance = (middle.x - at.x) * (middle.x - at.x) + (middle.y - at.y) * (middle.y - at.y);
+    const area = part.box.width * part.box.height;
+    if (distance < nearest || (distance === nearest && area < least)) {
+      best = part;
+      nearest = distance;
+      least = area;
+    }
+  }
+  return best;
+}
+
+/** Whether a point lies on any part of the widget, by its outline or else its box. */
+export function onAnyPart(parts: readonly PaperPart[], at: WidgetPoint): boolean {
+  return parts.some((part) => partHolds(part, at));
 }
