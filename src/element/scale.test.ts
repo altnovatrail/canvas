@@ -312,7 +312,31 @@ test("a state with a scale draws the paper and its strokes at it, and the work t
   }).toThrow(TypeError);
 });
 
-test("Opaque lays a photo's paper on white and back, pressed, in the state with its place and told; the work for checking stays the same", async () => {
+test("a photo's paper comes opaque, on white, Opaque pressed, and says so as it is laid", async () => {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = "500px";
+  element.style.height = "700px";
+  document.body.append(element);
+  made.push(element);
+  const laid: TracingState[] = [];
+  element.addEventListener("tracingchange", (event) => laid.push(event.detail));
+  element.paper = { statement: await paperCrop() };
+  await expect.poll(() => laid.length).toBeGreaterThan(0);
+  await settle();
+  expect(laid.every((state) => state.opaque === true)).toBe(true);
+  expect(element.tracing?.opaque).toBe(true);
+  const root = element.shadowRoot;
+  const layer = root?.querySelector<SVGSVGElement>(".tracing");
+  const ground = root?.querySelector<SVGRectElement>(".tracing .ground");
+  const opaque = root?.querySelector<HTMLButtonElement>(".tracing-scale button.opaque");
+  if (!layer || !ground || !opaque) throw new Error("no tracing paper");
+  expect(getComputedStyle(layer).mixBlendMode).toBe("normal");
+  expect(getComputedStyle(ground).fill).toBe("rgb(255, 255, 255)");
+  expect(opaque.getAttribute("aria-pressed")).toBe("true");
+  expect(iconOf(opaque).dataset.icon).toBe("contrast-square-rounded");
+});
+
+test("Opaque lays a see-through photo's paper, as the consumer gave it, on white and back, pressed, in the state with its place and told; the work for checking stays the same", async () => {
   const { element, root, canvas, grip, changes, view } = await paper();
   press(canvas, view(), 200, 300, 500).lift();
   await settle();

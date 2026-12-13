@@ -1,7 +1,8 @@
 // The tracing paper of a task from paper: the task's crop over the dotted sheet, on a layer
 // of its own between the author's demo and the learner's ink, in sheet units, so that it moves with
-// the sheet as it scrolls and zooms. The crop is multiplied over the sheet: the white of its paper
-// lets the dots and the strokes under it show, and its print stays dark. Its grip "Move the task",
+// the sheet as it scrolls and zooms. A photo comes opaque, on white; let through by Opaque, the crop
+// is multiplied over the sheet: the white of its paper lets the dots and the strokes under it show,
+// and its print stays dark. Its grip "Move the task",
 // a bar above its top edge, moves it by the pointer — a drag, kept to the sheet — and by the arrow
 // keys, a step at a time, Shift a leap (WCAG 2.1.1); a drag is the pointer's one way, as the sheet
 // moves under the hand. Either stops where the grip meets the stage's edge, and a scale that would
@@ -14,8 +15,8 @@
 // Its scale, as the mockup's `Zadacha-masshtab` has it: the grip's press, or its focus,
 // chooses the paper — a blue frame round it with a handle at each corner, which a drag scales from
 // the corner across, and under it the bar of scale: smaller, the percentage, which sets it back to
-// its own size, larger, fit to the window, and Opaque, which lays a photo on white so that the
-// grid and the strokes under it no longer show through, and again lets them —; a press on the sheet
+// its own size, larger, fit to the window, and Opaque, pressed as a photo comes on white, which
+// lets the grid and the strokes under it show through, and again hides them —; a press on the sheet
 // lets it go. The bar's buttons
 // are the keyboard's way, and a drag's alternative (WCAG 2.5.7). Above its corner a sign says what
 // it shows: the photo, the reading on its way, or the statements the AI read, which the bar's last

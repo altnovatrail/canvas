@@ -679,7 +679,7 @@ canvas {
 .tracing { mix-blend-mode: multiply; }
 .tracing .ground { fill: none; }
 /* A task of a module's paper is opaque: white over the grid, its options' band too. A photo's is
-   too while the learner keeps it opaque by its bar's Opaque. */
+   too as it comes, till the learner lets the grid through by its bar's Opaque. */
 .tracing.module, .tracing.opaque { mix-blend-mode: normal; }
 .tracing.module .ground, .tracing.opaque .ground { fill: #fff; }
 .tracing .edge {
@@ -2346,7 +2346,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (this.#paper === undefined) this.#paperGrid = PAPER_GRIDS[0] as PaperGrid;
     this.#paper = paper;
     // An object of its own: a state given back is the element's own only if it is this very one.
-    this.#tracing = tracingState(TRACING_START.at, TRACING_START.hidden, 1, false);
+    // A photo comes opaque, on white, so that the grid and strokes under it do not cross its print;
+    // a module's or a lesson's paper is opaque whatever its state says.
+    this.#tracing = tracingState(TRACING_START.at, TRACING_START.hidden, 1, source === "photo");
     this.#placing = true;
     this.#reading = undefined;
     this.#tracingPaper.reading = undefined;
