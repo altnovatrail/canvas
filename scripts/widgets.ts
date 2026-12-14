@@ -24,7 +24,8 @@ const SPEC_DOCUMENTS = fileURLToPath(
  * The tests' own widget, of the kind `probe`: a widget that speaks every message the host takes —
  * ready with one part, a state for each press on its document and each view, parts and size at a
  * call — and answers the calls `echo`, what it was told, `move`, a move of the tutor, `grow`, a new
- * size and parts, and `refuse`; any other handle is an error of JSON-RPC.
+ * size and parts, `row`, three beads with a gap between each two, and `refuse`; any other handle
+ * is an error of JSON-RPC.
  */
 const PROBE_STYLE = "html, body { margin: 0; height: 100%; background: #cde; }";
 const PROBE_SCRIPT = `let port;
@@ -67,6 +68,12 @@ addEventListener("message", (event) => {
         send({ method: "parts", params: { version, moving: true } });
         send({ method: "size", params: { version, size: { width: 400, height: 400 } } });
         send({ method: "parts", params: { version, parts: [{ id: "b", label: "Cell B", box: { x: 0, y: 0, width: 400, height: 400 }, outline: [[{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 0, y: 400 }]], changed: version }] } });
+        done();
+      } else if (params.handle === "row") {
+        const at = (id, label, x, width) => ({ id, label, box: { x, y: 20, width, height: 30 }, changed: version });
+        const row = [at("b1", "Bead 1", 10, 30), at("g12", "Gap", 40, 6), at("b2", "Bead 2", 46, 30), at("g23", "Gap", 76, 6), at("b3", "Bead 3", 82, 30)];
+        send({ method: "parts", params: { version, moving: true } });
+        send({ method: "parts", params: { version, parts: row } });
         done();
       } else if (params.handle === "refuse") {
         send({ id, result: { outcome: "refused", version, reason: "no-part" } });

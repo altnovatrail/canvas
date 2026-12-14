@@ -127,8 +127,11 @@ export function replay(history: readonly HistoryEvent[]): Stroke[] {
  * tracing paper, `on: "tracing"`, as a stroke written there is. There alone a step of a lesson
  * moves on, `keep`: the IDs of the strokes it takes off, the words it keeps and the parts whose
  * marks of the program it fixes, place IDs by the module format's pattern, none twice in a list, one
- * of the three at least, the parts absent where it fixes none and never an empty list; and there alone the program marks a part, `mark`: the part's ID by that
- * pattern, "cross_out", "loop", "tick" or "cross", and whether it is put on or taken off. Select moves strokes, `move`, or
+ * of the three at least, the parts absent where it fixes none and never an empty list, and the
+ * runs of them whose rings it joins, absent where none, each of two parts or more of those it fixes,
+ * a part in one run at most; and there alone the program marks a part, `mark`: the part's ID by
+ * that pattern, "cross_out", "loop", "tick", "cross", "bar" or "hop", and whether it is put on or
+ * taken off. Select moves strokes, `move`, or
  * copies them, `copy`: the IDs of strokes written before, one at least, none twice, and as many
  * new strokes, their IDs ascending above every ID before them, each the stroke of the same place
  * with every point moved by one offset for all of them, its pointer, style, times and pressures as
@@ -214,11 +217,15 @@ export function historyOf(value: unknown, paper = false): HistoryEvent[] {
             `${path}: a step moved on takes off a stroke, keeps a word or fixes a part's mark, one at least`,
           );
         }
-        return frozen(
-          places.length === 0
-            ? { kind: "keep", t, ids, words }
-            : { kind: "keep", t, ids, words, places },
-        );
+        if (fields.joined === undefined) {
+          return frozen(
+            places.length === 0
+              ? { kind: "keep", t, ids, words }
+              : { kind: "keep", t, ids, words, places },
+          );
+        }
+        const joined = joinedOf(fields.joined, `${path}.joined`, places);
+        return frozen({ kind: "keep", t, ids, words, places, joined });
       }
       case "mark": {
         if (!paper) {
@@ -232,9 +239,16 @@ export function historyOf(value: unknown, paper = false): HistoryEvent[] {
             `${path}.place: the ID of a part, by the module format's pattern of a place's ID, not ${shown(place)}`,
           );
         }
-        if (mark !== "cross_out" && mark !== "loop" && mark !== "tick" && mark !== "cross") {
+        if (
+          mark !== "cross_out" &&
+          mark !== "loop" &&
+          mark !== "tick" &&
+          mark !== "cross" &&
+          mark !== "bar" &&
+          mark !== "hop"
+        ) {
           throw new TypeError(
-            `${path}.mark: "cross_out", "loop", "tick" or "cross", not ${shown(mark)}`,
+            `${path}.mark: "cross_out", "loop", "tick", "cross", "bar" or "hop", not ${shown(mark)}`,
           );
         }
         if (typeof on !== "boolean") {
@@ -609,6 +623,10 @@ export function frozen(event: HistoryEvent): HistoryEvent {
     Object.freeze(event.ids);
     Object.freeze(event.words);
     if (event.places !== undefined) Object.freeze(event.places);
+    if (event.joined !== undefined) {
+      for (const run of event.joined) Object.freeze(run);
+      Object.freeze(event.joined);
+    }
   } else if (
     event.kind === "tutor" ||
     event.kind === "move" ||
@@ -699,13 +717,20 @@ export function sameEvent(value: unknown, event: HistoryEvent): boolean {
       return (
         sameIds(given.ids, event.ids) &&
         sameIds(given.words, event.words) &&
-        sameIds(given.places ?? [], event.places ?? [])
+        sameIds(given.places ?? [], event.places ?? []) &&
+        sameRuns(given.joined, event.joined ?? [])
       );
     case "mark":
       return given.place === event.place && given.mark === event.mark && given.on === event.on;
     case "undo":
       return sameIds(given.removed, event.removed) && sameIds(given.restored, event.restored);
   }
+}
+
+function sameRuns(value: unknown, runs: readonly (readonly string[])[]): boolean {
+  const given = value ?? [];
+  if (!Array.isArray(given) || given.length !== runs.length) return false;
+  return runs.every((run, n) => sameIds(given[n], run));
 }
 
 function sameStrokes(value: unknown, strokes: readonly Stroke[]): boolean {
@@ -817,6 +842,32 @@ function keptOf(value: unknown, path: string, what: "word" | "part"): readonly s
     }
     seen.add(id);
     return id;
+  });
+}
+
+/**
+ * The runs of a step moved on whose rings stay one ring round each: one run at least, each of two
+ * parts or more of `places`, those it fixes, a part in one run at most.
+ */
+function joinedOf(
+  value: unknown,
+  path: string,
+  places: readonly string[],
+): readonly (readonly string[])[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new TypeError(`${path}: a list of one run at least, or none given, not ${shown(value)}`);
+  }
+  const seen = new Set<string>();
+  return Array.from(value, (item: unknown, n) => {
+    const run = keptOf(item, `${path}[${n}]`, "part");
+    const stray = run.find((part) => !places.includes(part) || seen.has(part));
+    if (run.length < 2 || stray !== undefined) {
+      throw new TypeError(
+        `${path}[${n}]: two parts or more that the step fixes, each in one run, not ${shown(item)}`,
+      );
+    }
+    for (const part of run) seen.add(part);
+    return Object.freeze(run);
   });
 }
 

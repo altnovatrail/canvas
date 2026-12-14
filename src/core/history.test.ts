@@ -358,6 +358,19 @@ describe("a step of a lesson moved on", () => {
     );
   });
 
+  test("names the runs of rings it joins, frozen through, and holds them in a comparison", () => {
+    const joined = { ...keep, places: ["C", "D", "E"], joined: [["C", "D"]] };
+    const [, event] = historyOf([written, joined], true);
+    expect(event).toEqual(joined);
+    const runs = (event as typeof joined).joined;
+    expect(Object.isFrozen(runs) && Object.isFrozen(runs[0])).toBe(true);
+    const read = [written, event] as HistoryEvent[];
+    expect(sameHistory([written, joined], read)).toBe(true);
+    for (const other of [undefined, [["D", "E"]], [["C", "D", "E"]]]) {
+      expect(sameHistory([written, { ...joined, joined: other }], read)).toBe(false);
+    }
+  });
+
   test("that the sheet could not have written is a TypeError that names the field", () => {
     const cases: [unknown, RegExp][] = [
       [
@@ -374,6 +387,20 @@ describe("a step of a lesson moved on", () => {
       [{ ...keep, words: ["-x"] }, /^history\[1\]\.words\[0\]: the ID of a word/],
       [{ ...keep, words: [7] }, /^history\[1\]\.words\[0\]: the ID of a word/],
       [{ ...keep, ids: [0] }, /^history\[1\]\.ids\[0\]: a stroke's ID/],
+      [{ ...keep, joined: [] }, /^history\[1\]\.joined: a list of one run at least/],
+      [{ ...keep, joined: [["C"]] }, /^history\[1\]\.joined\[0\]: two parts or more/],
+      [{ ...keep, joined: [["C", "D"]] }, /^history\[1\]\.joined\[0\]: two parts or more/],
+      [
+        {
+          ...keep,
+          places: ["C", "D", "E"],
+          joined: [
+            ["C", "D"],
+            ["D", "E"],
+          ],
+        },
+        /^history\[1\]\.joined\[1\]: two parts or more that the step fixes, each in one run/,
+      ],
     ];
     for (const [event, message] of cases) {
       expect(() => historyOf([written, event], true), JSON.stringify(event)).toThrow(message);
@@ -391,8 +418,11 @@ describe("a mark of the program", () => {
     // A cell of a table goes round by taps: ✓, then ✗.
     const tick = { ...mark, t: 50, place: "cell:A:horns", mark: "tick" };
     const cross = { ...tick, t: 60, mark: "cross" };
-    const history = historyOf([written, mark, off, loop, tick, cross], true);
-    expect(history.slice(1)).toEqual([mark, off, loop, tick, cross]);
+    // A bar in a gap, and a hop over one.
+    const bar = { ...mark, t: 70, place: "gap-3-4", mark: "bar" };
+    const hop = { ...mark, t: 80, place: "gap-4-5", mark: "hop" };
+    const history = historyOf([written, mark, off, loop, tick, cross, bar, hop], true);
+    expect(history.slice(1)).toEqual([mark, off, loop, tick, cross, bar, hop]);
     expect(history.every((event) => Object.isFrozen(event))).toBe(true);
     expect(replay(history)).toEqual(replay([history[0] as HistoryEvent]));
     expect(writtenBy(mark as HistoryEvent)).toEqual([]);
@@ -411,7 +441,10 @@ describe("a mark of the program", () => {
     const cases: [unknown, RegExp][] = [
       [{ ...mark, place: "-C" }, /^history\[0\]\.place: the ID of a part/],
       [{ ...mark, place: 3 }, /^history\[0\]\.place: the ID of a part/],
-      [{ ...mark, mark: "mark" }, /^history\[0\]\.mark: "cross_out", "loop", "tick" or "cross"/],
+      [
+        { ...mark, mark: "mark" },
+        /^history\[0\]\.mark: "cross_out", "loop", "tick", "cross", "bar" or "hop"/,
+      ],
       [{ ...mark, on: "yes" }, /^history\[0\]\.on: whether the mark is put on/],
     ];
     for (const [event, message] of cases) {

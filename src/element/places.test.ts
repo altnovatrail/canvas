@@ -436,6 +436,153 @@ describe("a step of a tap", () => {
   });
 });
 
+describe("the taps of 0.8 on a row of beads", () => {
+  /** A lesson's step on the probe's row: three beads, b1–b3, and the gaps g12 and g23 between. */
+  async function row() {
+    const made = await lesson();
+    await made.element.callWidget([{ handle: "row", arguments: {} }]);
+    await expect.poll(() => made.element.widgetStatus).toBe("ready");
+    await settle();
+    const width = made.element.shadowRoot?.querySelector("iframe")?.offsetWidth ?? 0;
+    const unit = 800 / width;
+    const lefts: Record<string, readonly [number, number]> = {
+      b1: [10, 30],
+      g12: [40, 6],
+      b2: [46, 30],
+      g23: [76, 6],
+      b3: [82, 30],
+    };
+    /** The middle of a part on the sheet, the paper pinned at 180, 60 at its own scale. */
+    const middle = (id: string) => {
+      const [x, w] = lefts[id] ?? [0, 0];
+      return { x: 180 + (x + w / 2) * unit, y: 60 + 200 + (20 + 15) * unit };
+    };
+    const pen = hand(made.canvas, made.view, { pointerType: "pen" });
+    const tap = (id: string) => {
+      const { x, y } = middle(id);
+      pen.down(x, y);
+      pen.up(x, y);
+    };
+    return { ...made, tap };
+  }
+  const frames = (root: ShadowRoot) => root.querySelectorAll(".overlay .program .loop .frame");
+
+  test("a tap of a bar or a hop lands on the gap the step names, and the program draws it there", async () => {
+    const { element, root, tap } = await row();
+    element.tapMark = "bar";
+    element.tapOn = ["g12", "g23"];
+    tap("g12");
+    expect(element.history).toEqual([
+      { kind: "mark", t: expect.any(Number), place: "g12", mark: "bar", on: true },
+    ]);
+    expect(root.querySelectorAll(".overlay .program .bar line")).toHaveLength(1);
+    // A bead the step does not name takes no tap, and the press writes no stroke.
+    tap("b1");
+    expect(element.history).toHaveLength(1);
+    element.tapMark = "hop";
+    tap("g23");
+    expect(element.history.at(-1)).toMatchObject({ place: "g23", mark: "hop", on: true });
+    expect(root.querySelectorAll(".overlay .program .hop path")).toHaveLength(1);
+    expect(() => {
+      element.tapMark = "cross" as never;
+    }).toThrow(TypeError);
+  });
+
+  test("a single choice moves its one ring at each tap, two events in one change, and is judged at the tap", async () => {
+    const { element, root, tap } = await row();
+    expect(element.tapPick).toBe(false);
+    expect(() => {
+      element.tapPick = "one" as never;
+    }).toThrow(TypeError);
+    element.tapMark = "loop";
+    element.tapOn = ["b1", "b2", "b3"];
+    element.tapPick = true;
+    const changes: number[] = [];
+    element.addEventListener("historychange", (event) => changes.push(event.detail.events.length));
+    const choice: ExpectedMarks = {
+      places: [{ place: "b2", mark: "loop" }],
+      tap: "loop",
+      pick: "one",
+      tap_on: ["b1", "b2", "b3"],
+      wrong: [{ place: "b1", mark: "loop", trap: true, text: "That one was just before." }],
+      otherwise: "Look at the last copy.",
+    };
+    tap("b1");
+    expect(element.checkMarks(choice)).toEqual({
+      verdict: "not_yet",
+      text: "That one was just before.",
+      trap: true,
+    });
+    expect(root.querySelectorAll(".overlay .ring")).toHaveLength(1);
+    tap("b2");
+    expect(changes).toEqual([1, 2]);
+    expect(element.history.slice(1)).toEqual([
+      { kind: "mark", t: expect.any(Number), place: "b1", mark: "loop", on: false },
+      { kind: "mark", t: expect.any(Number), place: "b2", mark: "loop", on: true },
+    ]);
+    // A tap on the bead ringed does nothing.
+    tap("b2");
+    expect(changes).toEqual([1, 2]);
+    expect(frames(root)).toHaveLength(1);
+    expect(element.checkMarks(choice)).toEqual({ verdict: "right" });
+  });
+
+  test("joined rings are one ring round neighbours, and stay one once the step moves on, a history given again too", async () => {
+    const { element, root, tap } = await row();
+    expect(() => {
+      element.tapJoined = 1 as never;
+    }).toThrow(TypeError);
+    element.tapMark = "loop";
+    element.tapOn = ["b1", "b2", "b3"];
+    element.tapJoined = true;
+    tap("b1");
+    tap("b2");
+    expect(frames(root)).toHaveLength(1);
+    // A single choice joins no rings: the overlay follows tapPick alone too.
+    element.tapPick = true;
+    expect(frames(root)).toHaveLength(2);
+    element.tapPick = false;
+    expect(frames(root)).toHaveLength(1);
+    tap("b3");
+    expect(frames(root)).toHaveLength(1);
+    tap("b2");
+    // b2 taken off: b1 and b3 are no neighbours, a ring round each.
+    expect(frames(root)).toHaveLength(2);
+    tap("b2");
+    expect(element.keepStep([])).toBe(true);
+    expect(element.history.at(-1)).toEqual({
+      kind: "keep",
+      t: expect.any(Number),
+      ids: [],
+      words: [],
+      places: ["b1", "b3", "b2"],
+      joined: [["b1", "b2", "b3"]],
+    });
+    // The next step taps the gaps: the rings that stay are one ring still, and none of its own.
+    element.tapJoined = false;
+    element.tapMark = "bar";
+    element.tapOn = ["g12", "g23"];
+    expect(frames(root)).toHaveLength(1);
+    const bars: ExpectedMarks = {
+      places: [
+        ...["b1", "b2", "b3"].map((place) => ({ place, mark: "loop" as const })),
+        { place: "g23", mark: "bar" },
+      ],
+      tap: "bar",
+      tap_on: ["g12", "g23"],
+      otherwise: "A bar goes where a copy begins.",
+    };
+    expect(element.checkMarks(bars)).toEqual({ verdict: "empty" });
+    tap("g23");
+    expect(element.checkMarks(bars)).toEqual({ verdict: "right" });
+    const saved = JSON.parse(JSON.stringify(element.history)) as HistoryEvent[];
+    element.history = [];
+    expect(frames(root)).toHaveLength(0);
+    element.history = saved;
+    expect(frames(root)).toHaveLength(1);
+  });
+});
+
 describe("a step of a lesson", () => {
   test("its paper shows no sign of a task, and keeps its place from step to step", async () => {
     const { element, root } = await lesson();
@@ -631,7 +778,8 @@ describe("a step of a lesson", () => {
     expect(Number(lit()[0]?.getAttribute("x"))).toBeCloseTo(38, 6);
     expect(element.undo()).toBe(false);
     expect(element.keepStep(["horns"])).toBe(false);
-    // The word kept reads marked, as the marker shows it, with no stroke on it; "hat" does not.
+    // The word kept and the part fixed stay, but are no marks of a later step's own: with none of
+    // its own the sheet is empty, whatever stays.
     const crossA: ExpectedMarks = {
       places: [
         { place: "horns", mark: "mark" },
@@ -640,10 +788,10 @@ describe("a step of a lesson", () => {
       tap: "cross_out",
       otherwise: "Cross it out.",
     };
-    expect(element.checkMarks(crossA)).toEqual({ verdict: "right" });
+    expect(element.checkMarks(crossA)).toEqual({ verdict: "empty" });
     expect(
       element.checkMarks({ ...crossA, places: [...crossA.places, { place: "hat", mark: "mark" }] }),
-    ).toMatchObject({ verdict: "not_yet" });
+    ).toEqual({ verdict: "empty" });
     // The stage opened again: its history gives the word back, and undo still stops there.
     const saved = element.history;
     element.history = [];
@@ -651,8 +799,9 @@ describe("a step of a lesson", () => {
     element.history = JSON.parse(JSON.stringify(saved)) as HistoryEvent[];
     expect(lit()).toHaveLength(1);
     expect(element.undo()).toBe(false);
-    // A word kept alone, with no stroke on the paper, is a mark to judge, not an empty sheet.
-    element.history = [
+    // A word kept reads marked, as the marker shows it, with no stroke on it, beside a word the
+    // step's own stroke marks; kept alone, it is no mark of the step's own.
+    const keptAlone: HistoryEvent[] = [
       onPaper(4, [
         [42, 36],
         [102, 38],
@@ -660,10 +809,29 @@ describe("a step of a lesson", () => {
       ]),
       { kind: "keep", t: 1000, ids: [4], words: ["horns"] },
     ];
+    element.history = [
+      ...keptAlone,
+      onPaper(
+        11,
+        UNDER_HORNS.map(([x, y]) => [x + 160, y] as const),
+      ),
+    ];
+    const both: ExpectedMarks = {
+      places: [
+        { place: "horns", mark: "mark" },
+        { place: "hat", mark: "mark" },
+      ],
+      otherwise: "Mark both.",
+    };
+    expect(element.checkMarks(both)).toEqual({ verdict: "right" });
+    expect(
+      element.checkMarks({ places: [{ place: "hat", mark: "mark" }], otherwise: "Mark it." }),
+    ).toMatchObject({ verdict: "not_yet" });
+    element.history = keptAlone;
     expect(
       element.checkMarks({ places: [{ place: "horns", mark: "mark" }], otherwise: "Mark it." }),
     ).toEqual({
-      verdict: "right",
+      verdict: "empty",
     });
     element.history = [];
     expect(

@@ -44,12 +44,12 @@ type Action =
     };
 
 /** A mark the program puts on a part of the widget on a step of a lesson. */
-export type ProgramMark = "cross_out" | "loop" | "tick" | "cross";
+export type ProgramMark = "cross_out" | "loop" | "tick" | "cross" | "bar" | "hop";
 
 /**
  * The mark a tap puts on a part, as a step's check says: "tick" goes round, ✓ then ✗ then none.
  */
-export type TapMark = "cross_out" | "loop" | "tick";
+export type TapMark = "cross_out" | "loop" | "tick" | "bar" | "hop";
 
 /** What Select does with the strokes it took: moves them, copies them or scales them. */
 export type SelectAction = "move" | "copy" | "scale";
@@ -131,6 +131,8 @@ export class Work {
   readonly #marks = new Map<string, ProgramMark>();
   /** The parts whose marks of the program a step moved on fixed: no tap takes them off. */
   readonly #fixed = new Set<string>();
+  /** The runs of fixed parts whose rings stay one ring round each run, as their step drew them. */
+  readonly #joined: (readonly string[])[] = [];
 
   constructor(clock = new Clock()) {
     this.#clock = clock;
@@ -144,7 +146,7 @@ export class Work {
    * in the sheet's order, and so does a cut, which leaves its pieces at their places, and the
    * tutor's act, which puts its strokes after every other; a clearing clears a sheet with strokes,
    * all of them; a step moved on takes off strokes of the tracing paper, keeps words not kept
-   * before and fixes every mark of the program not fixed yet; a mark of the program goes on a part
+   * before and fixes every mark of the program not fixed yet, its runs of rings joined among them; a mark of the program goes on a part
    * that holds none, or off a part that holds it unfixed; an undo takes back the last action still in force and says what the stack says. A
    * history the sheet could not have written is a TypeError that names the event. The clock is not asked: it goes on as the sheet
    * that takes the work tells it (`Clock.resume`). On a task from paper, `paper`, a stroke may be
@@ -215,6 +217,11 @@ export class Work {
     return this.#fixed;
   }
 
+  /** The runs of fixed parts whose rings stay one ring round each, in the order they were fixed. */
+  get joined(): readonly (readonly string[])[] {
+    return this.#joined;
+  }
+
   /** Whether the tutor has acted on the sheet, whether an undo took the act back or not. */
   get tutored(): boolean {
     return this.#events.some((event) => event.kind === "tutor");
@@ -263,12 +270,18 @@ export class Work {
   /**
    * A step of a lesson moves on, one action: the strokes of these IDs on the tracing paper leave
    * the sheet, whole, these words are kept from then on, and every mark of the program not fixed
-   * yet is fixed. Undo takes back neither it nor any action before it, and leaves nothing to redo.
-   * IDs not on the tracing paper are left out, and so are words kept before; if nothing is left and
-   * no mark is to fix, nothing is done.
+   * yet is fixed — of `joined`, the runs whose rings stay one ring round each, those of two parts
+   * or more, each a part fixed now and in one run at most. Undo takes back neither it nor any action
+   * before it, and leaves nothing to redo. IDs not on the tracing paper are left out, and so are
+   * words kept before; if nothing is left and no mark is to fix, nothing is done.
    */
-  keep(ids: Iterable<number>, words: readonly string[], time: number): boolean {
-    return this.#keep(ids, words, () => this.#clock.at(time));
+  keep(
+    ids: Iterable<number>,
+    words: readonly string[],
+    time: number,
+    joined: readonly (readonly string[])[] = [],
+  ): boolean {
+    return this.#keep(ids, words, () => this.#clock.at(time), joined);
   }
 
   /**
@@ -482,7 +495,12 @@ export class Work {
     return true;
   }
 
-  #keep(ids: Iterable<number>, words: readonly string[], at: () => number): boolean {
+  #keep(
+    ids: Iterable<number>,
+    words: readonly string[],
+    at: () => number,
+    joined: readonly (readonly string[])[] = [],
+  ): boolean {
     const wanted = new Set(ids);
     const taken = (id: number) => wanted.has(id) && this.#tracing.has(id);
     const off = this.#strokes.filter(({ id }) => taken(id)).map(({ id }) => id);
@@ -492,13 +510,25 @@ export class Work {
     if (off.length > 0) this.#strokes = this.#strokes.filter(({ id }) => !taken(id));
     this.#kept.push(...fresh);
     for (const place of places) this.#fixed.add(place);
+    const fixing = new Set(places);
+    const runs: (readonly string[])[] = [];
+    for (const run of joined) {
+      // A run is of rings this keep fixes, each part once: a history the sheet could not write is no run.
+      const rings = run.every((part) => fixing.has(part) && this.#marks.get(part) === "loop");
+      if (run.length < 2 || new Set(run).size !== run.length || !rings) continue;
+      for (const part of run) fixing.delete(part);
+      runs.push(Object.freeze([...run]));
+    }
+    this.#joined.push(...runs);
     // Moving on is not undone: no action before it is taken back.
     this.#done.length = 0;
     const t = at();
     this.#record(
       places.length === 0
         ? { kind: "keep", t, ids: off, words: fresh }
-        : { kind: "keep", t, ids: off, words: fresh, places },
+        : runs.length === 0
+          ? { kind: "keep", t, ids: off, words: fresh, places }
+          : { kind: "keep", t, ids: off, words: fresh, places, joined: runs },
     );
     return true;
   }
@@ -676,8 +706,9 @@ export class Work {
     else if (event.kind === "erase") done = this.#erase(event.ids, at);
     else if (event.kind === "cut") done = this.#cut(cuttingsOf(event), at);
     else if (event.kind === "clear") done = this.#clear(at);
-    else if (event.kind === "keep") done = this.#keep(event.ids, event.words, at);
-    else if (event.kind === "mark") done = this.#mark(event.place, event.mark, event.on, at);
+    else if (event.kind === "keep") {
+      done = this.#keep(event.ids, event.words, at, event.joined ?? []);
+    } else if (event.kind === "mark") done = this.#mark(event.place, event.mark, event.on, at);
     else if (event.kind === "tutor") {
       done = this.#tutor(event.strokes.length, () => event.strokes, event.ids, at, event.on);
     } else if (event.kind === "move" || event.kind === "copy") {
@@ -774,7 +805,7 @@ function what(event: HistoryEvent): string {
     case "clear":
       return `strokes ${shown(event.ids)} cleared`;
     case "keep":
-      return `a step moved on that takes off ${shown(event.ids)}, keeps ${shown(event.words)} and fixes ${shown(event.places ?? [])}`;
+      return `a step moved on that takes off ${shown(event.ids)}, keeps ${shown(event.words)}, fixes ${shown(event.places ?? [])} and joins ${JSON.stringify(event.joined ?? [])}`;
     case "mark":
       return `the program's ${event.mark} ${event.on ? "put on" : "taken off"} ${event.place}`;
     case "tutor":
@@ -802,7 +833,7 @@ function instead(recorded: HistoryEvent | undefined): string {
     case "clear":
       return `where the sheet clears ${shown(recorded.ids)}`;
     case "keep":
-      return `where the sheet takes off ${shown(recorded.ids)} of the tracing paper, keeps ${shown(recorded.words)}, words not kept before, and fixes ${shown(recorded.places ?? [])}, every mark of the program not fixed yet`;
+      return `where the sheet takes off ${shown(recorded.ids)} of the tracing paper, keeps ${shown(recorded.words)}, words not kept before, and fixes ${shown(recorded.places ?? [])}, every mark of the program not fixed yet, joining ${JSON.stringify(recorded.joined ?? [])}, runs of two parts or more fixed now, each part in one`;
     case "undo":
       return `where the last action still in force takes off ${shown(recorded.removed)} and brings back ${shown(recorded.restored)}`;
     default:

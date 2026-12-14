@@ -1,7 +1,8 @@
 // What the element lays over a step of a lesson, on the tracing paper in its units, over the
 // picture and the widget's panel and under the strokes: the marks the program put on the widget's
-// parts, a part crossed out faded under an even cross, a loop as a ring round it, and ✓ or ✗ in a
-// cell; the marker under each word of the statement that a stroke marks, as soon as the stroke lands; the rings «Not yet» of a verdict round the
+// parts, a part crossed out faded under an even cross, a loop as a ring round it — or one ring
+// round a run of neighbours, given as one box —, ✓ or ✗ in a cell, a bar down the middle of a gap
+// and a hop as an arc over it; the marker under each word of the statement that a stroke marks, as soon as the stroke lands; the rings «Not yet» of a verdict round the
 // places that hold a wrong mark; and the dashed outline of a hint round the parts it shows, with its
 // label. None says anything to a screen reader: the consumer tells the verdict and the hint in its
 // own words, and the learner's own stroke on a word tells its mark.
@@ -75,7 +76,7 @@ function roundedAround(box: PlaceBox, out: number, round: number, name: string):
 /** A mark of the program on a part, and the part's box. */
 export interface PartMark {
   readonly box: PlaceBox;
-  readonly mark: "cross_out" | "loop" | "tick" | "cross";
+  readonly mark: "cross_out" | "loop" | "tick" | "cross" | "bar" | "hop";
 }
 
 function line(x1: number, y1: number, x2: number, y2: number): SVGLineElement {
@@ -87,11 +88,24 @@ function line(x1: number, y1: number, x2: number, y2: number): SVGLineElement {
   return stroke;
 }
 
-/** A part crossed out, its veil over the box and its cross, or a loop round it. */
+/** A part crossed out, its veil over the box and its cross, a loop round it, ✓, ✗, a bar or a hop. */
 function markOf({ box, mark }: PartMark): SVGGElement {
   const group = document.createElementNS(SVG, "g");
   group.setAttribute("class", mark === "cross_out" ? "crossed" : mark);
   const { x, y, width, height } = box;
+  if (mark === "bar") {
+    // An even bar down the middle of the gap, as high as its box: as high as the things beside it.
+    group.append(line(x + width / 2, y, x + width / 2, y + height));
+    return group;
+  }
+  if (mark === "hop") {
+    // Half a circle over the gap's box, from its left edge to its right: a hop to the next place.
+    const arc = document.createElementNS(SVG, "path");
+    const r = width / 2;
+    arc.setAttribute("d", `M ${x} ${y} A ${r} ${r} 0 0 1 ${x + width} ${y}`);
+    group.append(arc);
+    return group;
+  }
   if (mark === "tick" || mark === "cross") {
     const side = Math.min(width, height) * SIGN.side;
     const [cx, cy] = [x + width / 2, y + height / 2];
