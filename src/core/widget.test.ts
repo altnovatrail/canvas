@@ -5,8 +5,10 @@ import type { TapVector } from "@altnovatrail/spec/formatv0";
 import { describe, expect, test } from "vitest";
 import {
   callable,
+  crossOn,
   fitsVersion,
   type InitParams,
+  innermost,
   landTap,
   onAnyPart,
   type PaperPart,
@@ -539,6 +541,144 @@ describe("a tap on the parts", () => {
     expect(landTap([left, right], ["left", "right"], { x: 14, y: 5 })?.id).toBe("left");
     expect(landTap([left, right], ["left", "right"], { x: 15, y: 5 })?.id).toBe("left");
     expect(landTap([left, right], ["right", "left"], { x: 15, y: 5 })?.id).toBe("right");
+  });
+});
+
+/** Corners [x, y] as an outline's polygon. */
+const polygon = (...corners: readonly (readonly [number, number])[]) =>
+  corners.map(([x, y]) => ({ x, y }));
+
+/**
+ * Cubes of `solids` as its panel 298 wide reports them, whole numbers: of the scene
+ * `solids-cubes-key`, `back-1-2`, its top and front in sight, its right side under `back-2-2`;
+ * `back-2-2`, a cube whole; `back-1-1`, its front alone, its corner cut by the cube in front; and
+ * of `solids-cubes-riddle`, `back-2-1`, a sliver 13 wide of its right side.
+ */
+const CUBES = {
+  "back-1-2": {
+    id: "back-1-2",
+    label: "back-1-2",
+    box: { x: 62, y: 8, width: 39, height: 39 },
+    outline: [polygon([62, 47], [62, 21], [75, 8], [101, 8], [88, 21], [88, 47])],
+    changed: 0,
+  },
+  "back-2-2": {
+    id: "back-2-2",
+    label: "back-2-2",
+    box: { x: 88, y: 8, width: 39, height: 39 },
+    outline: [polygon([88, 47], [88, 21], [101, 8], [127, 8], [127, 34], [114, 47])],
+    changed: 0,
+  },
+  "back-1-1": {
+    id: "back-1-1",
+    label: "back-1-1",
+    box: { x: 62, y: 47, width: 26, height: 26 },
+    outline: [polygon([62, 47], [88, 47], [75, 60], [75, 73], [62, 73])],
+    changed: 0,
+  },
+  "back-2-1": {
+    id: "back-2-1",
+    label: "back-2-1",
+    box: { x: 175, y: 34, width: 13, height: 39 },
+    outline: [polygon([188, 34], [188, 60], [175, 73], [175, 47])],
+    changed: 0,
+  },
+} satisfies Record<string, PaperPart>;
+
+describe("a mark on a part's outline", () => {
+  /** How far a point lies from the nearest side of an outline's one polygon, by brute force. */
+  const clear = (p: { x: number; y: number }, corners: readonly { x: number; y: number }[]) =>
+    Math.min(
+      ...corners.map((a, i) => {
+        const b = corners[(i + 1) % corners.length] as { x: number; y: number };
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const t = Math.min(
+          1,
+          Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)),
+        );
+        return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+      }),
+    );
+
+  test("stands within the outline, at the point farthest from its edges", () => {
+    for (const cube of Object.values(CUBES)) {
+      const inner = innermost(cube);
+      const corners = cube.outline[0] ?? [];
+      // Within the outline: a tap there lands on the cube.
+      expect(partTapped([cube], inner)?.id, cube.id).toBe(cube.id);
+      expect(inner.clear).toBeCloseTo(clear(inner, corners), 6);
+      // No point of a fine grid over the box lies farther from the edges, within the outline.
+      for (let i = 0; i <= 40; i++) {
+        for (let j = 0; j <= 40; j++) {
+          const p = {
+            x: cube.box.x + (cube.box.width * i) / 40,
+            y: cube.box.y + (cube.box.height * j) / 40,
+          };
+          if (partTapped([cube], p) === undefined) continue;
+          expect(clear(p, corners), `${cube.id} at ${p.x}, ${p.y}`).toBeLessThan(
+            inner.clear + 0.25,
+          );
+        }
+      }
+    }
+    // The front of back-1-1: its box's middle is a corner of the outline, on its edge.
+    const front = innermost(CUBES["back-1-1"]);
+    expect(clear({ x: 75, y: 60 }, CUBES["back-1-1"].outline[0] ?? [])).toBe(0);
+    expect(front.clear).toBeGreaterThan(5);
+  });
+
+  test("its cross stands there, its four ends within the outline", () => {
+    for (const cube of Object.values(CUBES)) {
+      const { x, y, half } = crossOn(cube);
+      const inner = innermost(cube);
+      expect([x, y]).toEqual([inner.x, inner.y]);
+      expect(half).toBeGreaterThan(0);
+      expect(half).toBeLessThanOrEqual(Math.min(0.26 * cube.box.width, 0.75 * inner.clear));
+      for (const [dx, dy] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ] as const) {
+        expect(partTapped([cube], { x: x + dx * half, y: y + dy * half })?.id, cube.id).toBe(
+          cube.id,
+        );
+      }
+    }
+  });
+
+  test("within a sliver the grid misses, from a point of an ear of its polygon", () => {
+    // A band about 1 thick from corner to corner of a box 40 by 40, between y = x + 1 and
+    // y = x + 2.4: no point of a 12 by 12 grid over the box lies within it.
+    const sliver = {
+      id: "s",
+      label: "s",
+      box: { x: 0, y: 0, width: 40, height: 40 },
+      outline: [polygon([0, 1], [39, 40], [37.6, 40], [0, 2.4])],
+      changed: 0,
+    };
+    const inner = innermost(sliver);
+    expect(partTapped([sliver], inner)?.id).toBe("s");
+    expect(inner.clear).toBeGreaterThan(0.45);
+  });
+
+  test("of a part with no outline, the middle of its box and half its shorter side", () => {
+    expect(innermost({ box: { x: 10, y: 20, width: 30, height: 40 } })).toEqual({
+      x: 25,
+      y: 40,
+      clear: 15,
+    });
+  });
+
+  test("a cube takes a tap within its outline, a sliver within 24 by 24 about its middle", () => {
+    const parts = Object.values(CUBES);
+    const ids = parts.map(({ id }) => id);
+    // Within back-2-2's box, on the top of back-1-2: back-1-2 takes it.
+    expect(landTap(parts, ids, { x: 92, y: 12 })?.id).toBe("back-1-2");
+    expect(landTap(parts, ids, { x: 110, y: 30 })?.id).toBe("back-2-2");
+    // The sliver back-2-1, 13 wide: a press 5 units left of it still lands on it.
+    expect(landTap(parts, ids, { x: 170, y: 54 })?.id).toBe("back-2-1");
+    expect(landTap(parts, ids, { x: 162, y: 54 })).toBeUndefined();
   });
 });
 

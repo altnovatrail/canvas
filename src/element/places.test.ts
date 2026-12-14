@@ -434,6 +434,29 @@ describe("a step of a tap", () => {
     await element.callWidget([{ handle: "grow", arguments: {} }]);
     await expect.poll(() => crossed(root).length).toBe(0);
   });
+  test("a part with an outline is crossed out and ringed along it, a verdict's ring wider and under", async () => {
+    const { element, root, rings } = await lesson();
+    // The probe's part "b": a triangle within its box, the panel's left half.
+    await element.callWidget([{ handle: "grow", arguments: {} }]);
+    await expect.poll(() => element.widgetStatus).toBe("ready");
+    await settle();
+    element.history = [tapped("b", "cross_out")];
+    expect(root.querySelector(".overlay .program path.veil")).not.toBeNull();
+    expect(root.querySelector(".overlay .program rect")).toBeNull();
+    expect(crossed(root)).toHaveLength(2);
+    element.history = [tapped("b", "loop")];
+    const frame = root.querySelector(".overlay .program .loop path.frame.along");
+    expect(frame).not.toBeNull();
+    const crossB = { places: [{ place: "b", mark: "cross_out" }], otherwise: "Cross b out." };
+    expect(element.checkMarks(crossB as ExpectedMarks)).toMatchObject({ verdict: "not_yet" });
+    expect(rings()).toHaveLength(1);
+    const ring = root.querySelector(".overlay .rings.under path.ring.along");
+    if (!ring || !frame) throw new Error("no ring along b");
+    expect(getComputedStyle(ring).display).not.toBe("none");
+    expect(Number.parseFloat(getComputedStyle(ring).strokeWidth)).toBeGreaterThan(
+      Number.parseFloat(getComputedStyle(frame).strokeWidth),
+    );
+  });
 });
 
 describe("the taps of 0.8 on a row of beads", () => {

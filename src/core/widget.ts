@@ -572,6 +572,89 @@ function centreOf(part: PaperPart): WidgetPoint {
   return { x: x / (3 * area), y: y / (3 * area) };
 }
 
+/** Where a part stands on the paper, as a mark is drawn on it: its box and, if it has one, its outline. */
+export type PartShape = Pick<PaperPart, "box" | "outline">;
+
+/** How far a point lies from the nearest side of the polygons. */
+function clearOf(p: WidgetPoint, polygons: readonly (readonly WidgetPoint[])[]): number {
+  let least = Number.POSITIVE_INFINITY;
+  for (const polygon of polygons) {
+    for (const [a, b] of sidesOf(polygon)) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      const t =
+        length === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));
+      least = Math.min(least, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+    }
+  }
+  return least;
+}
+
+/** The grid each round of `innermost` tries, and its rounds, each in a window two cells wide. */
+const INNERMOST = Object.freeze({ grid: 12, rounds: 4 });
+
+/**
+ * The point of a part farthest from the edges of its outline, within it, and how far that is: the
+ * cross of a part crossed out stands there, as an outline's centroid or its box's middle may fall
+ * outside it — a cube half hidden shows an L of two faces whose middle lies on its neighbour. A
+ * grid over the box, then finer grids about the best point so far, from a point within an ear of
+ * a polygon where the grid finds none within a sliver; a part with no outline, the middle of its
+ * box and half its shorter side.
+ */
+export function innermost({ box, outline }: PartShape): WidgetPoint & { readonly clear: number } {
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  if (outline === undefined) return { ...middle, clear: Math.min(box.width, box.height) / 2 };
+  let best = { ...middle, clear: 0 };
+  for (const polygon of outline) {
+    const p = interiorOf(polygon);
+    const clear = p === undefined ? 0 : clearOf(p, outline);
+    if (p !== undefined && clear > best.clear) best = { ...p, clear };
+  }
+  let [x, y, width, height] = [box.x, box.y, box.width, box.height];
+  const n = INNERMOST.grid;
+  for (let round = 0; round < INNERMOST.rounds; round++) {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const p = { x: x + (width * (i + 0.5)) / n, y: y + (height * (j + 0.5)) / n };
+        if (!outline.some((polygon) => within(p, polygon))) continue;
+        const clear = clearOf(p, outline);
+        if (clear > best.clear) best = { ...p, clear };
+      }
+    }
+    [width, height] = [(2 * width) / n, (2 * height) / n];
+    [x, y] = [best.x - width / 2, best.y - height / 2];
+  }
+  return best;
+}
+
+/**
+ * A part crossed out along its outline: its cross at the point farthest from its edges, its half
+ * this share of the box's shorter side or of that point's room to the edges, whichever is less,
+ * and less again by `shrink` till its four ends lie within the outline — at the joint of an L the
+ * room is the same every way but the corners of the cross reach past the inner corner.
+ */
+const CROSS_IN = Object.freeze({ side: 0.26, room: 0.75, shrink: 0.9, tries: 12 });
+
+/** Where the cross of a part crossed out along its outline stands, and its half: a part with one. */
+export function crossOn(shape: PartShape): WidgetPoint & { readonly half: number } {
+  const { box, outline = [] } = shape;
+  const { x, y, clear } = innermost(shape);
+  let half = Math.min(CROSS_IN.side * Math.min(box.width, box.height), CROSS_IN.room * clear);
+  const inside = (p: WidgetPoint) => outline.some((polygon) => onOrWithin(p, polygon));
+  for (let n = 0; n < CROSS_IN.tries; n++) {
+    const ends = [
+      { x: x - half, y: y - half },
+      { x: x + half, y: y - half },
+      { x: x + half, y: y + half },
+      { x: x - half, y: y + half },
+    ];
+    if (ends.every(inside)) break;
+    half *= CROSS_IN.shrink;
+  }
+  return { x, y, half };
+}
+
 /** Whether a point lies within a polygon or on one of its sides. */
 function onOrWithin(p: WidgetPoint, polygon: readonly WidgetPoint[]): boolean {
   for (const [a, b] of sidesOf(polygon)) {
