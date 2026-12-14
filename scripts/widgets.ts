@@ -23,7 +23,8 @@ const SPEC_DOCUMENTS = fileURLToPath(
 /**
  * The tests' own widget, of the kind `probe`: a widget that speaks every message the host takes —
  * ready with one part, a state for each press on its document and each view, parts and size at a
- * call — and answers the calls `echo`, what it was told, `move`, a move of the tutor, `grow`, a new
+ * call, and its part "a" at the box `a` of the scene a view's step lays, where it gives one — and
+ * answers the calls `echo`, what it was told, `move`, a move of the tutor, `grow`, a new
  * size and parts, `row`, three beads with a gap between each two, and `refuse`; any other handle
  * is an error of JSON-RPC.
  */
@@ -57,6 +58,12 @@ addEventListener("message", (event) => {
     } else if (method === "view") {
       told = { ...told, view: params };
       state({ by: "walkthrough", ...params });
+      const segment = told.segment ?? {};
+      const box = segment.scenes?.[segment.steps?.[params.step]?.scene]?.a;
+      if (box !== undefined) {
+        send({ method: "parts", params: { version, moving: true } });
+        send({ method: "parts", params: { version, parts: [{ id: "a", label: "Cell A", box, changed: version }] } });
+      }
     } else if (method === "call") {
       const done = (value) => send({ id, result: { outcome: "done", version, ...(value === undefined ? {} : { value }) } });
       if (params.handle === "echo") done({ told, batch: params.batch, version: params.version });
