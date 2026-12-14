@@ -7,6 +7,7 @@ import {
   callable,
   crossOn,
   fitsVersion,
+  hopOver,
   type InitParams,
   innermost,
   landTap,
@@ -544,6 +545,8 @@ describe("a tap on the parts", () => {
   });
 });
 
+type Point = { readonly x: number; readonly y: number };
+
 /** Corners [x, y] as an outline's polygon. */
 const polygon = (...corners: readonly (readonly [number, number])[]) =>
   corners.map(([x, y]) => ({ x, y }));
@@ -679,6 +682,93 @@ describe("a mark on a part's outline", () => {
     // The sliver back-2-1, 13 wide: a press 5 units left of it still lands on it.
     expect(landTap(parts, ids, { x: 170, y: 54 })?.id).toBe("back-2-1");
     expect(landTap(parts, ids, { x: 162, y: 54 })).toBeUndefined();
+  });
+});
+
+/**
+ * Gaps of `cycle` turned round the ring, as its panel 298 wide reports them, to two places: of
+ * `cycle-lesson-key`, clock A's gap from 9 to 10; of `cycle-wheel-key`, the gaps from Monday and
+ * from Wednesday. The widgets' turned frame orders the corners: outer at the first place, outer at
+ * the next, inner at the next, inner at the first.
+ */
+const TURNED_GAPS = {
+  "A-9-10": polygon([32.2, 111.73], [41.71, 76.23], [85.18, 87.87], [75.66, 123.37]),
+  "mon-tue": polygon([186.01, 37.61], [202.32, 45.47], [185.04, 81.35], [168.73, 73.5]),
+  "wed-thu": polygon([236.02, 193.14], [224.74, 207.3], [193.6, 182.46], [204.89, 168.31]),
+};
+
+/** The box round a polygon. */
+const boxRound = (corners: readonly { x: number; y: number }[]) => {
+  const xs = corners.map(({ x }) => x);
+  const ys = corners.map(({ y }) => y);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+};
+
+/** The top of a hop: the middle of its arc, by its circle's centre on the side away from its bow. */
+function topOf(arc: ReturnType<typeof hopOver>) {
+  const { from, to, radius, sweep, large } = arc;
+  const m = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const chord = Math.hypot(to.x - from.x, to.y - from.y);
+  // The bow lies left of the way from start to end, on the screen, where the arc turns clockwise.
+  const side = sweep === 1 ? 1 : -1;
+  const n = { x: (side * (to.y - from.y)) / chord, y: (side * -(to.x - from.x)) / chord };
+  const rest = Math.sqrt(radius * radius - (chord * chord) / 4);
+  const bow = large === 1 ? radius + rest : radius - rest;
+  return { x: m.x + n.x * bow, y: m.y + n.y * bow };
+}
+
+describe("a hop over a gap", () => {
+  test("over a gap's box: half a circle from its left edge to its right", () => {
+    expect(hopOver({ box: { x: 40, y: 20, width: 6, height: 30 } })).toEqual({
+      from: { x: 40, y: 20 },
+      to: { x: 46, y: 20 },
+      radius: 3,
+      sweep: 1,
+      large: 0,
+    });
+    // An outline that is no frame of four corners keeps the box.
+    const box = { x: 0, y: 0, width: 10, height: 10 };
+    const triangle = [polygon([0, 0], [10, 0], [0, 10])];
+    expect(hopOver({ box, outline: triangle }).radius).toBe(5);
+    const two = [
+      polygon([0, 0], [5, 0], [5, 5], [0, 5]),
+      polygon([5, 5], [10, 5], [10, 10], [5, 10]),
+    ];
+    expect(hopOver({ box, outline: two }).radius).toBe(5);
+  });
+
+  test("along a frame deep for its width: more than half a circle, its top still an eighth of its depth out", () => {
+    // A frame 20 along and 100 deep: its bow, 12.5, more than half its chord.
+    const deep = polygon([0, 0], [20, 0], [20, 100], [0, 100]);
+    const arc = hopOver({ box: { x: 0, y: 0, width: 20, height: 100 }, outline: [deep] });
+    expect(arc.large).toBe(1);
+    const top = topOf(arc);
+    expect(top.x).toBeCloseTo(10, 6);
+    expect(top.y).toBeCloseTo(50 - 12.5, 6);
+  });
+
+  test("along a turned frame: from its last side's middle to its second's, bowed out by an eighth of its depth", () => {
+    for (const [id, frame] of Object.entries(TURNED_GAPS)) {
+      const [a, b, c, d] = frame as [Point, Point, Point, Point];
+      const half = (p: Point, q: Point) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+      const gap = { id, label: id, box: boxRound(frame), outline: [frame], changed: 0 };
+      const arc = hopOver(gap);
+      expect(arc.from).toEqual(half(d, a));
+      expect(arc.to).toEqual(half(b, c));
+      const outer = half(a, b);
+      const inner = half(c, d);
+      const depth = Math.hypot(outer.x - inner.x, outer.y - inner.y);
+      const top = topOf(arc);
+      const middle = half(arc.from, arc.to);
+      // An eighth of the depth beyond the line between the two middles, towards the outer side.
+      expect(Math.hypot(top.x - middle.x, top.y - middle.y), id).toBeCloseTo(depth / 8, 6);
+      expect(Math.hypot(top.x - outer.x, top.y - outer.y), id).toBeLessThan(
+        Math.hypot(middle.x - outer.x, middle.y - outer.y),
+      );
+      // Within the frame.
+      expect(partTapped([gap], top)?.id, id).toBe(id);
+    }
   });
 });
 

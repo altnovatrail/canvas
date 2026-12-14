@@ -655,6 +655,55 @@ export function crossOn(shape: PartShape): WidgetPoint & { readonly half: number
   return { x, y, half };
 }
 
+/** An arc of a circle from a point to another, its radius and the way it turns, as SVG draws one. */
+export interface Arc {
+  readonly from: WidgetPoint;
+  readonly to: WidgetPoint;
+  readonly radius: number;
+  /** SVG's sweep flag: 1 where the arc turns clockwise on the screen, its y down. */
+  readonly sweep: 0 | 1;
+  /** SVG's large-arc flag: 1 where the arc is more than half its circle. */
+  readonly large: 0 | 1;
+}
+
+/** How high a hop along a turned frame bows, a share of the frame's depth. */
+const HOP_BOW = 1 / 8;
+
+/**
+ * A hop over a gap: on a gap whose outline is one polygon of four corners, a frame turned round a
+ * dial or a wheel, from the middle of its last side to the middle of its second — the side at one
+ * place to the side at the next, as the widgets' turned frame orders its corners —, bowed towards
+ * its first side, the outer one, its top an eighth of the frame's depth beyond the line between
+ * those two middles, so that it lies within the frame; on any other gap half a circle over its box,
+ * from its left edge to its right.
+ */
+export function hopOver({ box, outline }: PartShape): Arc {
+  const overBox: Arc = {
+    from: { x: box.x, y: box.y },
+    to: { x: box.x + box.width, y: box.y },
+    radius: box.width / 2,
+    sweep: 1,
+    large: 0,
+  };
+  const [frame, ...others] = outline ?? [];
+  if (frame?.length !== 4 || others.length > 0) return overBox;
+  const [a, b, c, d] = frame as readonly [WidgetPoint, WidgetPoint, WidgetPoint, WidgetPoint];
+  const half = (p: WidgetPoint, q: WidgetPoint) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  const [from, to, outer, inner] = [half(d, a), half(b, c), half(a, b), half(c, d)];
+  const chord = Math.hypot(to.x - from.x, to.y - from.y);
+  const bow = Math.hypot(outer.x - inner.x, outer.y - inner.y) * HOP_BOW;
+  const across = (to.x - from.x) * (outer.y - inner.y) - (to.y - from.y) * (outer.x - inner.x);
+  if (chord === 0 || bow === 0 || across === 0) return overBox;
+  return {
+    from,
+    to,
+    // The circle through both ends and the top: its sagitta is the bow.
+    radius: (chord * chord) / (8 * bow) + bow / 2,
+    sweep: across < 0 ? 1 : 0,
+    large: bow > chord / 2 ? 1 : 0,
+  };
+}
+
 /** Whether a point lies within a polygon or on one of its sides. */
 function onOrWithin(p: WidgetPoint, polygon: readonly WidgetPoint[]): boolean {
   for (const [a, b] of sidesOf(polygon)) {

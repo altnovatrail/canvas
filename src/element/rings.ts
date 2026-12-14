@@ -6,11 +6,12 @@
 // soon as the stroke lands; the rings «Not yet» of a verdict round the places that hold a wrong
 // mark; and the dashed outline of a hint round the parts it shows, with its label. A part with an
 // outline is crossed out and ringed along it, as its box takes in its neighbours where parts
-// overlap in depth. None says anything to a screen reader: the consumer tells the verdict and the hint in its
-// own words, and the learner's own stroke on a word tells its mark.
+// overlap in depth, and a hop goes along a gap whose outline is a frame turned round a dial. None
+// says anything to a screen reader: the consumer tells the verdict and the hint in its own words,
+// and the learner's own stroke on a word tells its mark.
 
 import type { PlaceBox } from "../core/places.js";
-import { crossOn, type PartShape } from "../core/widget.js";
+import { crossOn, hopOver, type PartShape } from "../core/widget.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -112,10 +113,12 @@ function markOf({ box, outline, mark }: PartMark): SVGGElement {
     return group;
   }
   if (mark === "hop") {
-    // Half a circle over the gap's box, from its left edge to its right: a hop to the next place.
+    const { from, to, radius, sweep, large } = hopOver({ box, outline });
     const arc = document.createElementNS(SVG, "path");
-    const r = width / 2;
-    arc.setAttribute("d", `M ${x} ${y} A ${r} ${r} 0 0 1 ${x + width} ${y}`);
+    arc.setAttribute(
+      "d",
+      `M ${from.x} ${from.y} A ${radius} ${radius} 0 ${large} ${sweep} ${to.x} ${to.y}`,
+    );
     group.append(arc);
     return group;
   }

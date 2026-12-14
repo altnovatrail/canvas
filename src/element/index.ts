@@ -2718,8 +2718,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       ...[...marks].flatMap(([id, mark]): PartMark[] => {
         const part = inRun.has(id) && mark === "loop" ? undefined : partOf(id);
         if (part === undefined) return [];
-        // A part's outline gives the shape of a cross-out and a ring alone: ✓, ✗ and a bar keep its box.
-        const shaped = mark === "cross_out" || mark === "loop";
+        // A part's outline gives the shape of a cross-out, a ring and a hop: ✓, ✗ and a bar keep its box.
+        const shaped = mark === "cross_out" || mark === "loop" || mark === "hop";
         return [
           { box: part.box, ...(shaped && part.outline ? { outline: part.outline } : {}), mark },
         ];

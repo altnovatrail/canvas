@@ -108,3 +108,45 @@ describe("a part with no outline", () => {
     expect(group.querySelector(".program .loop rect.frame")).not.toBeNull();
   });
 });
+
+describe("a hop", () => {
+  /** Clock A's gap from 9 to 10 of `cycle-lesson-key` on a panel 298 wide, turned round the dial. */
+  const frame = [
+    { x: 32.2, y: 111.73 },
+    { x: 41.71, y: 76.23 },
+    { x: 85.18, y: 87.87 },
+    { x: 75.66, y: 123.37 },
+  ];
+  const half = (p: { x: number; y: number }, q: { x: number; y: number }) => ({
+    x: (p.x + q.x) / 2,
+    y: (p.y + q.y) / 2,
+  });
+
+  test("along a turned gap: its middle an eighth of the frame's depth past its chord, outwards", () => {
+    const { group, overlay: o } = overlay();
+    const box = { x: 32.2, y: 76.23, width: 52.98, height: 47.14 };
+    o.mark([{ box, outline: [frame], mark: "hop" }]);
+    const arc = group.querySelector<SVGPathElement>(".program .hop path");
+    if (!arc) throw new Error("no hop");
+    const [a, b, c, d] = frame as [typeof box, typeof box, typeof box, typeof box];
+    const [from, to, outer, inner] = [half(d, a), half(b, c), half(a, b), half(c, d)];
+    const depth = Math.hypot(outer.x - inner.x, outer.y - inner.y);
+    const chord = half(from, to);
+    const toOuter = { x: (outer.x - inner.x) / depth, y: (outer.y - inner.y) / depth };
+    const top = arc.getPointAtLength(arc.getTotalLength() / 2);
+    expect(top.x).toBeCloseTo(chord.x + (toOuter.x * depth) / 8, 1);
+    expect(top.y).toBeCloseTo(chord.y + (toOuter.y * depth) / 8, 1);
+    const start = arc.getPointAtLength(0);
+    expect(start.x).toBeCloseTo(from.x, 3);
+    expect(start.y).toBeCloseTo(from.y, 3);
+  });
+
+  test("over a gap with no outline: half a circle over its box", () => {
+    const { group, overlay: o } = overlay();
+    o.mark([{ box: { x: 40, y: 20, width: 6, height: 30 }, mark: "hop" }]);
+    const arc = group.querySelector<SVGPathElement>(".program .hop path");
+    const top = arc?.getPointAtLength((arc?.getTotalLength() ?? 0) / 2);
+    expect(top?.x).toBeCloseTo(43, 3);
+    expect(top?.y).toBeCloseTo(17, 3);
+  });
+});
