@@ -25,7 +25,9 @@ const SPEC_DOCUMENTS = fileURLToPath(
  * ready with one part, a state for each press on its document and each view, parts and size at a
  * call, and its part "a" at the box `a` of the scene a view's step lays, where it gives one — and
  * answers the calls `echo`, what it was told, `move`, a move of the tutor, `grow`, a new
- * size and parts, `row`, three beads with a gap between each two, and `refuse`; any other handle
+ * size and parts, `row`, three beads with a gap between each two and, with `under`, a second row
+ * of two beads under the first two, `hold`, its parts moving till another call lays them, and
+ * `refuse`; any other handle
  * is an error of JSON-RPC.
  */
 const PROBE_STYLE = "html, body { margin: 0; height: 100%; background: #cde; }";
@@ -79,8 +81,12 @@ addEventListener("message", (event) => {
       } else if (params.handle === "row") {
         const at = (id, label, x, width) => ({ id, label, box: { x, y: 20, width, height: 30 }, changed: version });
         const row = [at("b1", "Bead 1", 10, 30), at("g12", "Gap", 40, 6), at("b2", "Bead 2", 46, 30), at("g23", "Gap", 76, 6), at("b3", "Bead 3", 82, 30)];
+        if (params.arguments?.under) row.push(...[at("c1", "Bead 4", 10, 30), at("c2", "Bead 5", 46, 30)].map((part) => ({ ...part, box: { ...part.box, y: 70 } })));
         send({ method: "parts", params: { version, moving: true } });
         send({ method: "parts", params: { version, parts: row } });
+        done();
+      } else if (params.handle === "hold") {
+        send({ method: "parts", params: { version, moving: true } });
         done();
       } else if (params.handle === "refuse") {
         send({ id, result: { outcome: "refused", version, reason: "no-part" } });

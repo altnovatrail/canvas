@@ -10,6 +10,7 @@ import {
   hopOver,
   type InitParams,
   innermost,
+  joinedRuns,
   landTap,
   onAnyPart,
   type PaperPart,
@@ -810,5 +811,71 @@ describe("spec's vectors of taps", () => {
         expect(landTap(parts, vector.tap_on, point, target)?.id, `${at} at ${target}`).toBe(lands);
       }
     }
+  });
+});
+
+describe("rings joined round neighbours", () => {
+  // Seven guests in a row over four cupcakes, column by column from the left, as two rows pair.
+  const boxes = new Map<string, { x: number; y: number; width: number; height: number }>();
+  for (let n = 1; n <= 7; n++) boxes.set(`guests-${n}`, { x: n * 30, y: 0, width: 24, height: 24 });
+  for (let n = 1; n <= 4; n++)
+    boxes.set(`cupcakes-${n}`, { x: n * 30, y: 60, width: 24, height: 24 });
+  const on = [...boxes.keys()];
+  const runs = (ringed: readonly string[], boxOf = (id: string) => boxes.get(id)) =>
+    joinedRuns(on, (id) => ringed.includes(id), boxOf);
+
+  test("neighbours in tapOn on one row are one run, the next row's first apart", () => {
+    expect(runs(["guests-5", "guests-6", "guests-7"])).toEqual([
+      ["guests-5", "guests-6", "guests-7"],
+    ]);
+    expect(runs(["guests-5", "guests-6", "guests-7", "cupcakes-1"])).toEqual([
+      ["guests-5", "guests-6", "guests-7"],
+    ]);
+    expect(runs(["guests-6", "guests-7", "cupcakes-1", "cupcakes-2"])).toEqual([
+      ["guests-6", "guests-7"],
+      ["cupcakes-1", "cupcakes-2"],
+    ]);
+    // A part named twice stands in its run once; one not ringed breaks it.
+    expect(
+      joinedRuns(
+        ["guests-1", "guests-2", "guests-2", "guests-3"],
+        () => true,
+        (id) => boxes.get(id),
+      ),
+    ).toEqual([["guests-1", "guests-2", "guests-3"]]);
+    expect(runs(["guests-1", "guests-3"])).toEqual([]);
+  });
+
+  test("a column joins as a row does, a run keeps to its line, and a part not reported joins none", () => {
+    const column = ["guests-1", "cupcakes-1", "cupcakes-2", "cupcakes-3"];
+    expect(
+      joinedRuns(
+        column,
+        () => true,
+        (id) => boxes.get(id),
+      ),
+    ).toEqual([
+      ["guests-1", "cupcakes-1"],
+      ["cupcakes-2", "cupcakes-3"],
+    ]);
+    // Boxes that only touch lie on no line together.
+    const touching = (id: string) =>
+      id === "a" ? { x: 0, y: 0, width: 10, height: 10 } : { x: 10, y: 10, width: 10, height: 10 };
+    expect(joinedRuns(["a", "b"], () => true, touching)).toEqual([]);
+    // A part the widget does not report lies on no line: the parts round it join it to no run.
+    expect(runs(["guests-7", "cupcakes-1"], () => undefined)).toEqual([]);
+    const unreported = (id: string) => (id === "guests-6" ? undefined : boxes.get(id));
+    expect(runs(["guests-4", "guests-5", "guests-6", "guests-7"], unreported)).toEqual([
+      ["guests-4", "guests-5"],
+    ]);
+    // A run that turns a corner: the corner stays with the run before it.
+    const corner = ["guests-1", "guests-2", "cupcakes-2"];
+    expect(
+      joinedRuns(
+        corner,
+        () => true,
+        (id) => boxes.get(id),
+      ),
+    ).toEqual([["guests-1", "guests-2"]]);
   });
 });

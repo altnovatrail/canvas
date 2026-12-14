@@ -216,7 +216,14 @@ import {
   timingsOf,
   tutorPlanOf,
 } from "../core/tutor.js";
-import { landTap, onAnyPart, type PaperPart, type PartShape, partTapped } from "../core/widget.js";
+import {
+  joinedRuns,
+  landTap,
+  onAnyPart,
+  type PaperPart,
+  type PartShape,
+  partTapped,
+} from "../core/widget.js";
 import {
   type Cutting,
   nextIdOf,
@@ -1693,6 +1700,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #tapPick = false;
   /** Whether the step shown draws its rings on neighbours of `tapOn` as one ring round them. */
   #tapJoined = false;
+  /** The step's own runs of rings as the parts' boxes last told them, while they told any. */
+  #runsDrawn: readonly (readonly string[])[] = [];
   /** The line marker the pen's press under way came down on: a tap of it presses the marker. */
   #markerDown: Shown | undefined;
   /**
@@ -2729,8 +2738,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The step's own rings that stand next to each other in `tapOn`, runs of two or more, while the
-   * step joins them: a ring put since the last `keep` on each part of a run.
+   * The step's own rings that stand next to each other in `tapOn` and on one line of the panel,
+   * runs of two or more, while the step joins them: a ring put since the last `keep` on each part
+   * of a run.
    */
   #ownRuns(): readonly (readonly string[])[] {
     const on = this.#tapOn;
@@ -2738,18 +2748,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       return [];
     const work = this.#work;
     const ringed = (id: string) => work.marks.get(id) === "loop" && !work.fixed.has(id);
-    // A part named twice in tapOn stands in one run once.
-    const runs: string[][] = [];
-    let run: string[] = [];
-    for (const id of [...new Set(on), undefined]) {
-      if (id !== undefined && ringed(id)) {
-        run.push(id);
-        continue;
-      }
-      if (run.length > 1) runs.push(run);
-      run = [];
-    }
-    return runs;
+    const parts = this.#host.parts;
+    // While the parts move, or before the widget is ready, no box tells a line: the runs last
+    // drawn stand, those whose rings all stay, so that a step moved on then keeps them as drawn.
+    if (parts.length === 0) return this.#runsDrawn.filter((run) => run.every(ringed));
+    this.#runsDrawn = joinedRuns(on, ringed, (id) => parts.find((part) => part.id === id)?.box);
+    return this.#runsDrawn;
   }
 
   /**

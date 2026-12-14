@@ -778,3 +778,47 @@ export function landTap(
 export function onAnyPart(parts: readonly PaperPart[], at: WidgetPoint): boolean {
   return parts.some((part) => partHolds(part, at));
 }
+
+/**
+ * The runs of rings that a step of `joined` draws as one: the parts `ringed` that stand next to
+ * each other in `on`, the step's `tap_on`, two or more to a run, each part once, and only while
+ * they lie on one line — a row, each box overlapping the one before it top to bottom, or a column,
+ * left to right —, the same line through the run, so that where the parts turn a corner the corner
+ * stays with the run before it. The last of one row and the first of the next stand next to each
+ * other in `on` but on no line, as cupcakes after the guests over them do, and a ring round both
+ * would take in the rows between. A part the widget does not report now lies on no line.
+ */
+export function joinedRuns(
+  on: readonly string[],
+  ringed: (id: string) => boolean,
+  boxOf: (id: string) => WidgetBox | undefined,
+): (readonly string[])[] {
+  const runs: string[][] = [];
+  let run: string[] = [];
+  let row = true;
+  let column = true;
+  for (const id of [...new Set(on), undefined]) {
+    const box = id === undefined || !ringed(id) ? undefined : boxOf(id);
+    const last = run.at(-1);
+    const before = last === undefined ? undefined : boxOf(last);
+    if (id !== undefined && box !== undefined && before !== undefined) {
+      const inRow: boolean = row && across(before.y, before.height, box.y, box.height);
+      const inColumn: boolean = column && across(before.x, before.width, box.x, box.width);
+      if (inRow || inColumn) {
+        row = inRow;
+        column = inColumn;
+        run.push(id);
+        continue;
+      }
+    }
+    if (run.length > 1) runs.push(run);
+    run = id !== undefined && box !== undefined ? [id] : [];
+    row = true;
+    column = true;
+  }
+  return runs;
+}
+
+/** Whether two spans along one axis overlap, by more than a touch. */
+const across = (a: number, aSize: number, b: number, bSize: number): boolean =>
+  a < b + bSize && b < a + aSize;
