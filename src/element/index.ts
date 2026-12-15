@@ -1678,7 +1678,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       parts: () => this.#partsMoved(),
     },
     labelsFor(null).labels,
-    { mode: "child", language: "en", reducedMotion: false },
+    { mode: "child", language: "en", reducedMotion: false, learnerMoves: false },
   );
   #widgetMode: "child" | "grown_up" = "child";
   #widgetActive = false;
@@ -2113,11 +2113,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#adopt("task");
     this.#adopt("workedExample");
     this.#adopt("paper");
-    // The widget after its paper, its mode before it, which init carries, and its view after it.
+    // The widget after its paper; its mode and who takes the pointers before it, which init
+    // carries; its view after it.
     this.#adopt("widgetMode");
+    this.#adopt("widgetActive");
     this.#adopt("widget");
     this.#adopt("widgetView");
-    this.#adopt("widgetActive");
     // The demo's state after its example, and the tracing paper's after its task from paper: each
     // is a TypeError without it.
     this.#adopt("demoState");
@@ -2481,6 +2482,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     }
     this.#widgetActive = active;
     this.#activate();
+    this.#host.settle(this.#widgetSettings());
   }
 
   /** One batch of calls of the widget's handles: see the contract. */
@@ -3408,12 +3410,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (this.#hint !== undefined) this.#drawHint();
   }
 
-  /** The settings the widget runs with: its mode, the element's language and the reduced motion. */
+  /**
+   * The settings the widget runs with: its mode, the element's language, the reduced motion, and
+   * whether the pointers over its panel are its own.
+   */
   #widgetSettings(tag: string | null = this.getAttribute("lang")) {
     return {
       mode: this.#widgetMode,
       language: protocolLanguage(tag),
       reducedMotion: matchMedia(REDUCED_MOTION).matches,
+      learnerMoves: this.#widgetActive,
     } as const;
   }
 

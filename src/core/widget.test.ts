@@ -2,11 +2,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { TapVector } from "@altnovatrail/spec/formatv0";
+import toHost from "@altnovatrail/spec/widget-protocol/schemas/to-host.schema.json" with {
+  type: "json",
+};
+import toWidget from "@altnovatrail/spec/widget-protocol/schemas/to-widget.schema.json" with {
+  type: "json",
+};
 import { describe, expect, test } from "vitest";
 import {
   callable,
   crossOn,
   fitsVersion,
+  HOST_PROTOCOL,
   hopOver,
   type InitParams,
   innermost,
@@ -21,6 +28,7 @@ import {
   sendable,
   speaks,
   TAP_TARGET,
+  takesLearnerMoves,
   viewable,
   type WidgetPart,
   WidgetSession,
@@ -65,11 +73,18 @@ const state = (version: number) => ({
 });
 
 describe("the host's session", () => {
-  test("speaks 1.0 to 1.3, and no other version", () => {
-    for (const v of ["1.0", "1.1", "1.2", "1.3"]) expect(speaks(v)).toBe(true);
-    for (const v of ["1.4", "2.0", "0.9", "1", "01.0", 1.3, undefined])
+  test("speaks the version of the protocol's schemas it reads", () => {
+    const version = `${HOST_PROTOCOL.major}.${HOST_PROTOCOL.minor}`;
+    for (const schema of [toWidget, toHost]) {
+      expect(schema.$id).toContain(`/widget-protocol/${version}/`);
+    }
+  });
+
+  test("speaks 1.0 to 1.4, and no other version", () => {
+    for (const v of ["1.0", "1.1", "1.2", "1.3", "1.4"]) expect(speaks(v)).toBe(true);
+    for (const v of ["1.5", "2.0", "0.9", "1", "01.0", 1.4, undefined])
       expect(speaks(v)).toBe(false);
-    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.4" }, PARAMS)).toThrow();
+    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.5" }, PARAMS)).toThrow();
     expect(READY_WITHIN).toBeGreaterThanOrEqual(5000);
   });
 
@@ -116,6 +131,25 @@ describe("the host's session", () => {
       segment: { scenes: { key: {} }, steps: [{ scene: "key", moves: [], hidden: [] }] },
     };
     expect(sendable(new WidgetSession(BUNDLE, empty).init)).toBe(false);
+  });
+
+  test("tells whether the learner makes moves to a bundle of 1.4 alone", () => {
+    const moves: InitParams = { ...PARAMS, learner_moves: false };
+    const session = new WidgetSession({ ...BUNDLE, protocol: "1.4" }, moves);
+    expect(session.init).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "init",
+      params: { protocol: "1.4", ...moves },
+    });
+    expect(sendable(session.init)).toBe(true);
+    expect(takesLearnerMoves("1.4")).toBe(true);
+    expect(fitsVersion("1.4", moves)).toBe(true);
+    for (const v of ["1.0", "1.2", "1.3"]) {
+      expect(takesLearnerMoves(v)).toBe(false);
+      expect(fitsVersion(v, moves)).toBe(false);
+      expect(() => new WidgetSession({ ...BUNDLE, protocol: v }, moves)).toThrow();
+    }
   });
 
   test("is ready at a ready that matches the bundle and the version, its parts and size given", () => {
