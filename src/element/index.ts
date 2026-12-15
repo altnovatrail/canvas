@@ -2879,11 +2879,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#overlay.clearOutline();
       return;
     }
-    const boxes: PlaceBox[] = [];
-    for (const id of hint.ids) {
+    // A part gone or changed leaves its place empty, so that the parts named either side of it are
+    // not joined round it.
+    const boxes = hint.ids.map((id) => {
       const part = this.#host.parts.find((each) => each.id === id);
-      if (part !== undefined && part.changed <= hint.version) boxes.push(part.box);
-    }
+      return part !== undefined && part.changed <= hint.version ? part.box : undefined;
+    });
     this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.pipShows);
   }
 
