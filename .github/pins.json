@@ -1,0 +1,7 @@
+{
+  "spec": {
+    "files": ["legal-3.tar.gz"],
+    "recipe": "pin-spec",
+    "paths": ["scripts/legal.ts", "justfile", "tasks"]
+  }
+}

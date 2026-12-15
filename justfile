@@ -281,6 +281,14 @@ _synthetic-build: _install
     rm -rf build/scripts build/src
     {{ bin }}/tsc -p tsconfig.synthetic.json
 
+# The pin of a release of spec, which spec's xrepo ship runs by .github/pins.json, once the rest of
+# the pin is written, with the tag and the folder of the release's files it verified: the archive
+# of the legal part, of the version LEGAL_FILE names, and its bundle into tasks/spec-<tag>/, the old copy removed, and the archive's tag, name
+# and sha256 into LEGAL_FILE of scripts/legal.ts and legal_file here. A folder relative to where it
+# is typed; it writes nothing when it refuses.
+pin-spec tag folder:
+    node scripts/pin-spec.ts {{ quote(tag) }} {{ quote(join(invocation_directory(), folder)) }}
+
 # Write the icons of the row's buttons, src/element/icons.ts, and NOTICE anew, from the set of icons
 # package-lock.json pins: after a new version of the set, or of the table in scripts/icons.ts.
 icons: _install
