@@ -6,7 +6,7 @@ import {
   asWorkbook,
   INVENTORY,
   type Json,
-  movedToEight,
+  movedToNine,
   RELEASE,
   repackaged,
   SERVER,
@@ -79,12 +79,12 @@ test("a file of another format, a bank or a task short of what it needs, is refu
   });
   expect(open({ format: "tutor-open-tasks", version: 1, banks: [] })).toThrow(TypeError);
   // Of a version of the module format the samples read, and no other.
-  for (const other of ["0.5", "0.7", undefined, 0.8, ["0.8"]]) {
+  for (const other of ["0.5", "0.7", "0.8", undefined, 0.9, ["0.9"]]) {
     expect(open({ ...bank([]), module_format_version: other })).toThrow(
-      "module format 0.6 or 0.8, the versions the samples read",
+      "module format 0.6 or 0.9, the versions the samples read",
     );
   }
-  for (const read of ["0.6", "0.8"]) {
+  for (const read of ["0.6", "0.9"]) {
     expect(open({ ...bank([]), module_format_version: read })()).toEqual(new Map([["b.json", []]]));
   }
   expect(open({ ...bank([]), banks: [{ bank: "b.json" }] })).toThrow(TypeError);
@@ -280,32 +280,29 @@ test("a sheet of one answer slot anywhere drops its closed fields, and a package
   expect(of([INVENTORY, `${SERVER} `])).toThrow("not the server part its inventory names");
   const moved = (change: Record<string, unknown>) =>
     of([canonicalText({ ...JSON.parse(INVENTORY), ...change }), SERVER]);
-  for (const other of ["0.5", "0.7"]) {
-    expect(moved({ module_format_version: other })).toThrow("module format 0.6 or 0.8");
+  for (const other of ["0.5", "0.7", "0.8"]) {
+    expect(moved({ module_format_version: other })).toThrow("module format 0.6 or 0.9");
   }
-  // A module moved to 0.8 keeps the open views of its tasks, and so their digests, beside the
+  // A module moved to 0.9 keeps the open views of its tasks, and so their digests, beside the
   // members its canonical view gains: a memo, and a task on a widget, a choice the generator draws
   // none of.
-  const eight = new Map(moduleTasksOf(...movedToEight(), TAG, sha256).tasks);
-  expect(eight.get("on-a-widget")).toEqual({
+  const nine = new Map(moduleTasksOf(...movedToNine(), TAG, sha256).tasks);
+  expect(nine.get("on-a-widget")).toEqual({
     refused: "a task on a widget",
     openViewDigest: expect.stringMatching(DIGEST),
   });
-  eight.delete("on-a-widget");
-  const kept = [...eight].map(([id, task]) => [
+  nine.delete("on-a-widget");
+  const kept = [...nine].map(([id, task]) => [
     id,
     "reference" in task ? task.reference.openViewDigest?.replace("sha256:", "") : task.refused,
   ]);
   expect(Object.fromEntries(kept)).toEqual(MODULE_KIT);
   // module-kit builds a package of one version: an inventory of another than its manifest's is
   // refused, either way.
-  expect(moved({ module_format_version: "0.8" })).toThrow("not of its inventory's module format");
-  const [eightInventory, eightServer] = movedToEight();
+  expect(moved({ module_format_version: "0.9" })).toThrow("not of its inventory's module format");
+  const [nineInventory, nineServer] = movedToNine();
   expect(
-    of([
-      canonicalText({ ...JSON.parse(eightInventory), module_format_version: "0.6" }),
-      eightServer,
-    ]),
+    of([canonicalText({ ...JSON.parse(nineInventory), module_format_version: "0.6" }), nineServer]),
   ).toThrow("not of its inventory's module format");
   expect(of(repackaged((view) => delete view.manifest))).toThrow(
     "the package's manifest is not of its inventory's module format",
@@ -380,7 +377,7 @@ test("the copy of the open views is the one module-kit wrote: its sum, its modul
     seed: "1",
     openViewDigest: "sha256:5e8b8e08ed7ffc780db304fd062bed09c7805e9ef1b421a370c82def7d269080",
   });
-  // The copy is of 0.6, and the element reads 0.8 alone: the page gives it each manifest as moved,
+  // The copy is of 0.6, and the element reads 0.9 alone: the page gives it each manifest as moved,
   // which the element takes.
   expect(parsed(views).module_format_version).toBe("0.6");
   for (const { manifest } of modules) {
@@ -412,14 +409,14 @@ test("open views of another format, a closed field, another digest or a seed out
   expect(refused((copy) => Object.assign(copy, { format: "tutor-open-tasks" }))).toThrow(
     "module-kit-open-views of the version 0",
   );
-  for (const other of ["0.5", "0.7"]) {
+  for (const other of ["0.5", "0.7", "0.8"]) {
     expect(refused((copy) => Object.assign(copy, { module_format_version: other }))).toThrow(
-      "of the module format 0.6 or 0.8",
+      "of the module format 0.6 or 0.9",
     );
   }
   // module-kit writes one version of the format: a module of another than the file's, or a
   // manifest of another than its module's, is refused.
-  expect(module({ module_format_version: "0.8" })).toThrow("is not of the file's module format");
+  expect(module({ module_format_version: "0.9" })).toThrow("is not of the file's module format");
   expect(
     refused((copy) =>
       Object.assign((copy.modules[0] as unknown as { manifest: Json }).manifest, {
@@ -427,13 +424,13 @@ test("open views of another format, a closed field, another digest or a seed out
       }),
     ),
   ).toThrow("its manifest is not of its module format");
-  // A module moved to 0.8 keeps its open views and their digests.
+  // A module moved to 0.9 keeps its open views and their digests.
   const moved = refused((copy) => {
-    copy.module_format_version = "0.8";
+    copy.module_format_version = "0.9";
     for (const each of copy.modules) {
-      Object.assign(each, { module_format_version: "0.8" });
+      Object.assign(each, { module_format_version: "0.9" });
       Object.assign((each as unknown as { manifest: Json }).manifest, {
-        module_format_version: "0.8",
+        module_format_version: "0.9",
       });
     }
   })();
