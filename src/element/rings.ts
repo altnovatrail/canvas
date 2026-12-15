@@ -4,11 +4,12 @@
 // round a run of neighbours, given as one box —, ✓ or ✗ in a cell, a bar down the middle of a gap
 // and a hop as an arc over it; the marker under each word of the statement that a stroke marks, as
 // soon as the stroke lands; the rings «Not yet» of a verdict round the places that hold a wrong
-// mark; and the dashed outline of a hint round the parts it shows, with its label. A part with an
-// outline is crossed out and ringed along it, as its box takes in its neighbours where parts
-// overlap in depth, and a hop goes along a gap whose outline is a frame turned round a dial. None
-// says anything to a screen reader: the consumer tells the verdict and the hint in its own words,
-// and the learner's own stroke on a word tells its mark.
+// mark; and the dashed outline of a hint round the parts it shows — one round a run of them in a
+// line whose outlines would meet —, with its label. A part with an outline is crossed out and
+// ringed along it, as its box takes in its neighbours where parts overlap in depth, and a hop goes
+// along a gap whose outline is a frame turned round a dial. None says anything to a screen reader:
+// the consumer tells the verdict and the hint in its own words, and the learner's own stroke on a
+// word tells its mark.
 
 import type { PlaceBox } from "../core/places.js";
 import { crossOn, hopOver, type PartShape } from "../core/widget.js";
@@ -42,8 +43,11 @@ const TICK: readonly (readonly [number, number])[] = [
   [-0.12, 0.36],
   [0.48, -0.38],
 ];
-/** The outline of a hint, out of its part's box, and its label at its top left corner. */
-const SHOWN = Object.freeze({ out: 6, round: 14 });
+/**
+ * The outline of a hint, out of its part's box, and its label at its top left corner; its stroke as
+ * wide as the element's style draws it, so that two outlines whose strokes would touch are joined.
+ */
+const SHOWN = Object.freeze({ out: 6, round: 14, stroke: 2.5 });
 const LABEL = Object.freeze({ dx: 8, dy: -10, height: 20, pad: 8, font: 11.5, em: 0.62 });
 
 const holds = (a: PlaceBox, b: PlaceBox): boolean =>
@@ -64,6 +68,58 @@ function roomBeside(box: PlaceBox, others: readonly PlaceBox[]): number {
     if (gap >= 0) room = Math.min(room, gap / 2);
   }
   return room;
+}
+
+/** How far two spans overlap: less than nought, the gap between them. */
+const overlap = (a: number, aSize: number, b: number, bSize: number): number =>
+  Math.min(a + aSize, b + bSize) - Math.max(a, b);
+
+/** Whether one span holds the other, give or take half a unit. */
+const level = (a: number, aSize: number, b: number, bSize: number): boolean =>
+  (a <= b + 0.5 && a + aSize >= b + bSize - 0.5) || (b <= a + 0.5 && b + bSize >= a + aSize - 0.5);
+
+/**
+ * The boxes a hint's outlines go round, a part not drawn given as none: a run of parts named one
+ * after another in a column or a row, whose outlines would meet — each level with the one before
+ * across the line, its span there holding that one's or held by it, and so near along it that the
+ * two strokes would touch — makes one box round the run, so that no pair of dashed lines runs
+ * between touching parts. Parts apart, out of line, or with one not drawn between them keep a box
+ * each, and only the next part named is joined, never one further on the list, which would take in
+ * the parts between: a part named out of the run's order or turning its line stands alone, its
+ * outline over the run's.
+ */
+function outlineRuns(boxes: readonly (PlaceBox | undefined)[]): PlaceBox[] {
+  const runs: { box: PlaceBox; last?: PlaceBox; along?: "column" | "row" }[] = [];
+  const near = 2 * SHOWN.out + SHOWN.stroke;
+  for (const box of boxes) {
+    const run = runs.at(-1);
+    if (box === undefined) {
+      if (run !== undefined) delete run.last;
+      continue;
+    }
+    const last = run?.last;
+    if (run !== undefined && last !== undefined) {
+      const gapY = -overlap(last.y, last.height, box.y, box.height);
+      const gapX = -overlap(last.x, last.width, box.x, box.width);
+      const column =
+        run.along !== "row" && level(last.x, last.width, box.x, box.width) && gapY < near;
+      const row =
+        run.along !== "column" && level(last.y, last.height, box.y, box.height) && gapX < near;
+      if (column || row) {
+        const x = Math.min(run.box.x, box.x);
+        const y = Math.min(run.box.y, box.y);
+        const width = Math.max(run.box.x + run.box.width, box.x + box.width) - x;
+        const height = Math.max(run.box.y + run.box.height, box.y + box.height) - y;
+        run.box = { x, y, width, height };
+        run.last = box;
+        // A part over another, level both ways, says nothing of which way the run goes on.
+        if (!(column && row)) run.along = column ? "column" : "row";
+        continue;
+      }
+    }
+    runs.push({ box, last: box });
+  }
+  return runs.map(({ box }) => box);
 }
 
 function roundedAround(box: PlaceBox, out: number, round: number, name: string): SVGRectElement {
@@ -256,10 +312,12 @@ export class Overlay {
   }
 
   /**
-   * A dashed outline round each box, and the label at the first: its width the label's letters at
-   * an average glyph's width, which its text is fitted to, as no layout is read here.
+   * A dashed outline round each box, or one round a run of them whose outlines would meet, none
+   * where a part is not drawn, and the label at the first: its width the label's letters at an
+   * average glyph's width, which its text is fitted to, as no layout is read here.
    */
-  outline(boxes: readonly PlaceBox[], label: string): void {
+  outline(parts: readonly (PlaceBox | undefined)[], label: string): void {
+    const boxes = outlineRuns(parts);
     const [first] = boxes;
     if (first === undefined) {
       this.clearOutline();

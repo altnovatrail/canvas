@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { type Manifest, NO_MANIFEST, settingsOf } from "./manifest.js";
 import { moduleManifest, pathOf, refusal, under } from "./tasks.fixture.js";
 
-// Copies of the manifest examples of the module format at spec's line 0.33, its version 0.8
+// Copies of the manifest examples of the module format at spec's line 0.34, its version 0.9
 // (spec/format/examples/manifest/), and of its vectors of a manifest — the open view
 // (spec/format/vectors/open-view/manifest/) and the rule manifest.format-version
 // (spec/format/vectors/rules/manifest.format-version/): code and tests read nothing of spec/, so a
@@ -14,7 +14,7 @@ const READ = ["#/module_format_version", "#/languages", "#/canvas"];
 
 /** What most examples share: the module of number puzzles. */
 const PUZZLES = {
-  module_format_version: "0.8",
+  module_format_version: "0.9",
   id: "example/number-puzzles",
   version: "0.1.0",
   title: "Number puzzles",
@@ -42,7 +42,7 @@ const BAND_3 = { id: "grade-3", title: "Grade 3", grades: [3] };
 
 /** A third party's module of physics for grade 8, in Russian. */
 const OPTICS = {
-  module_format_version: "0.8",
+  module_format_version: "0.9",
   id: "acme/optics-8",
   version: "1.2.0",
   title: "Оптика, 8 класс",
@@ -55,7 +55,7 @@ const OPTICS = {
 
 /** What the vectors share: the module of a test vector. */
 const VECTOR = {
-  module_format_version: "0.8",
+  module_format_version: "0.9",
   id: "example/vector",
   version: "0.1.0",
   title: "A test vector",
@@ -125,8 +125,8 @@ const VALID: readonly (readonly [string, Manifest, { digit: number; lang: string
  * format never had.
  */
 const VERSIONS: readonly (readonly [string, Manifest])[] = [
-  ["next-minor", { ...VECTOR, module_format_version: "0.9" }],
-  ["previous-minor", { ...VECTOR, module_format_version: "0.7" }],
+  ["next-minor", { ...VECTOR, module_format_version: "0.10" }],
+  ["previous-minor", { ...VECTOR, module_format_version: "0.8" }],
   ["unknown-version", { ...VECTOR, module_format_version: "0.0" }],
 ];
 
@@ -246,7 +246,7 @@ test("without a manifest the digits are 24 px, as without the field, and the sta
 });
 
 test("a manifest of a format version the element does not read is a TypeError, as the format's window of versions has it", () => {
-  // Each with the version as the reason names it: a string in quotes, so that the number 0.8 reads
+  // Each with the version as the reason names it: a string in quotes, so that the number 0.9 reads
   // apart from the version the element takes.
   const cases: readonly (readonly [string, unknown, string])[] = [
     ...VERSIONS.map(([name, manifest]): readonly [string, unknown, string] => [
@@ -255,8 +255,8 @@ test("a manifest of a format version the element does not read is a TypeError, a
       `"${manifest.module_format_version}"`,
     ]),
     ["1.0", { ...PUZZLES, module_format_version: "1.0" }, '"1.0"'],
-    ["0.8.0", { ...PUZZLES, module_format_version: "0.8.0" }, '"0.8.0"'],
-    ["the number 0.8", { ...PUZZLES, module_format_version: 0.8 }, "0.8"],
+    ["0.9.0", { ...PUZZLES, module_format_version: "0.9.0" }, '"0.9.0"'],
+    ["the number 0.9", { ...PUZZLES, module_format_version: 0.9 }, "0.9"],
     ["no version", { ...PUZZLES, module_format_version: undefined }, "undefined"],
   ];
   for (const [name, manifest, said] of cases) {
@@ -264,7 +264,7 @@ test("a manifest of a format version the element does not read is a TypeError, a
       refusal(() => settingsOf(manifest)),
       name,
     ).toBe(
-      `manifest.module_format_version: "0.8", the version of the module format the element reads, not ${said}`,
+      `manifest.module_format_version: "0.9", the version of the module format the element reads, not ${said}`,
     );
   }
 });

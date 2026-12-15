@@ -31,6 +31,7 @@ import {
   READY_WITHIN,
   sendable,
   speaks,
+  takesLearnerMoves,
   viewable,
   type WidgetPart,
   WidgetSession,
@@ -59,6 +60,8 @@ export interface WidgetSettings {
   readonly mode: "child" | "grown_up";
   readonly language: string;
   readonly reducedMotion: boolean;
+  /** Whether the pointers over the panel are the widget's: told a bundle of 1.4 or later alone. */
+  readonly learnerMoves: boolean;
 }
 
 const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$/;
@@ -98,6 +101,7 @@ function initOf(
     language: settings.language,
     theme: "light",
     reduced_motion: settings.reducedMotion,
+    ...(takesLearnerMoves(widget.bundle.protocol) ? { learner_moves: settings.learnerMoves } : {}),
     ...(resume === undefined ? {} : { resume }),
   };
 }
@@ -131,7 +135,7 @@ export function checkWidget(value: unknown, settings: WidgetSettings): asserts v
   }
   if (!speaks(bundle.protocol)) {
     throw new TypeError(
-      `widget.bundle.protocol: a protocol version from 1.0 to 1.3, not ${String(bundle.protocol)}`,
+      `widget.bundle.protocol: a protocol version from 1.0 to 1.4, not ${String(bundle.protocol)}`,
     );
   }
   if (typeof bundle.kind !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(bundle.kind)) {
@@ -599,9 +603,13 @@ export class WidgetHost {
       const message = session.notify("mode", { mode: now.mode });
       if (message !== undefined) port.postMessage(message);
     }
+    const moves =
+      now.learnerMoves !== sent.learnerMoves &&
+      takesLearnerMoves((this.#widget as Widget).bundle.protocol);
     const changed = {
       ...(now.language === sent.language ? {} : { language: now.language }),
       ...(now.reducedMotion === sent.reducedMotion ? {} : { reduced_motion: now.reducedMotion }),
+      ...(moves ? { learner_moves: now.learnerMoves } : {}),
     };
     if (Object.keys(changed).length > 0) {
       const message = session.notify("settings", changed);

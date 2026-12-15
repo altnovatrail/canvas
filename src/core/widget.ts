@@ -19,7 +19,7 @@ import toWidget from "@altnovatrail/spec/widget-protocol/schemas/to-widget.schem
 import { Schemas } from "./widgetschema.js";
 
 /** The protocol version this host speaks: it loads a bundle of 1.0 up to it, and no other. */
-export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 3 });
+export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 4 });
 
 /**
  * How long the host waits for `ready`, in ms from the moment the iframe goes into the page, though
@@ -65,11 +65,20 @@ export function speaks(protocol: unknown): boolean {
 }
 
 /**
+ * Whether a bundle of `protocol` is told whether the learner makes moves on it, `learner_moves`:
+ * one of 1.4 or later alone. `protocol` is one the host speaks.
+ */
+export function takesLearnerMoves(protocol: string): boolean {
+  return Number(protocol.split(".")[1]) >= 4;
+}
+
+/**
  * Whether `init` holds nothing that a bundle of `protocol` lacks: a step of a segment that hides
- * parts, `hidden`, goes to a bundle of 1.3 or later alone, as the host speaks to a bundle in its
- * own version. `protocol` is one the host speaks.
+ * parts, `hidden`, goes to a bundle of 1.3 or later alone, and `learner_moves` to one of 1.4 or
+ * later, as the host speaks to a bundle in its own version. `protocol` is one the host speaks.
  */
 export function fitsVersion(protocol: string, params: InitParams): boolean {
+  if (params.learner_moves !== undefined && !takesLearnerMoves(protocol)) return false;
   const minor = Number(protocol.split(".")[1]);
   if (minor >= 3) return true;
   const steps = (params.segment as { readonly steps?: unknown } | undefined)?.steps;
@@ -116,6 +125,7 @@ export interface InitParams {
   readonly language: string;
   readonly theme: "light" | "dark";
   readonly reduced_motion: boolean;
+  readonly learner_moves?: boolean;
   readonly resume?: unknown;
 }
 
@@ -169,7 +179,7 @@ export class WidgetSession {
   ) {
     if (!speaks(bundle.protocol)) throw new Error(`a bundle of protocol ${bundle.protocol}`);
     if (!fitsVersion(bundle.protocol, params)) {
-      throw new Error(`a segment that hides parts, for a bundle of protocol ${bundle.protocol}`);
+      throw new Error(`an init with what a bundle of protocol ${bundle.protocol} lacks`);
     }
     this.#protocol = bundle.protocol;
     this.#kind = bundle.kind;

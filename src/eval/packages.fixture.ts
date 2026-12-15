@@ -49,12 +49,12 @@ export function repackaged(change: (view: Json) => void, module?: string): [stri
   return [canonicalText(inventory), server];
 }
 
-/** The texts of inventory.json and server.json of the package moved to module format 0.8, as
- * module-kit of 0.8 would build it: its inventory and manifest name 0.8, and its canonical view
+/** The texts of inventory.json and server.json of the package moved to module format 0.9, as
+ * module-kit of 0.9 would build it: its inventory and manifest name 0.9, and its canonical view
  * gains a memo, and a task on a widget beside the sheets, which the generator draws none of. */
-export function movedToEight(): [string, string] {
+export function movedToNine(): [string, string] {
   const [inventory, server] = repackaged((view) => {
-    (view.manifest as Json).module_format_version = "0.8";
+    (view.manifest as Json).module_format_version = "0.9";
     view.memo = { parts: [{ text: "Count the posts, not the gaps." }] };
     (view.tasks as Json)["on-a-widget"] = {
       ...taskIn(view),
@@ -80,5 +80,5 @@ export function movedToEight(): [string, string] {
       ],
     };
   });
-  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.8" }), server];
+  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.9" }), server];
 }

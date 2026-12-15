@@ -146,7 +146,7 @@ declare const manifest: Manifest;
 declare const given: open.Task;
 declare const lesson: open.WorkedExample;
 
-/** A task's open view on a handwriting sheet, as the module format 0.8 has it. */
+/** A task's open view on a handwriting sheet, as the module format 0.9 has it. */
 const posts = {
   id: "posts-1",
   statement: [{ text: "How many posts are there?" }],

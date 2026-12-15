@@ -331,6 +331,25 @@ test("gives the pointers over the panel to the widget alone while its step waits
   }).toThrow(TypeError);
 });
 
+test("tells a widget of 1.4 whether the pointers over its panel are its own, and one before 1.4 nothing", async () => {
+  const { element } = await paper();
+  // Set before the widget, it goes in init.
+  element.widgetActive = true;
+  element.widget = { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.4") };
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  expect((await told(element)).told).toMatchObject({ protocol: "1.4", learner_moves: true });
+  element.widgetActive = false;
+  expect((await told(element)).told.learner_moves).toBe(false);
+  element.widgetActive = true;
+  expect((await told(element)).told.learner_moves).toBe(true);
+  // A bundle of 1.3 has no such member, and is told nothing of it.
+  element.widget = widgetOf("/probe.html", "probe");
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  expect((await told(element)).told).not.toHaveProperty("learner_moves");
+  element.widgetActive = false;
+  expect((await told(element)).told).not.toHaveProperty("learner_moves");
+});
+
 test("takes a widget on the paper of a module alone, checked before anything is sent", async () => {
   const { element } = await placed(made, 500);
   expect(() => {
@@ -340,7 +359,7 @@ test("takes a widget on the paper of a module alone, checked before anything is 
   for (const wrong of [
     { ...widgetOf("/probe.html", "probe"), src: "/probe.html" },
     { ...widgetOf("/probe.html", "probe"), src: "javascript:alert(1)" },
-    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.4") },
+    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.5") },
     { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "2.0") },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind_version: "1" } },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind: "Probe" } },

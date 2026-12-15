@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.8, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.9, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // The workbook's lines, laid out on its page, stand on the template in place of the grid —
@@ -1678,7 +1678,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       parts: () => this.#partsMoved(),
     },
     labelsFor(null).labels,
-    { mode: "child", language: "en", reducedMotion: false },
+    { mode: "child", language: "en", reducedMotion: false, learnerMoves: false },
   );
   #widgetMode: "child" | "grown_up" = "child";
   #widgetActive = false;
@@ -2113,11 +2113,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#adopt("task");
     this.#adopt("workedExample");
     this.#adopt("paper");
-    // The widget after its paper, its mode before it, which init carries, and its view after it.
+    // The widget after its paper; its mode and who takes the pointers before it, which init
+    // carries; its view after it.
     this.#adopt("widgetMode");
+    this.#adopt("widgetActive");
     this.#adopt("widget");
     this.#adopt("widgetView");
-    this.#adopt("widgetActive");
     // The demo's state after its example, and the tracing paper's after its task from paper: each
     // is a TypeError without it.
     this.#adopt("demoState");
@@ -2190,7 +2191,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.8: its ID, its statement, which the
+   * The open view of the task, of the module format 0.9: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows —, the widget of a task on a
    * widget, which the element checks and draws nothing of — `widget` hosts it —, and its
@@ -2230,7 +2231,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.8 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.9 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
    * on a workbook fill the lines' boxes with their values. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
@@ -2481,6 +2482,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     }
     this.#widgetActive = active;
     this.#activate();
+    this.#host.settle(this.#widgetSettings());
   }
 
   /** One batch of calls of the widget's handles: see the contract. */
@@ -2877,11 +2879,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#overlay.clearOutline();
       return;
     }
-    const boxes: PlaceBox[] = [];
-    for (const id of hint.ids) {
+    // A part gone or changed leaves its place empty, so that the parts named either side of it are
+    // not joined round it.
+    const boxes = hint.ids.map((id) => {
       const part = this.#host.parts.find((each) => each.id === id);
-      if (part !== undefined && part.changed <= hint.version) boxes.push(part.box);
-    }
+      return part !== undefined && part.changed <= hint.version ? part.box : undefined;
+    });
     this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.pipShows);
   }
 
@@ -3114,7 +3117,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.8", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.9", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
    * and the lines are in the element's own `lang`. The rest of it the element passes over, but for
@@ -3408,12 +3411,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (this.#hint !== undefined) this.#drawHint();
   }
 
-  /** The settings the widget runs with: its mode, the element's language and the reduced motion. */
+  /**
+   * The settings the widget runs with: its mode, the element's language, the reduced motion, and
+   * whether the pointers over its panel are its own.
+   */
   #widgetSettings(tag: string | null = this.getAttribute("lang")) {
     return {
       mode: this.#widgetMode,
       language: protocolLanguage(tag),
       reducedMotion: matchMedia(REDUCED_MOTION).matches,
+      learnerMoves: this.#widgetActive,
     } as const;
   }
 

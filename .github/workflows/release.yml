@@ -21,8 +21,8 @@ permissions:
   contents: read
 
 env:
-  # The element reads the module format 0.8 and refuses a manifest of 0.7.
-  RELEASE_LINE: "0.7"
+  # The element reads the module format 0.9 and refuses a manifest of 0.8.
+  RELEASE_LINE: "0.8"
 
 jobs:
   release:
