@@ -68,15 +68,33 @@ const PROBE: Widget = {
  */
 const WORDS = [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 10 } }];
 
+/**
+ * The probe on a segment whose second step lays another scene, as a stage's later step may: its
+ * part "a" where the first lays it, then further right.
+ */
+const TWO_SCENES: Widget = {
+  ...PROBE,
+  segment: {
+    scenes: {
+      key: { cells: 3, a: { x: 10, y: 20, width: 30, height: 40 } },
+      notebook: { cells: 3, a: { x: 60, y: 20, width: 30, height: 40 } },
+    },
+    steps: [
+      { scene: "key", moves: [] },
+      { scene: "notebook", moves: [] },
+    ],
+  },
+};
+
 /** A step of a lesson on an element 500 CSS px wide, its paper pinned, with the probe ready. */
-async function lesson() {
+async function lesson(widget: Widget = PROBE) {
   const { element, root, canvas, view } = await placed(made, 500);
   element.paper = { statement: await paperCrop(), source: "lesson", words: WORDS };
   pin(element);
   const grip = root.querySelector<HTMLElement>(".grip");
   if (!grip) throw new Error("the element has no grip");
   await expect.poll(() => grip.hidden, { timeout: GRIP_MS }).toBe(false);
-  element.widget = PROBE;
+  element.widget = widget;
   await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
   await settle();
   const rings = () => root.querySelectorAll(".overlay .ring");
@@ -434,13 +452,59 @@ describe("a step of a tap", () => {
     await element.callWidget([{ handle: "grow", arguments: {} }]);
     await expect.poll(() => crossed(root).length).toBe(0);
   });
+  test("a stage's marks stay on their parts by ID when a step's view lays another scene", async () => {
+    const { element, root } = await lesson(TWO_SCENES);
+    /** Where the cross's first line starts, in the paper's units. */
+    const crossAt = () => Number(crossed(root)[0]?.getAttribute("x1"));
+    const a = partA(element);
+    element.widgetView = { step: 0 };
+    element.history = [tapped("a", "cross_out"), tapped("b", "loop", 2)];
+    await expect.poll(() => crossed(root).length).toBe(2);
+    expect(crossAt()).toBeCloseTo(a.x + 0.14 * a.width, 6);
+    // The next step lays the scene "notebook", where the widget reports "a" again, 50 px further
+    // right: its cross goes with it.
+    element.widgetView = { step: 1 };
+    const unit = a.width / 30;
+    await expect.poll(crossAt).toBeCloseTo(a.x + 50 * unit + 0.14 * a.width, 6);
+    expect(crossed(root)).toHaveLength(2);
+    expect(element.history).toHaveLength(2);
+    // Parts of other IDs: "a" has no part to stand on, and "b", which the stage ringed, takes its ring.
+    await element.callWidget([{ handle: "grow", arguments: {} }]);
+    await expect.poll(() => crossed(root).length).toBe(0);
+    expect(root.querySelectorAll(".overlay .program .loop .frame")).toHaveLength(1);
+    expect(element.history).toHaveLength(2);
+  });
+
+  test("a part with an outline is crossed out and ringed along it, a verdict's ring wider and under", async () => {
+    const { element, root, rings } = await lesson();
+    // The probe's part "b": a triangle within its box, the panel's left half.
+    await element.callWidget([{ handle: "grow", arguments: {} }]);
+    await expect.poll(() => element.widgetStatus).toBe("ready");
+    await settle();
+    element.history = [tapped("b", "cross_out")];
+    expect(root.querySelector(".overlay .program path.veil")).not.toBeNull();
+    expect(root.querySelector(".overlay .program rect")).toBeNull();
+    expect(crossed(root)).toHaveLength(2);
+    element.history = [tapped("b", "loop")];
+    const frame = root.querySelector(".overlay .program .loop path.frame.along");
+    expect(frame).not.toBeNull();
+    const crossB = { places: [{ place: "b", mark: "cross_out" }], otherwise: "Cross b out." };
+    expect(element.checkMarks(crossB as ExpectedMarks)).toMatchObject({ verdict: "not_yet" });
+    expect(rings()).toHaveLength(1);
+    const ring = root.querySelector(".overlay .rings.under path.ring.along");
+    if (!ring || !frame) throw new Error("no ring along b");
+    expect(getComputedStyle(ring).display).not.toBe("none");
+    expect(Number.parseFloat(getComputedStyle(ring).strokeWidth)).toBeGreaterThan(
+      Number.parseFloat(getComputedStyle(frame).strokeWidth),
+    );
+  });
 });
 
 describe("the taps of 0.8 on a row of beads", () => {
   /** A lesson's step on the probe's row: three beads, b1–b3, and the gaps g12 and g23 between. */
-  async function row() {
+  async function row(under = false) {
     const made = await lesson();
-    await made.element.callWidget([{ handle: "row", arguments: {} }]);
+    await made.element.callWidget([{ handle: "row", arguments: under ? { under } : {} }]);
     await expect.poll(() => made.element.widgetStatus).toBe("ready");
     await settle();
     const width = made.element.shadowRoot?.querySelector("iframe")?.offsetWidth ?? 0;
@@ -451,11 +515,14 @@ describe("the taps of 0.8 on a row of beads", () => {
       b2: [46, 30],
       g23: [76, 6],
       b3: [82, 30],
+      c1: [10, 30],
+      c2: [46, 30],
     };
     /** The middle of a part on the sheet, the paper pinned at 180, 60 at its own scale. */
     const middle = (id: string) => {
       const [x, w] = lefts[id] ?? [0, 0];
-      return { x: 180 + (x + w / 2) * unit, y: 60 + 200 + (20 + 15) * unit };
+      const top = id.startsWith("c") ? 70 : 20;
+      return { x: 180 + (x + w / 2) * unit, y: 60 + 200 + (top + 15) * unit };
     };
     const pen = hand(made.canvas, made.view, { pointerType: "pen" });
     const tap = (id: string) => {
@@ -580,6 +647,55 @@ describe("the taps of 0.8 on a row of beads", () => {
     expect(frames(root)).toHaveLength(0);
     element.history = saved;
     expect(frames(root)).toHaveLength(1);
+  });
+
+  test("joined rings are one ring only along one line: a row's end and the next row's start are two", async () => {
+    const { element, root, tap } = await row(true);
+    element.tapMark = "loop";
+    element.tapOn = ["b1", "b2", "b3", "c1", "c2"];
+    element.tapJoined = true;
+    for (const id of ["b2", "b3", "c1", "c2"]) tap(id);
+    // b3 and c1 stand next to each other in tapOn, on no line: a ring round each row's run.
+    expect(frames(root)).toHaveLength(2);
+    expect(element.keepStep([])).toBe(true);
+    expect(element.history.at(-1)).toMatchObject({
+      kind: "keep",
+      joined: [
+        ["b2", "b3"],
+        ["c1", "c2"],
+      ],
+    });
+  });
+
+  test("a step moved on while the parts move keeps its rings joined as they were last drawn", async () => {
+    const { element, root, tap } = await row(true);
+    element.tapMark = "loop";
+    element.tapOn = ["b1", "b2", "b3", "c1", "c2"];
+    element.tapJoined = true;
+    for (const id of ["b3", "c1", "c2"]) tap(id);
+    expect(frames(root)).toHaveLength(2);
+    await element.callWidget([{ handle: "hold", arguments: {} }]);
+    await expect.poll(() => frames(root).length).toBe(0);
+    expect(element.keepStep([])).toBe(true);
+    expect(element.history.at(-1)).toMatchObject({ kind: "keep", joined: [["c1", "c2"]] });
+  });
+
+  test("joined rings are one ring down a column too, and a run keeps to its one line", async () => {
+    const { element, root, tap } = await row(true);
+    element.tapMark = "loop";
+    element.tapOn = ["c1", "b1", "b2", "c2"];
+    element.tapJoined = true;
+    for (const id of ["c1", "b1", "b2", "c2"]) tap(id);
+    // c1 under b1 a column; b1 and b2 a row, which that column's run does not turn into.
+    expect(frames(root)).toHaveLength(2);
+    expect(element.keepStep([])).toBe(true);
+    expect(element.history.at(-1)).toMatchObject({
+      kind: "keep",
+      joined: [
+        ["c1", "b1"],
+        ["b2", "c2"],
+      ],
+    });
   });
 });
 

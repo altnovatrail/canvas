@@ -5,8 +5,12 @@ import type { TapVector } from "@altnovatrail/spec/formatv0";
 import { describe, expect, test } from "vitest";
 import {
   callable,
+  crossOn,
   fitsVersion,
+  hopOver,
   type InitParams,
+  innermost,
+  joinedRuns,
   landTap,
   onAnyPart,
   type PaperPart,
@@ -542,6 +546,233 @@ describe("a tap on the parts", () => {
   });
 });
 
+type Point = { readonly x: number; readonly y: number };
+
+/** Corners [x, y] as an outline's polygon. */
+const polygon = (...corners: readonly (readonly [number, number])[]) =>
+  corners.map(([x, y]) => ({ x, y }));
+
+/**
+ * Cubes of `solids` as its panel 298 wide reports them, whole numbers: of the scene
+ * `solids-cubes-key`, `back-1-2`, its top and front in sight, its right side under `back-2-2`;
+ * `back-2-2`, a cube whole; `back-1-1`, its front alone, its corner cut by the cube in front; and
+ * of `solids-cubes-riddle`, `back-2-1`, a sliver 13 wide of its right side.
+ */
+const CUBES = {
+  "back-1-2": {
+    id: "back-1-2",
+    label: "back-1-2",
+    box: { x: 62, y: 8, width: 39, height: 39 },
+    outline: [polygon([62, 47], [62, 21], [75, 8], [101, 8], [88, 21], [88, 47])],
+    changed: 0,
+  },
+  "back-2-2": {
+    id: "back-2-2",
+    label: "back-2-2",
+    box: { x: 88, y: 8, width: 39, height: 39 },
+    outline: [polygon([88, 47], [88, 21], [101, 8], [127, 8], [127, 34], [114, 47])],
+    changed: 0,
+  },
+  "back-1-1": {
+    id: "back-1-1",
+    label: "back-1-1",
+    box: { x: 62, y: 47, width: 26, height: 26 },
+    outline: [polygon([62, 47], [88, 47], [75, 60], [75, 73], [62, 73])],
+    changed: 0,
+  },
+  "back-2-1": {
+    id: "back-2-1",
+    label: "back-2-1",
+    box: { x: 175, y: 34, width: 13, height: 39 },
+    outline: [polygon([188, 34], [188, 60], [175, 73], [175, 47])],
+    changed: 0,
+  },
+} satisfies Record<string, PaperPart>;
+
+describe("a mark on a part's outline", () => {
+  /** How far a point lies from the nearest side of an outline's one polygon, by brute force. */
+  const clear = (p: { x: number; y: number }, corners: readonly { x: number; y: number }[]) =>
+    Math.min(
+      ...corners.map((a, i) => {
+        const b = corners[(i + 1) % corners.length] as { x: number; y: number };
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const t = Math.min(
+          1,
+          Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)),
+        );
+        return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+      }),
+    );
+
+  test("stands within the outline, at the point farthest from its edges", () => {
+    for (const cube of Object.values(CUBES)) {
+      const inner = innermost(cube);
+      const corners = cube.outline[0] ?? [];
+      // Within the outline: a tap there lands on the cube.
+      expect(partTapped([cube], inner)?.id, cube.id).toBe(cube.id);
+      expect(inner.clear).toBeCloseTo(clear(inner, corners), 6);
+      // No point of a fine grid over the box lies farther from the edges, within the outline.
+      for (let i = 0; i <= 40; i++) {
+        for (let j = 0; j <= 40; j++) {
+          const p = {
+            x: cube.box.x + (cube.box.width * i) / 40,
+            y: cube.box.y + (cube.box.height * j) / 40,
+          };
+          if (partTapped([cube], p) === undefined) continue;
+          expect(clear(p, corners), `${cube.id} at ${p.x}, ${p.y}`).toBeLessThan(
+            inner.clear + 0.25,
+          );
+        }
+      }
+    }
+    // The front of back-1-1: its box's middle is a corner of the outline, on its edge.
+    const front = innermost(CUBES["back-1-1"]);
+    expect(clear({ x: 75, y: 60 }, CUBES["back-1-1"].outline[0] ?? [])).toBe(0);
+    expect(front.clear).toBeGreaterThan(5);
+  });
+
+  test("its cross stands there, its four ends within the outline", () => {
+    for (const cube of Object.values(CUBES)) {
+      const { x, y, half } = crossOn(cube);
+      const inner = innermost(cube);
+      expect([x, y]).toEqual([inner.x, inner.y]);
+      expect(half).toBeGreaterThan(0);
+      expect(half).toBeLessThanOrEqual(Math.min(0.26 * cube.box.width, 0.75 * inner.clear));
+      for (const [dx, dy] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ] as const) {
+        expect(partTapped([cube], { x: x + dx * half, y: y + dy * half })?.id, cube.id).toBe(
+          cube.id,
+        );
+      }
+    }
+  });
+
+  test("within a sliver the grid misses, from a point of an ear of its polygon", () => {
+    // A band about 1 thick from corner to corner of a box 40 by 40, between y = x + 1 and
+    // y = x + 2.4: no point of a 12 by 12 grid over the box lies within it.
+    const sliver = {
+      id: "s",
+      label: "s",
+      box: { x: 0, y: 0, width: 40, height: 40 },
+      outline: [polygon([0, 1], [39, 40], [37.6, 40], [0, 2.4])],
+      changed: 0,
+    };
+    const inner = innermost(sliver);
+    expect(partTapped([sliver], inner)?.id).toBe("s");
+    expect(inner.clear).toBeGreaterThan(0.45);
+  });
+
+  test("of a part with no outline, the middle of its box and half its shorter side", () => {
+    expect(innermost({ box: { x: 10, y: 20, width: 30, height: 40 } })).toEqual({
+      x: 25,
+      y: 40,
+      clear: 15,
+    });
+  });
+
+  test("a cube takes a tap within its outline, a sliver within 24 by 24 about its middle", () => {
+    const parts = Object.values(CUBES);
+    const ids = parts.map(({ id }) => id);
+    // Within back-2-2's box, on the top of back-1-2: back-1-2 takes it.
+    expect(landTap(parts, ids, { x: 92, y: 12 })?.id).toBe("back-1-2");
+    expect(landTap(parts, ids, { x: 110, y: 30 })?.id).toBe("back-2-2");
+    // The sliver back-2-1, 13 wide: a press 5 units left of it still lands on it.
+    expect(landTap(parts, ids, { x: 170, y: 54 })?.id).toBe("back-2-1");
+    expect(landTap(parts, ids, { x: 162, y: 54 })).toBeUndefined();
+  });
+});
+
+/**
+ * Gaps of `cycle` turned round the ring, as its panel 298 wide reports them, to two places: of
+ * `cycle-lesson-key`, clock A's gap from 9 to 10; of `cycle-wheel-key`, the gaps from Monday and
+ * from Wednesday. The widgets' turned frame orders the corners: outer at the first place, outer at
+ * the next, inner at the next, inner at the first.
+ */
+const TURNED_GAPS = {
+  "A-9-10": polygon([32.2, 111.73], [41.71, 76.23], [85.18, 87.87], [75.66, 123.37]),
+  "mon-tue": polygon([186.01, 37.61], [202.32, 45.47], [185.04, 81.35], [168.73, 73.5]),
+  "wed-thu": polygon([236.02, 193.14], [224.74, 207.3], [193.6, 182.46], [204.89, 168.31]),
+};
+
+/** The box round a polygon. */
+const boxRound = (corners: readonly { x: number; y: number }[]) => {
+  const xs = corners.map(({ x }) => x);
+  const ys = corners.map(({ y }) => y);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+};
+
+/** The top of a hop: the middle of its arc, by its circle's centre on the side away from its bow. */
+function topOf(arc: ReturnType<typeof hopOver>) {
+  const { from, to, radius, sweep, large } = arc;
+  const m = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const chord = Math.hypot(to.x - from.x, to.y - from.y);
+  // The bow lies left of the way from start to end, on the screen, where the arc turns clockwise.
+  const side = sweep === 1 ? 1 : -1;
+  const n = { x: (side * (to.y - from.y)) / chord, y: (side * -(to.x - from.x)) / chord };
+  const rest = Math.sqrt(radius * radius - (chord * chord) / 4);
+  const bow = large === 1 ? radius + rest : radius - rest;
+  return { x: m.x + n.x * bow, y: m.y + n.y * bow };
+}
+
+describe("a hop over a gap", () => {
+  test("over a gap's box: half a circle from its left edge to its right", () => {
+    expect(hopOver({ box: { x: 40, y: 20, width: 6, height: 30 } })).toEqual({
+      from: { x: 40, y: 20 },
+      to: { x: 46, y: 20 },
+      radius: 3,
+      sweep: 1,
+      large: 0,
+    });
+    // An outline that is no frame of four corners keeps the box.
+    const box = { x: 0, y: 0, width: 10, height: 10 };
+    const triangle = [polygon([0, 0], [10, 0], [0, 10])];
+    expect(hopOver({ box, outline: triangle }).radius).toBe(5);
+    const two = [
+      polygon([0, 0], [5, 0], [5, 5], [0, 5]),
+      polygon([5, 5], [10, 5], [10, 10], [5, 10]),
+    ];
+    expect(hopOver({ box, outline: two }).radius).toBe(5);
+  });
+
+  test("along a frame deep for its width: more than half a circle, its top still an eighth of its depth out", () => {
+    // A frame 20 along and 100 deep: its bow, 12.5, more than half its chord.
+    const deep = polygon([0, 0], [20, 0], [20, 100], [0, 100]);
+    const arc = hopOver({ box: { x: 0, y: 0, width: 20, height: 100 }, outline: [deep] });
+    expect(arc.large).toBe(1);
+    const top = topOf(arc);
+    expect(top.x).toBeCloseTo(10, 6);
+    expect(top.y).toBeCloseTo(50 - 12.5, 6);
+  });
+
+  test("along a turned frame: from its last side's middle to its second's, bowed out by an eighth of its depth", () => {
+    for (const [id, frame] of Object.entries(TURNED_GAPS)) {
+      const [a, b, c, d] = frame as [Point, Point, Point, Point];
+      const half = (p: Point, q: Point) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+      const gap = { id, label: id, box: boxRound(frame), outline: [frame], changed: 0 };
+      const arc = hopOver(gap);
+      expect(arc.from).toEqual(half(d, a));
+      expect(arc.to).toEqual(half(b, c));
+      const outer = half(a, b);
+      const inner = half(c, d);
+      const depth = Math.hypot(outer.x - inner.x, outer.y - inner.y);
+      const top = topOf(arc);
+      const middle = half(arc.from, arc.to);
+      // An eighth of the depth beyond the line between the two middles, towards the outer side.
+      expect(Math.hypot(top.x - middle.x, top.y - middle.y), id).toBeCloseTo(depth / 8, 6);
+      expect(Math.hypot(top.x - outer.x, top.y - outer.y), id).toBeLessThan(
+        Math.hypot(middle.x - outer.x, middle.y - outer.y),
+      );
+      // Within the frame.
+      expect(partTapped([gap], top)?.id, id).toBe(id);
+    }
+  });
+});
+
 const require = createRequire(import.meta.url);
 /** The folder of the vectors of taps in the package. */
 const TAPS = join(
@@ -580,5 +811,71 @@ describe("spec's vectors of taps", () => {
         expect(landTap(parts, vector.tap_on, point, target)?.id, `${at} at ${target}`).toBe(lands);
       }
     }
+  });
+});
+
+describe("rings joined round neighbours", () => {
+  // Seven guests in a row over four cupcakes, column by column from the left, as two rows pair.
+  const boxes = new Map<string, { x: number; y: number; width: number; height: number }>();
+  for (let n = 1; n <= 7; n++) boxes.set(`guests-${n}`, { x: n * 30, y: 0, width: 24, height: 24 });
+  for (let n = 1; n <= 4; n++)
+    boxes.set(`cupcakes-${n}`, { x: n * 30, y: 60, width: 24, height: 24 });
+  const on = [...boxes.keys()];
+  const runs = (ringed: readonly string[], boxOf = (id: string) => boxes.get(id)) =>
+    joinedRuns(on, (id) => ringed.includes(id), boxOf);
+
+  test("neighbours in tapOn on one row are one run, the next row's first apart", () => {
+    expect(runs(["guests-5", "guests-6", "guests-7"])).toEqual([
+      ["guests-5", "guests-6", "guests-7"],
+    ]);
+    expect(runs(["guests-5", "guests-6", "guests-7", "cupcakes-1"])).toEqual([
+      ["guests-5", "guests-6", "guests-7"],
+    ]);
+    expect(runs(["guests-6", "guests-7", "cupcakes-1", "cupcakes-2"])).toEqual([
+      ["guests-6", "guests-7"],
+      ["cupcakes-1", "cupcakes-2"],
+    ]);
+    // A part named twice stands in its run once; one not ringed breaks it.
+    expect(
+      joinedRuns(
+        ["guests-1", "guests-2", "guests-2", "guests-3"],
+        () => true,
+        (id) => boxes.get(id),
+      ),
+    ).toEqual([["guests-1", "guests-2", "guests-3"]]);
+    expect(runs(["guests-1", "guests-3"])).toEqual([]);
+  });
+
+  test("a column joins as a row does, a run keeps to its line, and a part not reported joins none", () => {
+    const column = ["guests-1", "cupcakes-1", "cupcakes-2", "cupcakes-3"];
+    expect(
+      joinedRuns(
+        column,
+        () => true,
+        (id) => boxes.get(id),
+      ),
+    ).toEqual([
+      ["guests-1", "cupcakes-1"],
+      ["cupcakes-2", "cupcakes-3"],
+    ]);
+    // Boxes that only touch lie on no line together.
+    const touching = (id: string) =>
+      id === "a" ? { x: 0, y: 0, width: 10, height: 10 } : { x: 10, y: 10, width: 10, height: 10 };
+    expect(joinedRuns(["a", "b"], () => true, touching)).toEqual([]);
+    // A part the widget does not report lies on no line: the parts round it join it to no run.
+    expect(runs(["guests-7", "cupcakes-1"], () => undefined)).toEqual([]);
+    const unreported = (id: string) => (id === "guests-6" ? undefined : boxes.get(id));
+    expect(runs(["guests-4", "guests-5", "guests-6", "guests-7"], unreported)).toEqual([
+      ["guests-4", "guests-5"],
+    ]);
+    // A run that turns a corner: the corner stays with the run before it.
+    const corner = ["guests-1", "guests-2", "cupcakes-2"];
+    expect(
+      joinedRuns(
+        corner,
+        () => true,
+        (id) => boxes.get(id),
+      ),
+    ).toEqual([["guests-1", "guests-2"]]);
   });
 });

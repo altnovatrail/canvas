@@ -572,6 +572,138 @@ function centreOf(part: PaperPart): WidgetPoint {
   return { x: x / (3 * area), y: y / (3 * area) };
 }
 
+/** Where a part stands on the paper, as a mark is drawn on it: its box and, if it has one, its outline. */
+export type PartShape = Pick<PaperPart, "box" | "outline">;
+
+/** How far a point lies from the nearest side of the polygons. */
+function clearOf(p: WidgetPoint, polygons: readonly (readonly WidgetPoint[])[]): number {
+  let least = Number.POSITIVE_INFINITY;
+  for (const polygon of polygons) {
+    for (const [a, b] of sidesOf(polygon)) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      const t =
+        length === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));
+      least = Math.min(least, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+    }
+  }
+  return least;
+}
+
+/** The grid each round of `innermost` tries, and its rounds, each in a window two cells wide. */
+const INNERMOST = Object.freeze({ grid: 12, rounds: 4 });
+
+/**
+ * The point of a part farthest from the edges of its outline, within it, and how far that is: the
+ * cross of a part crossed out stands there, as an outline's centroid or its box's middle may fall
+ * outside it — a cube half hidden shows an L of two faces whose middle lies on its neighbour. A
+ * grid over the box, then finer grids about the best point so far, from a point within an ear of
+ * a polygon where the grid finds none within a sliver; a part with no outline, the middle of its
+ * box and half its shorter side.
+ */
+export function innermost({ box, outline }: PartShape): WidgetPoint & { readonly clear: number } {
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  if (outline === undefined) return { ...middle, clear: Math.min(box.width, box.height) / 2 };
+  let best = { ...middle, clear: 0 };
+  for (const polygon of outline) {
+    const p = interiorOf(polygon);
+    const clear = p === undefined ? 0 : clearOf(p, outline);
+    if (p !== undefined && clear > best.clear) best = { ...p, clear };
+  }
+  let [x, y, width, height] = [box.x, box.y, box.width, box.height];
+  const n = INNERMOST.grid;
+  for (let round = 0; round < INNERMOST.rounds; round++) {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const p = { x: x + (width * (i + 0.5)) / n, y: y + (height * (j + 0.5)) / n };
+        if (!outline.some((polygon) => within(p, polygon))) continue;
+        const clear = clearOf(p, outline);
+        if (clear > best.clear) best = { ...p, clear };
+      }
+    }
+    [width, height] = [(2 * width) / n, (2 * height) / n];
+    [x, y] = [best.x - width / 2, best.y - height / 2];
+  }
+  return best;
+}
+
+/**
+ * A part crossed out along its outline: its cross at the point farthest from its edges, its half
+ * this share of the box's shorter side or of that point's room to the edges, whichever is less,
+ * and less again by `shrink` till its four ends lie within the outline — at the joint of an L the
+ * room is the same every way but the corners of the cross reach past the inner corner.
+ */
+const CROSS_IN = Object.freeze({ side: 0.26, room: 0.75, shrink: 0.9, tries: 12 });
+
+/** Where the cross of a part crossed out along its outline stands, and its half: a part with one. */
+export function crossOn(shape: PartShape): WidgetPoint & { readonly half: number } {
+  const { box, outline = [] } = shape;
+  const { x, y, clear } = innermost(shape);
+  let half = Math.min(CROSS_IN.side * Math.min(box.width, box.height), CROSS_IN.room * clear);
+  const inside = (p: WidgetPoint) => outline.some((polygon) => onOrWithin(p, polygon));
+  for (let n = 0; n < CROSS_IN.tries; n++) {
+    const ends = [
+      { x: x - half, y: y - half },
+      { x: x + half, y: y - half },
+      { x: x + half, y: y + half },
+      { x: x - half, y: y + half },
+    ];
+    if (ends.every(inside)) break;
+    half *= CROSS_IN.shrink;
+  }
+  return { x, y, half };
+}
+
+/** An arc of a circle from a point to another, its radius and the way it turns, as SVG draws one. */
+export interface Arc {
+  readonly from: WidgetPoint;
+  readonly to: WidgetPoint;
+  readonly radius: number;
+  /** SVG's sweep flag: 1 where the arc turns clockwise on the screen, its y down. */
+  readonly sweep: 0 | 1;
+  /** SVG's large-arc flag: 1 where the arc is more than half its circle. */
+  readonly large: 0 | 1;
+}
+
+/** How high a hop along a turned frame bows, a share of the frame's depth. */
+const HOP_BOW = 1 / 8;
+
+/**
+ * A hop over a gap: on a gap whose outline is one polygon of four corners, a frame turned round a
+ * dial or a wheel, from the middle of its last side to the middle of its second — the side at one
+ * place to the side at the next, as the widgets' turned frame orders its corners —, bowed towards
+ * its first side, the outer one, its top an eighth of the frame's depth beyond the line between
+ * those two middles, so that it lies within the frame; on any other gap half a circle over its box,
+ * from its left edge to its right.
+ */
+export function hopOver({ box, outline }: PartShape): Arc {
+  const overBox: Arc = {
+    from: { x: box.x, y: box.y },
+    to: { x: box.x + box.width, y: box.y },
+    radius: box.width / 2,
+    sweep: 1,
+    large: 0,
+  };
+  const [frame, ...others] = outline ?? [];
+  if (frame?.length !== 4 || others.length > 0) return overBox;
+  const [a, b, c, d] = frame as readonly [WidgetPoint, WidgetPoint, WidgetPoint, WidgetPoint];
+  const half = (p: WidgetPoint, q: WidgetPoint) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  const [from, to, outer, inner] = [half(d, a), half(b, c), half(a, b), half(c, d)];
+  const chord = Math.hypot(to.x - from.x, to.y - from.y);
+  const bow = Math.hypot(outer.x - inner.x, outer.y - inner.y) * HOP_BOW;
+  const across = (to.x - from.x) * (outer.y - inner.y) - (to.y - from.y) * (outer.x - inner.x);
+  if (chord === 0 || bow === 0 || across === 0) return overBox;
+  return {
+    from,
+    to,
+    // The circle through both ends and the top: its sagitta is the bow.
+    radius: (chord * chord) / (8 * bow) + bow / 2,
+    sweep: across < 0 ? 1 : 0,
+    large: bow > chord / 2 ? 1 : 0,
+  };
+}
+
 /** Whether a point lies within a polygon or on one of its sides. */
 function onOrWithin(p: WidgetPoint, polygon: readonly WidgetPoint[]): boolean {
   for (const [a, b] of sidesOf(polygon)) {
@@ -646,3 +778,47 @@ export function landTap(
 export function onAnyPart(parts: readonly PaperPart[], at: WidgetPoint): boolean {
   return parts.some((part) => partHolds(part, at));
 }
+
+/**
+ * The runs of rings that a step of `joined` draws as one: the parts `ringed` that stand next to
+ * each other in `on`, the step's `tap_on`, two or more to a run, each part once, and only while
+ * they lie on one line — a row, each box overlapping the one before it top to bottom, or a column,
+ * left to right —, the same line through the run, so that where the parts turn a corner the corner
+ * stays with the run before it. The last of one row and the first of the next stand next to each
+ * other in `on` but on no line, as cupcakes after the guests over them do, and a ring round both
+ * would take in the rows between. A part the widget does not report now lies on no line.
+ */
+export function joinedRuns(
+  on: readonly string[],
+  ringed: (id: string) => boolean,
+  boxOf: (id: string) => WidgetBox | undefined,
+): (readonly string[])[] {
+  const runs: string[][] = [];
+  let run: string[] = [];
+  let row = true;
+  let column = true;
+  for (const id of [...new Set(on), undefined]) {
+    const box = id === undefined || !ringed(id) ? undefined : boxOf(id);
+    const last = run.at(-1);
+    const before = last === undefined ? undefined : boxOf(last);
+    if (id !== undefined && box !== undefined && before !== undefined) {
+      const inRow: boolean = row && across(before.y, before.height, box.y, box.height);
+      const inColumn: boolean = column && across(before.x, before.width, box.x, box.width);
+      if (inRow || inColumn) {
+        row = inRow;
+        column = inColumn;
+        run.push(id);
+        continue;
+      }
+    }
+    if (run.length > 1) runs.push(run);
+    run = id !== undefined && box !== undefined ? [id] : [];
+    row = true;
+    column = true;
+  }
+  return runs;
+}
+
+/** Whether two spans along one axis overlap, by more than a touch. */
+const across = (a: number, aSize: number, b: number, bSize: number): boolean =>
+  a < b + bSize && b < a + aSize;

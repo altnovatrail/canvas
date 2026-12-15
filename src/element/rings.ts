@@ -2,12 +2,16 @@
 // picture and the widget's panel and under the strokes: the marks the program put on the widget's
 // parts, a part crossed out faded under an even cross, a loop as a ring round it — or one ring
 // round a run of neighbours, given as one box —, ✓ or ✗ in a cell, a bar down the middle of a gap
-// and a hop as an arc over it; the marker under each word of the statement that a stroke marks, as soon as the stroke lands; the rings «Not yet» of a verdict round the
-// places that hold a wrong mark; and the dashed outline of a hint round the parts it shows, with its
-// label. None says anything to a screen reader: the consumer tells the verdict and the hint in its
-// own words, and the learner's own stroke on a word tells its mark.
+// and a hop as an arc over it; the marker under each word of the statement that a stroke marks, as
+// soon as the stroke lands; the rings «Not yet» of a verdict round the places that hold a wrong
+// mark; and the dashed outline of a hint round the parts it shows, with its label. A part with an
+// outline is crossed out and ringed along it, as its box takes in its neighbours where parts
+// overlap in depth, and a hop goes along a gap whose outline is a frame turned round a dial. None
+// says anything to a screen reader: the consumer tells the verdict and the hint in its own words,
+// and the learner's own stroke on a word tells its mark.
 
 import type { PlaceBox } from "../core/places.js";
+import { crossOn, hopOver, type PartShape } from "../core/widget.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -73,10 +77,20 @@ function roundedAround(box: PlaceBox, out: number, round: number, name: string):
   return rect;
 }
 
-/** A mark of the program on a part, and the part's box. */
-export interface PartMark {
-  readonly box: PlaceBox;
+/** A mark of the program on a part, and where the part stands: its box, and its outline if any. */
+export interface PartMark extends PartShape {
   readonly mark: "cross_out" | "loop" | "tick" | "cross" | "bar" | "hop";
+}
+
+/** A path along the polygons of an outline. */
+function along(outline: NonNullable<PartShape["outline"]>, name: string): SVGPathElement {
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("class", name);
+  path.setAttribute(
+    "d",
+    outline.map((polygon) => `M ${polygon.map(({ x, y }) => `${x} ${y}`).join(" L ")} Z`).join(" "),
+  );
+  return path;
 }
 
 function line(x1: number, y1: number, x2: number, y2: number): SVGLineElement {
@@ -89,7 +103,7 @@ function line(x1: number, y1: number, x2: number, y2: number): SVGLineElement {
 }
 
 /** A part crossed out, its veil over the box and its cross, a loop round it, ✓, ✗, a bar or a hop. */
-function markOf({ box, mark }: PartMark): SVGGElement {
+function markOf({ box, outline, mark }: PartMark): SVGGElement {
   const group = document.createElementNS(SVG, "g");
   group.setAttribute("class", mark === "cross_out" ? "crossed" : mark);
   const { x, y, width, height } = box;
@@ -99,10 +113,12 @@ function markOf({ box, mark }: PartMark): SVGGElement {
     return group;
   }
   if (mark === "hop") {
-    // Half a circle over the gap's box, from its left edge to its right: a hop to the next place.
+    const { from, to, radius, sweep, large } = hopOver({ box, outline });
     const arc = document.createElementNS(SVG, "path");
-    const r = width / 2;
-    arc.setAttribute("d", `M ${x} ${y} A ${r} ${r} 0 0 1 ${x + width} ${y}`);
+    arc.setAttribute(
+      "d",
+      `M ${from.x} ${from.y} A ${radius} ${radius} 0 ${large} ${sweep} ${to.x} ${to.y}`,
+    );
     group.append(arc);
     return group;
   }
@@ -126,7 +142,21 @@ function markOf({ box, mark }: PartMark): SVGGElement {
     return group;
   }
   if (mark === "loop") {
-    group.append(roundedAround(box, LOOP.out, LOOP.round, "frame"));
+    group.append(
+      outline === undefined
+        ? roundedAround(box, LOOP.out, LOOP.round, "frame")
+        : along(outline, "frame along"),
+    );
+    return group;
+  }
+  if (outline !== undefined) {
+    const { x: cx, y: cy, half } = crossOn({ box, outline });
+    const [left, top, right, bottom] = [cx - half, cy - half, cx + half, cy + half];
+    group.append(
+      along(outline, "veil"),
+      line(left, top, right, bottom),
+      line(right, top, left, bottom),
+    );
     return group;
   }
   const veil = document.createElementNS(SVG, "rect");
@@ -144,17 +174,24 @@ function markOf({ box, mark }: PartMark): SVGGElement {
 
 /** The program's marks, the marked words, the rings and the outline of one tracing paper, in its overlay. */
 export class Overlay {
+  readonly #veils = document.createElementNS(SVG, "g");
+  readonly #under = document.createElementNS(SVG, "g");
   readonly #marks = document.createElementNS(SVG, "g");
   readonly #lit = document.createElementNS(SVG, "g");
   readonly #rings = document.createElementNS(SVG, "g");
   readonly #shown = document.createElementNS(SVG, "g");
 
   constructor(overlay: SVGGElement) {
+    // A verdict's ring along a part's outline lies under the program's rings and crosses: wider
+    // than the learner's ring along it, it shows on both sides of that ring. It lies over the
+    // veils, which would fade it.
+    this.#veils.setAttribute("class", "program veils");
+    this.#under.setAttribute("class", "rings under");
     this.#marks.setAttribute("class", "program");
     this.#lit.setAttribute("class", "lit");
     this.#rings.setAttribute("class", "rings");
     this.#shown.setAttribute("class", "shown");
-    overlay.append(this.#marks, this.#lit, this.#rings, this.#shown);
+    overlay.append(this.#veils, this.#under, this.#marks, this.#lit, this.#rings, this.#shown);
   }
 
   /** How many marks of the program stand. */
@@ -165,7 +202,9 @@ export class Overlay {
   /** The program's marks on these parts, in place of any. */
   mark(marks: readonly PartMark[]): void {
     if (marks.length === 0 && this.marked === 0) return;
-    this.#marks.replaceChildren(...marks.map(markOf));
+    const groups = marks.map(markOf);
+    this.#veils.replaceChildren(...groups.flatMap((group) => [...group.querySelectorAll(".veil")]));
+    this.#marks.replaceChildren(...groups);
   }
 
   /** How many words lie under the marker. */
@@ -183,7 +222,7 @@ export class Overlay {
 
   /** Whether any ring stands. */
   get ringed(): boolean {
-    return this.#rings.childElementCount > 0;
+    return this.#rings.childElementCount > 0 || this.#under.childElementCount > 0;
   }
 
   /** Whether an outline stands. */
@@ -191,18 +230,29 @@ export class Overlay {
     return this.#shown.childElementCount > 0;
   }
 
-  /** Rings round these boxes, in place of any, each clear of the places beside it among `places`. */
-  ring(boxes: readonly PlaceBox[], places: readonly PlaceBox[] = []): void {
+  /**
+   * Rings round these places, in place of any: round a box, each clear of the places beside it
+   * among `places`; along an outline, under the program's marks.
+   */
+  ring(shapes: readonly PartShape[], places: readonly PlaceBox[] = []): void {
     this.#rings.replaceChildren(
-      ...boxes.map((box) => {
+      ...shapes.flatMap(({ box, outline }) => {
+        if (outline !== undefined) return [];
         const out = Math.min(RING.out, roomBeside(box, places) - RING.half - RING.air);
-        return roundedAround(box, out, Math.max(4, RING.round + out - RING.out), "ring");
+        return [roundedAround(box, out, Math.max(4, RING.round + out - RING.out), "ring")];
       }),
+    );
+    this.#under.replaceChildren(
+      ...shapes.flatMap(({ outline }) =>
+        outline === undefined ? [] : [along(outline, "ring along")],
+      ),
     );
   }
 
   clearRings(): void {
-    if (this.ringed) this.#rings.replaceChildren();
+    if (!this.ringed) return;
+    this.#rings.replaceChildren();
+    this.#under.replaceChildren();
   }
 
   /**

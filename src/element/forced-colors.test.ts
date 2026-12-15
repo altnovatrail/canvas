@@ -506,7 +506,10 @@ test("with forced colours a marked word and a verdict's ring are the system's hi
   const right = { x: 100, y: 400, width: 60, height: 40 };
   const far = { x: 300, y: 400, width: 60, height: 40 };
   const row = { x: 40, y: 400, width: 120, height: 40 };
-  new Overlay(overlay).ring([left, right, far], [row, left, right, far]);
+  new Overlay(overlay).ring(
+    [left, right, far].map((box) => ({ box })),
+    [row, left, right, far],
+  );
   const rings = [...(root?.querySelectorAll(".overlay .ring") ?? [])]
     .slice(-3)
     .map((ring) => ["x", "width"].map((name) => Number(ring.getAttribute(name))));

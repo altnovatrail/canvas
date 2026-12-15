@@ -216,7 +216,14 @@ import {
   timingsOf,
   tutorPlanOf,
 } from "../core/tutor.js";
-import { landTap, onAnyPart, type PaperPart, partTapped } from "../core/widget.js";
+import {
+  joinedRuns,
+  landTap,
+  onAnyPart,
+  type PaperPart,
+  type PartShape,
+  partTapped,
+} from "../core/widget.js";
 import {
   type Cutting,
   nextIdOf,
@@ -700,10 +707,12 @@ canvas {
    bar and a hop in the same green; the marker under each
    word a stroke marks, multiplied over the picture so that its letters stay black; the rings of
    «Not yet» round the places to look at again; and the dashed outline of a hint round the parts
-   it shows, with its label, in the paper's units as the mockup. */
+   it shows, with its label, in the paper's units as the mockup. Along a part's outline the loop
+   is wider, and the ring of «Not yet» wider still, under it, so that it shows on both its sides. */
 .overlay .program .veil { fill: #fff; fill-opacity: 0.6; }
 .overlay .program line { stroke: #c2402a; stroke-width: 3.5px; stroke-linecap: round; }
 .overlay .program .frame { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; }
+.overlay .program .frame.along { stroke-width: 5px; stroke-linejoin: round; }
 .overlay .program polyline {
   fill: none; stroke: #1d8f4e; stroke-width: 3.5px; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -712,6 +721,7 @@ canvas {
 .overlay .lit .word { fill: #ffeb99; mix-blend-mode: multiply; }
 /* The focus ring of the sheet is a .ring too, hidden till focus: the verdict's is always shown. */
 .overlay .ring { display: inline; fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
+.overlay .ring.along { stroke-width: 10.5px; stroke-linejoin: round; }
 .overlay .outline { fill: none; stroke: #0071e3; stroke-width: 2.5px; stroke-dasharray: 7 5; }
 .overlay .pill rect { fill: #0071e3; }
 .overlay .pill text { fill: #fff; font-family: inherit; font-size: 11.5px; font-weight: 700; }
@@ -1690,6 +1700,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #tapPick = false;
   /** Whether the step shown draws its rings on neighbours of `tapOn` as one ring round them. */
   #tapJoined = false;
+  /** The step's own runs of rings as the parts' boxes last told them, while they told any. */
+  #runsDrawn: readonly (readonly string[])[] = [];
   /** The line marker the pen's press under way came down on: a tap of it presses the marker. */
   #markerDown: Shown | undefined;
   /**
@@ -2541,11 +2553,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     }
     const checked = marksCheckOf(check);
     const words = this.#wordPlaces();
-    const boxes = new Map<string, PlaceBox>([
-      ...words.map(({ id, box }) => [id, box] as const),
-      ...this.#host.parts.map(({ id, box }) => [id, box] as const),
+    const shapes = new Map<string, PartShape>([
+      ...words.map(({ id, box }) => [id, { box }] as const),
+      ...this.#host.parts.map((part) => [part.id, part] as const),
     ]);
-    const missing = checked.places.find(({ place }) => !boxes.has(place))?.place;
+    const missing = checked.places.find(({ place }) => !shapes.has(place))?.place;
     if (!this.#tracingPaper.pictured || missing !== undefined) {
       throw new TypeError(
         `<${TAG}> holds ${missing === undefined ? "no read picture" : `no place ${missing}`} now: a step's marks are judged once its picture is read and its widget is ready and still`,
@@ -2589,8 +2601,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       return Object.freeze({ verdict: "right" });
     }
     this.#overlay.ring(
-      judged.rings.flatMap((id) => boxes.get(id) ?? []),
-      [...boxes.values()],
+      judged.rings.flatMap((id) => shapes.get(id) ?? []),
+      [...shapes.values()].map(({ box }) => box),
     );
     return Object.freeze({ verdict: "not_yet", text: judged.text, trap: judged.trap });
   }
@@ -2700,8 +2712,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       return;
     }
     const parts = this.#host.parts;
-    const boxOfPart = (id: string) => parts.find((each) => each.id === id)?.box;
+    const partOf = (id: string) => parts.find((each) => each.id === id);
+    const boxOfPart = (id: string) => partOf(id)?.box;
     // A run of rings drawn as one: those a step moved on fixed so, and the step's own while it joins.
+    // A run is one rounded frame round its boxes, outlines or none: neighbours in a row, as a part
+    // of a pattern, not parts that overlap in depth.
     const runs = [...this.#work.joined, ...this.#ownRuns()];
     const inRun = new Set(runs.flat());
     const joined = runs.flatMap((run): PartMark[] => {
@@ -2710,16 +2725,22 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     });
     this.#overlay.mark([
       ...[...marks].flatMap(([id, mark]): PartMark[] => {
-        const box = inRun.has(id) && mark === "loop" ? undefined : boxOfPart(id);
-        return box === undefined ? [] : [{ box, mark }];
+        const part = inRun.has(id) && mark === "loop" ? undefined : partOf(id);
+        if (part === undefined) return [];
+        // A part's outline gives the shape of a cross-out, a ring and a hop: ✓, ✗ and a bar keep its box.
+        const shaped = mark === "cross_out" || mark === "loop" || mark === "hop";
+        return [
+          { box: part.box, ...(shaped && part.outline ? { outline: part.outline } : {}), mark },
+        ];
       }),
       ...joined,
     ]);
   }
 
   /**
-   * The step's own rings that stand next to each other in `tapOn`, runs of two or more, while the
-   * step joins them: a ring put since the last `keep` on each part of a run.
+   * The step's own rings that stand next to each other in `tapOn` and on one line of the panel,
+   * runs of two or more, while the step joins them: a ring put since the last `keep` on each part
+   * of a run.
    */
   #ownRuns(): readonly (readonly string[])[] {
     const on = this.#tapOn;
@@ -2727,18 +2748,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       return [];
     const work = this.#work;
     const ringed = (id: string) => work.marks.get(id) === "loop" && !work.fixed.has(id);
-    // A part named twice in tapOn stands in one run once.
-    const runs: string[][] = [];
-    let run: string[] = [];
-    for (const id of [...new Set(on), undefined]) {
-      if (id !== undefined && ringed(id)) {
-        run.push(id);
-        continue;
-      }
-      if (run.length > 1) runs.push(run);
-      run = [];
-    }
-    return runs;
+    const parts = this.#host.parts;
+    // While the parts move, or before the widget is ready, no box tells a line: the runs last
+    // drawn stand, those whose rings all stay, so that a step moved on then keeps them as drawn.
+    if (parts.length === 0) return this.#runsDrawn.filter((run) => run.every(ringed));
+    this.#runsDrawn = joinedRuns(on, ringed, (id) => parts.find((part) => part.id === id)?.box);
+    return this.#runsDrawn;
   }
 
   /**
