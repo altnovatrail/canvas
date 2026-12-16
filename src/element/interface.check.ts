@@ -32,6 +32,7 @@ import type {
   Marks,
   Media,
   NovatrailCanvas,
+  OffWordsEvent,
   OptionTap,
   OptionTapEvent,
   OptionTries,
@@ -93,6 +94,7 @@ export type Contract = All<
     Same<MarkPressEvent, spec.MarkPressEvent>,
     Same<Marks, spec.Marks>,
     Same<Media, spec.Media>,
+    Same<OffWordsEvent, spec.OffWordsEvent>,
     Same<OptionTap, spec.OptionTap>,
     Same<OptionTapEvent, spec.OptionTapEvent>,
     Same<OptionTries, spec.OptionTries>,
@@ -131,6 +133,7 @@ export type Contract = All<
     Same<GlobalEventHandlersEventMap["gridchange"], CanvasEventMap["gridchange"]>,
     Same<GlobalEventHandlersEventMap["optiontap"], CanvasEventMap["optiontap"]>,
     Same<GlobalEventHandlersEventMap["markpress"], CanvasEventMap["markpress"]>,
+    Same<GlobalEventHandlersEventMap["offwords"], CanvasEventMap["offwords"]>,
     Same<GlobalEventHandlersEventMap["penchange"], CanvasEventMap["penchange"]>,
     Same<GlobalEventHandlersEventMap["widgetstate"], CanvasEventMap["widgetstate"]>,
     Same<GlobalEventHandlersEventMap["widgetfail"], CanvasEventMap["widgetfail"]>,
@@ -363,6 +366,15 @@ sheet.addEventListener("markpress", (event: MarkPressEvent) => {
   const press: MarkPress = event.detail;
   return [press.mark, press.rect.x, press.rect.y, press.rect.width, press.rect.height];
 });
+/** A step of words: its places dotted, and a press off the words answered by the frame. */
+sheet.wordStep = true;
+sheet.addEventListener("offwords", (event: OffWordsEvent) => {
+  const none: null = event.detail;
+  sheet.statementFramed = true;
+  return none;
+});
+// @ts-expect-error Whether the picture stands framed is a boolean.
+sheet.statementFramed = "yes";
 sheet.marks = {
   submission: fromPaper.submission,
   marks: [{ kind: "line_marker", at: { box: [400, 100, 480, 600] }, name: "Open the hint" }],

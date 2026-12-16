@@ -3,13 +3,13 @@
 // parts, a part crossed out faded under an even cross, a loop as a ring round it — or one ring
 // round a run of neighbours, given as one box —, ✓ or ✗ in a cell, a bar down the middle of a gap
 // and a hop as an arc over it; the marker under each word of the statement that a stroke marks, as
-// soon as the stroke lands; the rings «Not yet» of a verdict round the places that hold a wrong
-// mark; and the dashed outline of a hint round the parts it shows — one round a run of them in a
-// line whose outlines would meet —, with its label. A part with an outline is crossed out and
-// ringed along it, as its box takes in its neighbours where parts overlap in depth, and a hop goes
-// along a gap whose outline is a frame turned round a dial. None says anything to a screen reader:
-// the consumer tells the verdict and the hint in its own words, and the learner's own stroke on a
-// word tells its mark.
+// soon as the stroke lands; on a step of words, a dotted line under each word that holds no mark;
+// the rings «Not yet» of a verdict round the places that hold a wrong mark; and the dashed outline
+// of a hint round the parts it shows — one round a run of them in a line whose outlines would
+// meet —, with its label. A part with an outline is crossed out and ringed along it, as its box
+// takes in its neighbours where parts overlap in depth, and a hop goes along a gap whose outline
+// is a frame turned round a dial. None says anything to a screen reader: the consumer tells the
+// verdict and the hint in its own words, and the learner's own stroke on a word tells its mark.
 
 import type { PlaceBox } from "../core/places.js";
 import { crossOn, hopOver, type PartShape } from "../core/widget.js";
@@ -25,6 +25,12 @@ const SVG = "http://www.w3.org/2000/svg";
 const RING = Object.freeze({ out: 5, round: 14, half: 1.25, air: 0.5 });
 /** The marker under a word, out of its box, rounded so. */
 const LIT = Object.freeze({ out: 2, round: 6 });
+/**
+ * The dotted line of a step of words, along the foot of a word's box: a dot this share of the
+ * box's height, kept between the phone's and the iPad's dots of the mockup, 2 and 3 units, so
+ * that it grows with the letters and never steps; its pitch a dot's twice and a unit, 5 and 7.
+ */
+const DOTS = Object.freeze({ share: 0.097, least: 2, most: 3 });
 /**
  * A part crossed out by the program: the share of its box the cross stands in from each corner,
  * which keeps the cross even whatever the card's shape. A loop round a part: a rounded frame this
@@ -228,12 +234,16 @@ function markOf({ box, outline, mark }: PartMark): SVGGElement {
   return group;
 }
 
-/** The program's marks, the marked words, the rings and the outline of one tracing paper, in its overlay. */
+/**
+ * The program's marks, the marked words, the dotted words, the rings and the outline of one tracing
+ * paper, in its overlay.
+ */
 export class Overlay {
   readonly #veils = document.createElementNS(SVG, "g");
   readonly #under = document.createElementNS(SVG, "g");
   readonly #marks = document.createElementNS(SVG, "g");
   readonly #lit = document.createElementNS(SVG, "g");
+  readonly #dots = document.createElementNS(SVG, "g");
   readonly #rings = document.createElementNS(SVG, "g");
   readonly #shown = document.createElementNS(SVG, "g");
 
@@ -245,9 +255,18 @@ export class Overlay {
     this.#under.setAttribute("class", "rings under");
     this.#marks.setAttribute("class", "program");
     this.#lit.setAttribute("class", "lit");
+    this.#dots.setAttribute("class", "dots");
     this.#rings.setAttribute("class", "rings");
     this.#shown.setAttribute("class", "shown");
-    overlay.append(this.#veils, this.#under, this.#marks, this.#lit, this.#rings, this.#shown);
+    overlay.append(
+      this.#veils,
+      this.#under,
+      this.#marks,
+      this.#lit,
+      this.#dots,
+      this.#rings,
+      this.#shown,
+    );
   }
 
   /** How many marks of the program stand. */
@@ -273,6 +292,27 @@ export class Overlay {
     if (boxes.length === 0 && this.lit === 0) return;
     this.#lit.replaceChildren(
       ...boxes.map((box) => roundedAround(box, LIT.out, LIT.round, "word")),
+    );
+  }
+
+  /** How many words a dotted line lies under. */
+  get dotted(): number {
+    return this.#dots.childElementCount;
+  }
+
+  /** The dotted line of a step of words under each of these boxes of words, in place of any. */
+  dot(boxes: readonly PlaceBox[]): void {
+    if (boxes.length === 0 && this.dotted === 0) return;
+    this.#dots.replaceChildren(
+      ...boxes.map(({ x, y, width, height }) => {
+        const dot = Math.min(DOTS.most, Math.max(DOTS.least, height * DOTS.share));
+        const path = document.createElementNS(SVG, "path");
+        path.setAttribute("class", "dot");
+        path.setAttribute("d", `M${x} ${y + height}h${width}`);
+        path.setAttribute("stroke-width", String(dot));
+        path.setAttribute("stroke-dasharray", `0.1 ${2 * dot + 1}`);
+        return path;
+      }),
     );
   }
 

@@ -200,6 +200,8 @@ export class TracingPaper {
   readonly #ground = document.createElementNS(SVG, "rect");
   readonly #groundBelow = document.createElementNS(SVG, "rect");
   readonly #edge = document.createElementNS(SVG, "rect");
+  /** The frame round the picture, a step's statement and instruction, while the consumer asks. */
+  readonly #framing = document.createElementNS(SVG, "rect");
   /**
    * Over the picture and a widget's panel, under the strokes: what the element lays on a step of a
    * lesson, in the paper's units — the rings of a verdict and the outline of a hint.
@@ -371,8 +373,17 @@ export class TracingPaper {
     this.#ground.setAttribute("class", "ground");
     this.#groundBelow.setAttribute("class", "ground");
     this.#edge.setAttribute("class", "edge");
+    this.#framing.setAttribute("class", "asked");
+    this.#framing.setAttribute("hidden", "");
     this.overlay.setAttribute("class", "overlay");
-    this.layer.append(this.#ground, this.#groundBelow, this.#image, this.#edge, this.overlay);
+    this.layer.append(
+      this.#ground,
+      this.#groundBelow,
+      this.#image,
+      this.#edge,
+      this.#framing,
+      this.overlay,
+    );
     this.layer.setAttribute("display", "none");
     this.grip.type = "button";
     this.grip.className = "grip";
@@ -512,6 +523,16 @@ export class TracingPaper {
   /** The paper's units a pixel of its picture, once read: 1 till then. */
   get unit(): number {
     return this.#unit;
+  }
+
+  /** Whether the picture stands framed in the accent, as the consumer asks. */
+  get framed(): boolean {
+    return !this.#framing.hasAttribute("hidden");
+  }
+
+  set framed(framed: boolean) {
+    if (framed) this.#framing.removeAttribute("hidden");
+    else this.#framing.setAttribute("hidden", "");
   }
 
   /** The paper's scale, as the element last placed it. */
@@ -879,6 +900,7 @@ export class TracingPaper {
       ],
       [this.#image, y, pictured],
       [this.#edge, y, height],
+      [this.#framing, y, pictured],
     ] as const) {
       write(shape, "x", String(x));
       write(shape, "y", String(top));

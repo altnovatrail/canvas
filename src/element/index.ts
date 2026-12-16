@@ -129,7 +129,7 @@ import {
   type PageText,
   pieceWidth,
 } from "../core/page.js";
-import { onStatement, type PlaceBox, readMarks, type Word } from "../core/places.js";
+import { onStatement, type PlaceBox, readMarks, THRESHOLDS, type Word } from "../core/places.js";
 import { encodePNG } from "../core/png.js";
 import { type PointerSample, Recorder } from "../core/recorder.js";
 import { fitScale, K_MAX, type Point, scaleFor, toSheet, type View } from "../core/screen.js";
@@ -284,6 +284,7 @@ export type {
   MarkPress,
   MarkPressEvent,
   Media,
+  OffWordsEvent,
   OptionTap,
   OptionTapEvent,
   OptionTries,
@@ -364,6 +365,8 @@ const TRACING_READ = "tracingread";
 const OPTION_TAP = "optiontap";
 /** The event the element sends when the learner presses a line marker of the tutor's. */
 const MARK_PRESS = "markpress";
+/** The event the element sends when a press of the pen on a step of words marks no word. */
+const OFF_WORDS = "offwords";
 /** The events the element sends from the widget it hosts: its state changed, and it failed. */
 const WIDGET_STATE = "widgetstate";
 const WIDGET_FAIL = "widgetfail";
@@ -702,6 +705,13 @@ canvas {
 .tracing .edge {
   fill: none; stroke: rgba(60, 60, 67, 0.3); stroke-width: 1px; vector-effect: non-scaling-stroke;
 }
+/* The frame round a step's picture, the consumer's answer to a press off the words: 2 CSS px on a
+   phone, 3 on an iPad, growing with the window between, never a step. */
+.tracing .asked {
+  fill: none; stroke: var(--novatrail-canvas-accent, ${ACCENT});
+  stroke-width: clamp(2px, 0.125vw + 1.51px, 3px); vector-effect: non-scaling-stroke;
+}
+.tracing .asked[hidden] { display: none; }
 /* Over a step of a lesson: the program's marks on the parts, a part crossed out faded by the
    paper's white under an even cross of red ink, a loop as a green rounded frame round it, and a
    bar and a hop in the same green; the marker under each
@@ -719,6 +729,7 @@ canvas {
 .overlay .program .bar line { stroke: #1d8f4e; }
 .overlay .program .hop path { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; stroke-linecap: round; }
 .overlay .lit .word { fill: #ffeb99; mix-blend-mode: multiply; }
+.overlay .dots .dot { fill: none; stroke: #5b9bef; stroke-linecap: round; }
 /* The focus ring of the sheet is a .ring too, hidden till focus: the verdict's is always shown. */
 .overlay .ring { display: inline; fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
 .overlay .ring.along { stroke-width: 10.5px; stroke-linejoin: round; }
@@ -1015,6 +1026,8 @@ canvas {
   .overlay .program line, .overlay .program .frame, .overlay .program polyline,
   .overlay .program .bar line, .overlay .program .hop path { stroke: CanvasText; }
   .overlay .lit .word { fill: none; stroke: Highlight; stroke-width: 2px; mix-blend-mode: normal; }
+  .overlay .dots .dot { stroke: LinkText; }
+  .tracing .asked { stroke: Highlight; }
   .overlay .ring { stroke: Highlight; }
   .overlay .outline { stroke: LinkText; }
   .overlay .pill rect { fill: Canvas; stroke: CanvasText; stroke-width: 1px; }
@@ -1700,6 +1713,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #tapPick = false;
   /** Whether the step shown draws its rings on neighbours of `tapOn` as one ring round them. */
   #tapJoined = false;
+  /** Whether the step shown is a step of words: its places dotted, a speck answered. */
+  #wordStep = false;
   /** The step's own runs of rings as the parts' boxes last told them, while they told any. */
   #runsDrawn: readonly (readonly string[])[] = [];
   /** The line marker the pen's press under way came down on: a tap of it presses the marker. */
@@ -2548,6 +2563,31 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#drawProgram();
   }
 
+  /** Whether the step shown is a step of words: see the contract. */
+  get wordStep(): boolean {
+    return this.#wordStep;
+  }
+
+  set wordStep(words: boolean) {
+    if (typeof words !== "boolean") {
+      throw new TypeError(`wordStep: a boolean, not ${String(words)}`);
+    }
+    this.#wordStep = words;
+    this.#lightWords();
+  }
+
+  /** Whether the step's picture stands framed, the consumer's answer to a press off the words. */
+  get statementFramed(): boolean {
+    return this.#tracingPaper.framed;
+  }
+
+  set statementFramed(framed: boolean) {
+    if (typeof framed !== "boolean") {
+      throw new TypeError(`statementFramed: a boolean, not ${String(framed)}`);
+    }
+    this.#tracingPaper.framed = framed;
+  }
+
   /** Judges the learner's marks on a step of a lesson by its check marks: see the contract. */
   checkMarks(check: ExpectedMarks): MarksVerdict {
     if (this.#paper?.source !== "lesson") {
@@ -2600,6 +2640,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       }
       this.#rightNow = true;
       if (laid) this.#changed();
+      else this.#lightWords();
       return Object.freeze({ verdict: "right" });
     }
     this.#overlay.ring(
@@ -2680,7 +2721,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * The marker under each word of the statement that the strokes on the tracing paper mark, read
    * as Check reads them. It follows every change of the strokes, and judges nothing. A word a step
-   * moved on keeps, the history's, stays under it whatever the strokes.
+   * moved on keeps, the history's, stays under it whatever the strokes. On a step of words, the
+   * dotted line under each word with no mark.
    */
   #lightWords(): void {
     if (
@@ -2689,6 +2731,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       !this.#tracingPaper.pictured
     ) {
       this.#overlay.light([]);
+      this.#overlay.dot([]);
       return;
     }
     const work = this.#work;
@@ -2698,8 +2741,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const words = this.#wordPlaces();
     const marked = new Set(readMarks(words, strokes));
     const kept = new Set(work.kept);
-    this.#overlay.light(
-      words.filter(({ id }) => marked.has(id) || kept.has(id)).map(({ box }) => box),
+    const lit = (id: string) => marked.has(id) || kept.has(id);
+    this.#overlay.light(words.filter(({ id }) => lit(id)).map(({ box }) => box));
+    // A step of words dots each place that holds no mark, a wrong one as much as the right one,
+    // till the step is right.
+    this.#overlay.dot(
+      this.#wordStep && !this.#rightNow
+        ? words.filter(({ id }) => !lit(id)).map(({ box }) => box)
+        : [],
     );
   }
 
@@ -2772,6 +2821,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       if (marker.node.isConnected) this.#pressMarker(marker.index, marker.node);
       return;
     }
+    if (this.#offWords(stroke)) {
+      // The stroke under way was painted as it went: the sheet is drawn without it.
+      this.#request();
+      this.dispatchEvent(
+        new CustomEvent(OFF_WORDS, { bubbles: true, composed: true, detail: null }),
+      );
+      return;
+    }
     const tapped = this.#tapOf(stroke);
     if (tapped === undefined) {
       this.#work.write(stroke, this.#writeOn);
@@ -2810,6 +2867,21 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       if (done && mark === "tick" && held === "tick") work.mark(part, "cross", true, time);
     }
     if (done) this.#changed();
+  }
+
+  /**
+   * Whether a finished stroke is a press off the words: on a step of words not right yet, one whose
+   * span is a speck's in the paper's units, wherever it lies, which marks no word.
+   */
+  #offWords(stroke: Stroke): boolean {
+    if (!this.#wordStep || this.#rightNow || this.#paper?.source !== "lesson") return false;
+    if (this.#tapMark !== undefined || stroke.points.length === 0) return false;
+    const xs = stroke.points.map(({ x }) => x);
+    const ys = stroke.points.map(({ y }) => y);
+    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    // A stroke on the sheet is in its units, a paper's unit as large as the paper's scale.
+    const scale = this.#writeOn === "tracing" ? 1 : this.#layerScale("tracing");
+    return span / scale <= THRESHOLDS.speck;
   }
 
   /**
@@ -2895,6 +2967,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #unlay(): void {
     this.#overlaid += 1;
     this.#overlay.light([]);
+    this.#overlay.dot([]);
     this.#drawProgram();
     this.#overlay.clearRings();
     this.#hint = undefined;
