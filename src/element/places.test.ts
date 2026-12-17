@@ -1035,3 +1035,139 @@ describe("a step of a lesson", () => {
     expect(outlines()).toHaveLength(0);
   });
 });
+
+describe("a step of words", () => {
+  const dots = (root: ShadowRoot) => [
+    ...root.querySelectorAll<SVGPathElement>(".overlay .dots .dot"),
+  ];
+  const markHorns: ExpectedMarks = {
+    places: [{ place: "horns", mark: "mark" }],
+    otherwise: "Mark the sign.",
+  };
+  /** A wave over the word "horns", 40..160 across, its top at 40: its mark. */
+  const WAVE: readonly (readonly [number, number])[] = [
+    [42, 36],
+    [72, 30],
+    [102, 38],
+    [132, 30],
+    [158, 36],
+  ];
+
+  test("dots each place with no mark, till it is marked and till the step is right", async () => {
+    const { element, root } = await lesson();
+    expect(element.wordStep).toBe(false);
+    expect(dots(root)).toHaveLength(0);
+    expect(() => {
+      element.wordStep = "yes" as never;
+    }).toThrow(TypeError);
+    element.wordStep = true;
+    // Under "horns", 40, 40, 120 × 40 units: a dot 3 units on a pitch of 7, its box's height large.
+    expect(dots(root)).toHaveLength(1);
+    const [dot] = dots(root);
+    expect(dot?.getAttribute("d")).toBe("M40 80h120");
+    expect(dot?.getAttribute("stroke-width")).toBe("3");
+    expect(dot?.getAttribute("stroke-dasharray")).toBe("0.1 7");
+    expect(dot && getComputedStyle(dot).stroke).toBe("rgb(91, 155, 239)");
+    // The word marked loses it, and finds it again with its stroke undone.
+    element.history = [onPaper(1, WAVE)];
+    expect(dots(root)).toHaveLength(0);
+    expect(element.undo()).toBe(true);
+    expect(dots(root)).toHaveLength(1);
+    // A wrong mark is no reason to leave it: a word marked wrong keeps none, a right step none.
+    expect(element.redo()).toBe(true);
+    expect(element.checkMarks(markHorns)).toEqual({ verdict: "right" });
+    expect(dots(root)).toHaveLength(0);
+    element.history = [];
+    expect(dots(root)).toHaveLength(1);
+    element.wordStep = false;
+    expect(dots(root)).toHaveLength(0);
+  });
+
+  test("a dot is no smaller than 2 units and no larger than 3, its pitch twice it and a unit", async () => {
+    const { element, root } = await lesson();
+    element.wordStep = true;
+    const paper = element.paper;
+    if (paper === undefined) throw new Error("no paper");
+    // A word 5 pixels high, 20 units: 0.097 of it is under 2.
+    element.paper = {
+      ...paper,
+      words: [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 5 } }],
+    };
+    await settle();
+    expect(dots(root)[0]?.getAttribute("stroke-width")).toBe("2");
+    expect(dots(root)[0]?.getAttribute("stroke-dasharray")).toBe("0.1 5");
+    // 6.5 pixels, 26 units: between the two.
+    element.paper = {
+      ...paper,
+      words: [{ id: "horns", box: { x: 10, y: 10, width: 30, height: 6.5 } }],
+    };
+    await settle();
+    expect(Number(dots(root)[0]?.getAttribute("stroke-width"))).toBeCloseTo(2.522, 6);
+  });
+
+  test("a press of a speck's span writes no stroke and tells offwords, on a part, a word or the sheet", async () => {
+    const { element, canvas, view, rings } = await lesson();
+    let told = 0;
+    element.addEventListener("offwords", (event) => {
+      expect(event.detail).toBeNull();
+      told += 1;
+    });
+    element.wordStep = true;
+    const a = partA(element);
+    const pen = hand(canvas, view, { pointerType: "pen" });
+    const press = (x: number, y: number, to = x + 1) => {
+      pen.down(x, y);
+      pen.up(to, y);
+    };
+    // On the part, in the middle of the word "horns", and on the sheet off the paper.
+    press(180 + a.x + a.width / 2, 60 + a.y + a.height / 2);
+    press(280, 120);
+    press(120, 400);
+    expect(told).toBe(3);
+    expect(element.history).toEqual([]);
+    // A press off the words after a "not yet" takes its rings away, as the pen's touch does.
+    element.history = [onPaper(1, WAVE)];
+    expect(element.checkMarks(circleA).verdict).toBe("not_yet");
+    expect(rings()).toHaveLength(1);
+    press(120, 400);
+    expect(rings()).toHaveLength(0);
+    expect(told).toBe(4);
+    element.history = [];
+    // A stroke wider than a speck is written, as any, and tells nothing: scratch on the part.
+    press(180 + a.x + 2, 60 + a.y + a.height / 2, 180 + a.x + 30);
+    expect(element.history).toHaveLength(1);
+    expect(told).toBe(4);
+    // Once right, a speck is a stroke again; and so it is off a step of words.
+    element.history = [onPaper(1, WAVE)];
+    expect(element.checkMarks(markHorns)).toEqual({ verdict: "right" });
+    press(120, 400);
+    expect(element.history).toHaveLength(2);
+    element.history = [];
+    element.wordStep = false;
+    press(120, 400);
+    expect(element.history).toHaveLength(1);
+    expect(told).toBe(4);
+  });
+
+  test("the frame round the step's picture stands while the consumer asks for it", async () => {
+    const { element, root } = await lesson();
+    const frame = root.querySelector<SVGRectElement>(".tracing .asked");
+    if (frame === null) throw new Error("no frame");
+    expect(element.statementFramed).toBe(false);
+    expect(getComputedStyle(frame).display).toBe("none");
+    expect(() => {
+      element.statementFramed = 1 as never;
+    }).toThrow(TypeError);
+    element.statementFramed = true;
+    expect(element.statementFramed).toBe(true);
+    expect(getComputedStyle(frame).display).not.toBe("none");
+    expect(getComputedStyle(frame).stroke).toBe("rgb(0, 113, 227)");
+    // Round the picture alone, 800 × 200 units at 180, 60, not the widget's panel under it.
+    expect(frame.getAttribute("x")).toBe("180");
+    expect(frame.getAttribute("y")).toBe("60");
+    expect(Number(frame.getAttribute("width"))).toBeCloseTo(800, 6);
+    expect(Number(frame.getAttribute("height"))).toBeCloseTo(200, 6);
+    element.statementFramed = false;
+    expect(getComputedStyle(frame).display).toBe("none");
+  });
+});
