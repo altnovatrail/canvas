@@ -17,7 +17,7 @@ import type { WorkbookItem } from "../core/task.js";
 /**
  * The versions of the module format of the release files the samples read — tutor's file of open
  * tasks, module-kit's open views and a module's package: the element's, and 0.6 before it while the
- * copies in tasks/ are of releases of 0.6 (Д28 in run/DEBT.md). A module of 0.6 moved to 0.9 keeps
+ * copies in tasks/ are of releases of 0.6 (Д28 in run/DEBT.md). A module of 0.6 moved to 0.10 keeps
  * its open view, by the format's rule on moving a module, so its tasks' digests are the same in
  * either; the element itself reads its own version alone.
  */

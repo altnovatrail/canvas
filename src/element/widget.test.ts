@@ -1,6 +1,7 @@
 import type { Widget, WidgetCall, WidgetStateChange } from "@altnovatrail/spec/canvas";
 import { afterEach, expect, inject, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { moduleManifest } from "../core/tasks.fixture.js";
 import { READY_WITHIN } from "../core/widget.js";
 import { axeOf, contrast } from "./axe.fixture.js";
 import type { NovatrailCanvas } from "./index.js";
@@ -350,6 +351,36 @@ test("tells a widget of 1.4 whether the pointers over its panel are its own, and
   expect((await told(element)).told).not.toHaveProperty("learner_moves");
 });
 
+test("tells a widget of 1.5 the text language, the manifest's explanation language, and one before 1.5 nothing", async () => {
+  const { element } = await paper();
+  element.setAttribute("lang", "en");
+  element.manifest = moduleManifest({ explanation: "ru" });
+  element.widget = { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.5") };
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  expect((await told(element)).told).toMatchObject({
+    protocol: "1.5",
+    language: "en",
+    text_language: "ru",
+  });
+  // A manifest in another language tells it; one taken away tells nothing, the language kept.
+  element.manifest = moduleManifest({ explanation: "en" });
+  expect((await told(element)).told.text_language).toBe("en");
+  element.manifest = undefined;
+  expect((await told(element)).told.text_language).toBe("en");
+  // Loaded again as the element comes back to the page, it is told the same.
+  element.remove();
+  document.body.append(element);
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  expect((await told(element)).told.text_language).toBe("en");
+  // A bundle of 1.4 has no such member, and is told nothing of it.
+  element.manifest = moduleManifest({ explanation: "ru" });
+  element.widget = { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.4") };
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  expect((await told(element)).told).not.toHaveProperty("text_language");
+  element.manifest = moduleManifest({ explanation: "en" });
+  expect((await told(element)).told).not.toHaveProperty("text_language");
+});
+
 test("takes a widget on the paper of a module alone, checked before anything is sent", async () => {
   const { element } = await placed(made, 500);
   expect(() => {
@@ -359,7 +390,7 @@ test("takes a widget on the paper of a module alone, checked before anything is 
   for (const wrong of [
     { ...widgetOf("/probe.html", "probe"), src: "/probe.html" },
     { ...widgetOf("/probe.html", "probe"), src: "javascript:alert(1)" },
-    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.5") },
+    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.6") },
     { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "2.0") },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind_version: "1" } },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind: "Probe" } },

@@ -19,7 +19,7 @@ import toWidget from "@altnovatrail/spec/widget-protocol/schemas/to-widget.schem
 import { Schemas } from "./widgetschema.js";
 
 /** The protocol version this host speaks: it loads a bundle of 1.0 up to it, and no other. */
-export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 4 });
+export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 5 });
 
 /**
  * How long the host waits for `ready`, in ms from the moment the iframe goes into the page, though
@@ -73,12 +73,22 @@ export function takesLearnerMoves(protocol: string): boolean {
 }
 
 /**
+ * Whether a bundle of `protocol` is told the text language, `text_language`, in which it lays its
+ * own words: one of 1.5 or later alone. `protocol` is one the host speaks.
+ */
+export function takesTextLanguage(protocol: string): boolean {
+  return Number(protocol.split(".")[1]) >= 5;
+}
+
+/**
  * Whether `init` holds nothing that a bundle of `protocol` lacks: a step of a segment that hides
- * parts, `hidden`, goes to a bundle of 1.3 or later alone, and `learner_moves` to one of 1.4 or
- * later, as the host speaks to a bundle in its own version. `protocol` is one the host speaks.
+ * parts, `hidden`, goes to a bundle of 1.3 or later alone, `learner_moves` to one of 1.4 or
+ * later and `text_language` to one of 1.5 or later, as the host speaks to a bundle in its own
+ * version. `protocol` is one the host speaks.
  */
 export function fitsVersion(protocol: string, params: InitParams): boolean {
   if (params.learner_moves !== undefined && !takesLearnerMoves(protocol)) return false;
+  if (params.text_language !== undefined && !takesTextLanguage(protocol)) return false;
   const minor = Number(protocol.split(".")[1]);
   if (minor >= 3) return true;
   const steps = (params.segment as { readonly steps?: unknown } | undefined)?.steps;
@@ -123,6 +133,7 @@ export interface InitParams {
   readonly mode: "child" | "grown_up";
   readonly seed: string;
   readonly language: string;
+  readonly text_language?: string;
   readonly theme: "light" | "dark";
   readonly reduced_motion: boolean;
   readonly learner_moves?: boolean;
