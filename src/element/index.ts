@@ -2957,7 +2957,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       const part = this.#host.parts.find((each) => each.id === id);
       return part !== undefined && part.changed <= hint.version ? part.box : undefined;
     });
-    this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.pipShows);
+    this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.hint);
   }
 
   /**
