@@ -11,10 +11,13 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash } from "../scripts/csp.ts";
 
+// The emulators' devices are in English, so the page and its element speak English there
+// (page/texts.ts, src/element/labels.ts).
+
 /** The page's title, by which its DevTools target is found. */
-export const TITLE = "NovaTrail — страница образцов";
+export const TITLE = "NovaTrail — samples page";
 /** The save button's text, as the screen shows it. */
-export const SAVE = "Сохранить образец";
+export const SAVE = "Save the sample";
 /** The tasks the build offers before the start — every task of tutor's file but those bound
  * to the whole sheet, then the 1009 of modules the copy of their open views gives a kind — and
  * the first of the workbook among them, after the banks of sheets of tutor's file (scripts/page.ts). */
@@ -193,10 +196,10 @@ export function clickButton(label: string): string {
 })()`;
 }
 
-/** The labels of the row's buttons in Russian, the page's language (src/element/labels.ts). */
-export const PEN = "Перо";
-export const ERASER = "Ластик";
-export const UNDO = "Отменить";
+/** The labels of the row's buttons in the page's language, English (src/element/labels.ts). */
+export const PEN = "Pen";
+export const ERASER = "Eraser";
+export const UNDO = "Undo";
 
 /** What the sheet holds now, as JSON: how many events its history has, the kind of the last, the
  * tool in use and how far the sheet and the page are scrolled — the viewport of the element and
@@ -257,7 +260,7 @@ export const CHILD_CODE = "T22CHILD";
 
 /** A script that goes through the start of a child's session as the adult who leads it would:
  * the session chosen, the statements ticked, a new code asked — which the page shows for a
- * form and begins nothing with — and then the form's code typed, and «Начать». What came of each,
+ * form and begins nothing with — and then the form's code typed, and Begin. What came of each,
  * as JSON. */
 export const CHILD_START = `JSON.stringify((() => {
   const input = (field, value) => {
@@ -288,7 +291,7 @@ export const CHILD_START = `JSON.stringify((() => {
 
 /** Whether the form of a child's sheet labels the flag of a part illegible as the adult can say
  * it: unread by the child's words too, not on purpose. */
-export const CHILD_FLAG = `(document.querySelector('[data-part="0"] input[data-flag="illegible"]')?.parentElement?.textContent ?? "").includes("со слов ребёнка")`;
+export const CHILD_FLAG = `(document.querySelector('[data-part="0"] input[data-flag="illegible"]')?.parentElement?.textContent ?? "").includes("from the child's words")`;
 
 /** A script that opens the page anew, as a person does to begin again: the start, with the
  * section that opens a file below it. */
@@ -348,7 +351,7 @@ export const SHOW_HIDDEN = `(() => {
 })()`;
 
 /** A script that goes through the page's start as an adult would under the measurement's set in
- * force: the measurement, a new writer's code, every statement ticked, and «Начать».
+ * force: the measurement, a new writer's code, every statement ticked, and Begin.
  * Whether the sheet is there then: false while the start lacks something. */
 export const START = `(() => {
   document.querySelector('input[name="purpose"][value="measurement"]').click();

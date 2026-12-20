@@ -6,8 +6,8 @@
 // tests read the vectors through this same reader. A third reader, beside spec's own check and
 // api's; spec's text, not its code, is what it follows, for canvas's code reads nothing of spec/.
 // What the page takes of a part is the current set of each purpose — the notice in English as
-// blocks, its gist in Russian, and the set's version — or nothing for a purpose whose set has no
-// version in force.
+// blocks, its gist in each language of the page, and the set's version — or nothing for a purpose
+// whose set has no version in force.
 //
 // The build reads the part with no release before it, as legal-check-dir reads a copy's folder:
 // legal.in-force-unchanged is spec's own history, which its CI checked against the release before
@@ -604,7 +604,8 @@ export function pageSetsOf(
     const set = passport.sets[prefix + id]?.versions[number - 1];
     if (!set) throw new Error(`${folder}: no version ${number} of the set ${prefix + id}`);
     const { text, version } = set.notice;
-    const gist = passport.texts[text]?.versions[version - 1]?.summary.ru;
+    const summary = passport.texts[text]?.versions[version - 1]?.summary;
+    const gist = summary && { en: summary.en, ru: summary.ru };
     const source = part.files[fileOf(text, version)];
     if (gist === undefined || source === undefined) {
       throw new Error(`${folder}: no ${fileOf(text, version)} with its gist`);

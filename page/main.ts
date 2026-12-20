@@ -76,7 +76,7 @@ import {
   textsOf,
   versionOf,
 } from "./steps.js";
-import { OPEN, type TaskKind, TEXTS } from "./texts.js";
+import { LANG, OPEN, type TaskKind, TEMPLATE, TEXTS } from "./texts.js";
 
 /** A task the build put in: its kind, its bank, its open view, and the sample's view of it. */
 interface PageTask {
@@ -178,7 +178,37 @@ let work: ExportedWork | null = null;
 /** The blobs of the crops shown, let go when the form goes. */
 let crops: string[] = [];
 
-/** The page's texts that change, put in: the template holds the few that never do. */
+/** The words of the template, written again in the page's language, which the page and its title
+ * take too. */
+function template(): void {
+  document.documentElement.lang = LANG;
+  document.title = TEMPLATE.title;
+  for (const [id, text] of [
+    ["heading", TEMPLATE.heading],
+    ["start-title", TEMPLATE.startTitle],
+    ["purpose-legend", TEMPLATE.purpose],
+    ["session-legend", TEMPLATE.session],
+    ["code-legend", TEXTS.code.measurement.legend],
+    ["code-own", TEXTS.code.measurement.own],
+    ["code-new", TEXTS.code.measurement.new],
+    ["typed-label", TEXTS.code.measurement.typed],
+    ["notice-title", TEMPLATE.noticeTitle],
+    ["statements-legend", TEMPLATE.statements],
+    ["begin", TEMPLATE.begin],
+    ["open-title", TEMPLATE.openTitle],
+    ["open-file-label", TEMPLATE.openFile],
+    ["restart", TEMPLATE.restart],
+    ["task-label", TEMPLATE.task],
+    ["personal-label", TEMPLATE.personal],
+    ["notices-summary", TEMPLATE.notices],
+  ] as const) {
+    byId(id).textContent = text;
+  }
+  byId("view").setAttribute("aria-label", TEMPLATE.view);
+  byId("work").setAttribute("aria-label", TEMPLATE.work);
+}
+
+/** The page's texts that the template has no place for, put in. */
 function words(): void {
   byId("about").textContent = TEXTS.about;
   byId("version").textContent = TEXTS.version(data.version);
@@ -246,7 +276,7 @@ function mount(): void {
   unmark();
   sheet?.remove();
   const element = document.createElement(TAG) as NovatrailCanvas;
-  element.lang = "ru";
+  element.lang = LANG;
   // The page's texts say nothing yet of a stroke's style: its samples hold strokes with none, and
   // the eraser takes strokes whole.
   element.setAttribute("unstyled", "");
@@ -700,12 +730,12 @@ function purposeChoices(): void {
   }
 }
 
-/** A purpose's notice: a legal text's gist in Russian, then its English text, which is the one in
- * force. */
+/** A purpose's notice: a legal text's gist in the page's language, then its English text, which is
+ * the one in force. */
 function noticeOf(own: LegalSet): HTMLElement[] {
   const english = make("div", "", { lang: "en", class: "legal" });
   english.append(...noticeNodes(own.notice));
-  return [make("p", TEXTS.gist(own.gist)), make("p", TEXTS.inEnglish), english];
+  return [make("p", TEXTS.gist(own.gist[LANG])), make("p", TEXTS.inEnglish), english];
 }
 
 /** The statements of a purpose, asked anew: ticked for another purpose, they say nothing here. */
@@ -993,6 +1023,7 @@ async function opened(): Promise<void> {
 // The page's script runs: the words for where it does not — an iPad's Files, which shows the page
 // without its script — go.
 byId("no-script").remove();
+template();
 words();
 // A group of the picker for each bank and each module, in the build's order; a
 // template's instance is named by its seed.
