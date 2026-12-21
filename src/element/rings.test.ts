@@ -161,7 +161,7 @@ describe("a hint's outline", () => {
 
   test("round three parts that touch in a column: one frame round the run, the label at its top", () => {
     const { group, overlay: o } = overlay();
-    o.outline([leaf(10), leaf(40), leaf(70)], "Pip shows");
+    o.outline([leaf(10), leaf(40), leaf(70)], "Hint");
     expect(frames(group)).toEqual([[94, 4, 92, 102]]);
     expect(Number(group.querySelector(".shown .pill rect")?.getAttribute("y"))).toBe(4 - 10);
   });
@@ -169,34 +169,34 @@ describe("a hint's outline", () => {
   test("round parts whose strokes would touch, named bottom up, or one narrower and held across: one frame", () => {
     const { group, overlay: o } = overlay();
     // 14 apart: the outlines 6 out of each, their strokes 2.5 wide, overlap by half a unit.
-    o.outline([leaf(84), leaf(40)], "Pip shows");
+    o.outline([leaf(84), leaf(40)], "Hint");
     expect(frames(group)).toEqual([[94, 34, 92, 86]]);
-    o.outline([leaf(10), leaf(40, 110, 60)], "Pip shows");
+    o.outline([leaf(10), leaf(40, 110, 60)], "Hint");
     expect(frames(group)).toEqual([[94, 4, 92, 72]]);
   });
 
   test("round parts apart, out of line, named past one between or with one not drawn between: a frame each", () => {
     const { group, overlay: o } = overlay();
-    o.outline([leaf(10), leaf(55)], "Pip shows");
+    o.outline([leaf(10), leaf(55)], "Hint");
     expect(frames(group)).toHaveLength(2);
     // Overlapping across but not level: the box round both would take in what stands beside them.
-    o.outline([leaf(10), leaf(40, 170)], "Pip shows");
+    o.outline([leaf(10), leaf(40, 170)], "Hint");
     expect(frames(group)).toHaveLength(2);
-    o.outline([leaf(10), leaf(70), leaf(40)], "Pip shows");
+    o.outline([leaf(10), leaf(70), leaf(40)], "Hint");
     expect(frames(group)).toEqual([
       [94, 4, 92, 42],
       [94, 34, 92, 72],
     ]);
-    o.outline([leaf(10), undefined, leaf(40)], "Pip shows");
+    o.outline([leaf(10), undefined, leaf(40)], "Hint");
     expect(frames(group)).toHaveLength(2);
-    o.outline([undefined], "Pip shows");
+    o.outline([undefined], "Hint");
     expect(o.outlined).toBe(false);
   });
 
   test("round cells that touch in a row: one frame; a cell that turns the line starts another", () => {
     const { group, overlay: o } = overlay();
     const cell = (x: number, y = 20) => ({ x, y, width: 40, height: 40 });
-    o.outline([cell(10), cell(50), cell(90), cell(90, 60)], "Pip shows");
+    o.outline([cell(10), cell(50), cell(90), cell(90, 60)], "Hint");
     expect(frames(group)).toEqual([
       [4, 14, 132, 52],
       [84, 54, 52, 52],

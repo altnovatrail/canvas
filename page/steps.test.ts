@@ -4,11 +4,15 @@
 import { expect, test } from "vitest";
 import type { LegalSet, PageTexts } from "./sets.js";
 import { codeOf, handOverOf, lacks, purposes, statements, versionOf } from "./steps.js";
-import { HAND_OVER, PURPOSE_NOTES, START_LACKS, STATEMENTS } from "./texts.js";
+import { HAND_OVER, PURPOSE_NOTES, START_LACKS, STATEMENTS, WORDS } from "./texts.js";
 
 /** A current set of the legal texts, as the build gives one. */
 function legal(version: string): LegalSet {
-  return { version, notice: [{ paragraph: [{ text: "The notice." }] }], gist: "Суть." };
+  return {
+    version,
+    notice: [{ paragraph: [{ text: "The notice." }] }],
+    gist: { en: "The gist.", ru: "Суть." },
+  };
 }
 
 /** A build of the adults' sets of spec's release: the measurement's alone here. */
@@ -68,17 +72,19 @@ test("each purpose asks the age and its own statement: the form of its version",
     STATEMENTS.adult,
     STATEMENTS.form("measure-3"),
   ]);
-  expect(statements(approved, "measurement")[1]).toBe(
-    "Форма согласия версии measure-1 подписана и принята организатором.",
-  );
-  expect(statements(approved, "evalSet")[1]).toMatch(/Форма согласия версии eval-set-1/);
-  expect(statements(approved, "child")[1]).toMatch(
-    /родителя или опекуна этого ребёнка версии child-sample-1/,
-  );
+  expect(statements(approved, "measurement")[1]).toBe(STATEMENTS.form("measure-1"));
+  expect(statements(approved, "evalSet")[1]).toBe(STATEMENTS.form("eval-set-1"));
+  expect(statements(approved, "child")[1]).toBe(STATEMENTS.childForm("child-sample-1"));
   expect(statements(adults, "child")).toEqual([STATEMENTS.adult]);
-  // The age, and the right to make the agreement where the adult lives.
-  expect(STATEMENTS.adult).toContain(
-    "18 лет или больше, и по законам места, где я живу, я вправе заключить этот договор.",
+  // The age, and the right to make the agreement where the adult lives, in each language.
+  expect(WORDS.get("ru")?.statements.adult).toBe(
+    "Мне 18 лет или больше, и по законам места, где я живу, я вправе заключить этот договор.",
+  );
+  expect(WORDS.get("en")?.statements.adult).toBe(
+    "I am 18 or older, and under the laws of where I live I may make this agreement.",
+  );
+  expect(WORDS.get("ru")?.statements.childForm("child-sample-1")).toMatch(
+    /родителя или опекуна этого ребёнка версии child-sample-1/,
   );
 });
 

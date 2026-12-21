@@ -102,6 +102,9 @@ let built: { path: string; packages: readonly Carried[] };
 /** The page built with the part of the legal texts for tests alone. */
 let tested: { path: string };
 let browser: Browser;
+/** A device in Russian: the page speaks the device's language, and most of these tests read its
+ * Russian words. */
+const RUSSIAN = { locale: "ru-RU" } as const;
 
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), "canvas-page-"));
@@ -418,7 +421,7 @@ describe("the file", () => {
     const page = readFileSync(built.path, "utf8");
     expect(built.path.endsWith("samples-page_v0.0.0.html")).toBe(true);
     expect(page).toMatch(
-      /^<!doctype html>\n<html lang="ru" translate="no">\n<meta charset="utf-8">\n/,
+      /^<!doctype html>\n<html lang="en" translate="no">\n<meta charset="utf-8">\n/,
     );
     // The one inline script, by where its tags stand: the builder writes them as they are.
     const open = page.indexOf("<script>") + "<script>".length;
@@ -481,7 +484,7 @@ describe("opened from a file", () => {
   test("shows the element and its tasks, asks for nothing outside the file, keeps the policy, and saves a sample that reads back", {
     timeout: budget(2_060),
   }, async () => {
-    const context = await browser.newContext({ acceptDownloads: true });
+    const context = await browser.newContext({ acceptDownloads: true, ...RUSSIAN });
     try {
       const page = await context.newPage();
       const { outside, errors } = watched(page);
@@ -639,7 +642,7 @@ describe("opened from a file", () => {
   test("has no violation that axe finds: the start of both builds, a notice of each, writing and the markup", {
     timeout: budget(2_988),
   }, async () => {
-    const context = await browser.newContext();
+    const context = await browser.newContext(RUSSIAN);
     try {
       const page = await context.newPage();
       await page.goto(pathToFileURL(built.path).href);
@@ -673,7 +676,7 @@ describe("opened from a file", () => {
   test("remembers nothing of the start when opened anew: no purpose, no code, no statement, and no storage used", {
     timeout: budget(981),
   }, async () => {
-    const context = await browser.newContext();
+    const context = await browser.newContext(RUSSIAN);
     try {
       const page = await context.newPage();
       await page.goto(pathToFileURL(built.path).href);
@@ -704,10 +707,70 @@ describe("opened from a file", () => {
     }
   });
 
+  test("on a device in English, or in a language the page has not, speaks English: the template, the gist and the element", {
+    timeout: budget(1_054),
+  }, async () => {
+    for (const locale of ["en-GB", "de-DE"]) {
+      const context = await browser.newContext({ locale });
+      try {
+        const page = await context.newPage();
+        await page.goto(pathToFileURL(tested.path).href);
+        await page.waitForFunction(() => customElements.get("novatrail-canvas") !== undefined);
+        expect(await page.getAttribute("html", "lang")).toBe("en");
+        expect(await page.title()).toBe("NovaTrail — samples page");
+        expect(await page.textContent("h1")).toBe("Samples page");
+        expect(await page.textContent("#start-title")).toBe("Start");
+        expect(await page.textContent("#version")).toBe("Page version: 0.0.0.");
+        await page.check('input[name="purpose"][value="measurement"]');
+        expect(await page.textContent("#code-legend")).toBe("Writer's code");
+        const notice = page.locator("#notice-text");
+        expect(await notice.locator("p").first().textContent()).toBe(
+          "In short: A test set, not for samples: the notice of the measurement, for the tests and the test build alone.",
+        );
+        expect(await notice.locator('div[lang="en"] h4').first().textContent()).toBe(
+          "Test set: the measurement",
+        );
+        expect(await page.locator("#statements label").nth(1).textContent()).toContain(
+          "The consent form of version test-measure-1",
+        );
+        await begin(page, "measurement");
+        expect(await page.getAttribute("novatrail-canvas", "lang")).toBe("en");
+        expect(await page.textContent("#save")).toBe("Save the sample");
+        expect(await page.textContent("#personal-label")).toContain("nothing personal");
+        expect(await page.getAttribute("#work", "aria-label")).toBe("Writing and markup");
+        expect(await page.textContent("#notices-summary")).toBe(
+          "Licenses of the code in this file",
+        );
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
+  test("on a device in Russian writes the template's words in Russian", {
+    timeout: budget(500),
+  }, async () => {
+    const context = await browser.newContext(RUSSIAN);
+    try {
+      const page = await context.newPage();
+      await page.goto(pathToFileURL(tested.path).href);
+      await page.waitForFunction(() => customElements.get("novatrail-canvas") !== undefined);
+      expect(await page.getAttribute("html", "lang")).toBe("ru");
+      expect(await page.title()).toBe("NovaTrail — страница образцов");
+      expect(await page.textContent("h1")).toBe("Страница образцов");
+      expect(await page.textContent("#begin")).toBe("Начать");
+      expect(await page.textContent("#open-file-label")).toBe("Файл образца:");
+      expect(await page.getAttribute("#view", "aria-label")).toBe("Образец из файла");
+      expect(await page.textContent("#notices-summary")).toBe("Лицензии кода в этом файле");
+    } finally {
+      await context.close();
+    }
+  });
+
   test("with the part for tests shows the set's gist and English text, and asks the form of its version", {
     timeout: budget(1_054),
   }, async () => {
-    const context = await browser.newContext({ acceptDownloads: true });
+    const context = await browser.newContext({ acceptDownloads: true, ...RUSSIAN });
     try {
       const page = await context.newPage();
       await page.goto(pathToFileURL(tested.path).href);
@@ -764,7 +827,7 @@ describe("opened from a file", () => {
   test("with the part for tests opens the eval set: the modules' tasks alone, a picture of a statement, a template's instance by its seed, a sample named by its ID, and a sheet of the board module", {
     timeout: budget(1_448),
   }, async () => {
-    const context = await browser.newContext({ acceptDownloads: true });
+    const context = await browser.newContext({ acceptDownloads: true, ...RUSSIAN });
     try {
       const page = await context.newPage();
       const { outside, errors } = watched(page);
@@ -865,7 +928,7 @@ describe("opened from a file", () => {
   test("with the part for tests leads a child's session: the code of the form typed, the child writing, a sample of measurement by a child", {
     timeout: budget(1_335),
   }, async () => {
-    const context = await browser.newContext({ acceptDownloads: true });
+    const context = await browser.newContext({ acceptDownloads: true, ...RUSSIAN });
     try {
       const page = await context.newPage();
       await page.goto(pathToFileURL(tested.path).href);
@@ -926,7 +989,7 @@ describe("a sample file opened on the page", () => {
   test("shows each composition's strokes, crops and markup from the file alone, the erased apart, and keeps and sends nothing", {
     timeout: budget(3_124),
   }, async () => {
-    const context = await browser.newContext();
+    const context = await browser.newContext(RUSSIAN);
     try {
       const page = await context.newPage();
       const { outside, errors } = watched(page);

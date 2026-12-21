@@ -470,7 +470,7 @@ test("with forced colours a marked word and a verdict's ring are the system's hi
   // The outline drawn on the same overlay, as a hint lays it.
   const overlay = root?.querySelector<SVGGElement>(".overlay");
   if (!overlay) throw new Error("no overlay");
-  new Overlay(overlay).outline([{ x: 40, y: 40, width: 120, height: 40 }], "Pip shows");
+  new Overlay(overlay).outline([{ x: 40, y: 40, width: 120, height: 40 }], "Hint");
   const outline = root?.querySelector(".overlay .outline");
   const text = root?.querySelector(".overlay .pill text");
   if (!outline || !text) throw new Error("no outline");

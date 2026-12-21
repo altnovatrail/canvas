@@ -95,7 +95,7 @@ describe("a sample file of every composition", () => {
     expect(view.boxes.map(({ place }) => place)).toEqual(
       boxes.map(({ answerSlot }) => `${answerSlot?.item}.${answerSlot?.slot}`),
     );
-    expect(view.crops[0]?.title).toMatch(/^Окошко \d+\.\d+$/);
+    expect(view.boxes.map(({ place }) => OPEN.boxCrops(place))).toContain(view.crops[0]?.title);
     expect(view.about.find(({ name }) => name === OPEN.writer)?.value).toBe(OPEN.writerChild);
   });
 });

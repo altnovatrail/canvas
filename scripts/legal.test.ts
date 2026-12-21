@@ -158,13 +158,14 @@ describe("the release file", () => {
 });
 
 describe("the part for tests", () => {
-  test("gives every purpose its set, its notice as blocks and its gist in Russian", () => {
+  test("gives every purpose its set, its notice as blocks and its gist in English and in Russian", () => {
     const sets = withLegalFile((_, schema) => pageSetsOf("page/sets/test", schema, "test-"));
     expect(Object.keys(sets)).toEqual(["measurement", "evalSet", "child"]);
     expect(sets.measurement?.version).toBe("test-measure-1");
     expect(sets.evalSet?.version).toBe("test-eval-set-1");
     expect(sets.child?.version).toBe("test-child-sample-1");
-    expect(sets.child?.gist).toContain("Тестовый набор, не для образцов");
+    expect(sets.child?.gist.ru).toContain("Тестовый набор, не для образцов");
+    expect(sets.child?.gist.en).toContain("A test set, not for samples");
     expect(sets.measurement?.notice[0]).toEqual({
       heading: 1,
       inline: [{ text: "Test set: the measurement" }],

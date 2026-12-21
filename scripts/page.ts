@@ -109,7 +109,7 @@ export function notices(
     ...modules.map((part) => part.trim()),
   ];
   const body = parts.map(escaped).join(NOTICE_SEPARATOR);
-  return `<details id="notices">\n<summary>Лицензии кода в этом файле</summary>\n<pre>${body}</pre>\n</details>`;
+  return `<details id="notices">\n<summary id="notices-summary">Licenses of the code in this file</summary>\n<pre>${body}</pre>\n</details>`;
 }
 
 /** Whether a text holds a control character other than a tab or a line feed. */

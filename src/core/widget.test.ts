@@ -29,6 +29,7 @@ import {
   speaks,
   TAP_TARGET,
   takesLearnerMoves,
+  takesTextLanguage,
   viewable,
   type WidgetPart,
   WidgetSession,
@@ -80,11 +81,11 @@ describe("the host's session", () => {
     }
   });
 
-  test("speaks 1.0 to 1.4, and no other version", () => {
-    for (const v of ["1.0", "1.1", "1.2", "1.3", "1.4"]) expect(speaks(v)).toBe(true);
-    for (const v of ["1.5", "2.0", "0.9", "1", "01.0", 1.4, undefined])
+  test("speaks 1.0 to 1.5, and no other version", () => {
+    for (const v of ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"]) expect(speaks(v)).toBe(true);
+    for (const v of ["1.6", "2.0", "0.9", "1", "01.0", 1.5, undefined])
       expect(speaks(v)).toBe(false);
-    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.5" }, PARAMS)).toThrow();
+    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.6" }, PARAMS)).toThrow();
     expect(READY_WITHIN).toBeGreaterThanOrEqual(5000);
   });
 
@@ -149,6 +150,25 @@ describe("the host's session", () => {
       expect(takesLearnerMoves(v)).toBe(false);
       expect(fitsVersion(v, moves)).toBe(false);
       expect(() => new WidgetSession({ ...BUNDLE, protocol: v }, moves)).toThrow();
+    }
+  });
+
+  test("tells the text language to a bundle of 1.5 alone", () => {
+    const text: InitParams = { ...PARAMS, text_language: "ru" };
+    const session = new WidgetSession({ ...BUNDLE, protocol: "1.5" }, text);
+    expect(session.init).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "init",
+      params: { protocol: "1.5", ...text },
+    });
+    expect(sendable(session.init)).toBe(true);
+    expect(takesTextLanguage("1.5")).toBe(true);
+    expect(fitsVersion("1.5", text)).toBe(true);
+    for (const v of ["1.0", "1.3", "1.4"]) {
+      expect(takesTextLanguage(v)).toBe(false);
+      expect(fitsVersion(v, text)).toBe(false);
+      expect(() => new WidgetSession({ ...BUNDLE, protocol: v }, text)).toThrow();
     }
   });
 

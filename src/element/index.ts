@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.9, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.10, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // The workbook's lines, laid out on its page, stand on the template in place of the grid —
@@ -1691,7 +1691,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       parts: () => this.#partsMoved(),
     },
     labelsFor(null).labels,
-    { mode: "child", language: "en", reducedMotion: false, learnerMoves: false },
+    {
+      mode: "child",
+      language: "en",
+      textLanguage: undefined,
+      reducedMotion: false,
+      learnerMoves: false,
+    },
   );
   #widgetMode: "child" | "grown_up" = "child";
   #widgetActive = false;
@@ -2206,7 +2212,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.9: its ID, its statement, which the
+   * The open view of the task, of the module format 0.10: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows —, the widget of a task on a
    * widget, which the element checks and draws nothing of — `widget` hosts it —, and its
@@ -2246,7 +2252,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.9 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.10 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
    * on a workbook fill the lines' boxes with their values. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
@@ -2957,7 +2963,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       const part = this.#host.parts.find((each) => each.id === id);
       return part !== undefined && part.changed <= hint.version ? part.box : undefined;
     });
-    this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.pipShows);
+    this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.hint);
   }
 
   /**
@@ -3190,7 +3196,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.9", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.10", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
    * and the lines are in the element's own `lang`. The rest of it the element passes over, but for
@@ -3214,6 +3220,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       write(this.#lines, "lang", settings.lang ?? null);
     }
     this.#settings = settings;
+    this.#host.settle(this.#widgetSettings());
   }
 
   /**
@@ -3485,13 +3492,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The settings the widget runs with: its mode, the element's language, the reduced motion, and
-   * whether the pointers over its panel are its own.
+   * The settings the widget runs with: its mode, the element's language, the text language — the
+   * manifest's explanation language, which app gives as the text language —, the reduced motion,
+   * and whether the pointers over its panel are its own.
    */
   #widgetSettings(tag: string | null = this.getAttribute("lang")) {
     return {
       mode: this.#widgetMode,
       language: protocolLanguage(tag),
+      textLanguage: this.#settings.lang,
       reducedMotion: matchMedia(REDUCED_MOTION).matches,
       learnerMoves: this.#widgetActive,
     } as const;

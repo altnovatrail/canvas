@@ -36,8 +36,9 @@ export interface LegalSet {
   readonly version: string;
   /** The notice's text in English, the text in force, block by block. */
   readonly notice: readonly Block[];
-  /** The gist of the notice in the language of the screen, from the passport. */
-  readonly gist: string;
+  /** The gist of the notice in each language of the page, from the passport: the screen shows the
+   * one of its language. */
+  readonly gist: { readonly en: string; readonly ru: string };
 }
 
 /** The texts a build carries: the set of each purpose that has a current one. */

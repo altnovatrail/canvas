@@ -100,7 +100,7 @@ test("the page's own view is found by its class, and a point of the page lies fr
 <node text="" class="android.widget.FrameLayout" content-desc="" bounds="[0,0][2560,1600]">
 <node text="" class="android.widget.ImageButton" content-desc="Close tab" bounds="[0,60][110,170]" />
 <node text="" class="${PAGE_VIEW}" content-desc="" bounds="[0,180][2560,1550]">
-<node text="Страница образцов" class="android.view.View" content-desc="" bounds="[30,200][900,260]" />
+<node text="Samples page" class="android.view.View" content-desc="" bounds="[30,200][900,260]" />
 </node></node></hierarchy>`);
   const view = pageView(all);
   expect(view?.bounds).toEqual([0, 180, 2560, 1550]);

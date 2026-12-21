@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru" translate="no">
+<html lang="en" translate="no">
 <meta charset="utf-8">
 <!-- policy -->
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NovaTrail — страница образцов</title>
+<title>NovaTrail — samples page</title>
 <style>
 body { font: 16px/1.4 system-ui, sans-serif; margin: 16px; max-width: 960px; }
 header p { margin: 4px 0; }
@@ -31,8 +31,11 @@ details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .as-written { white-space: pre-wrap; }
 </style>
 <header>
-  <h1>Страница образцов</h1>
-  <p id="no-script">Если на странице только этот текст, она здесь не работает: её скрипт не выполняется. На iPad сборку, открытую из файла, «Файлы» показывают без скриптов, и сохранить на ней нельзя ничего. Откройте её на компьютере или на планшете Android.</p>
+  <h1 id="heading">Samples page</h1>
+  <div id="no-script">
+    <p>If this text is all the page shows, it does not work here: its script does not run. On an iPad, Files shows a build opened from a file without its scripts, and nothing can be saved on it. Open it on a computer or on an Android tablet.</p>
+    <p lang="ru">Если на странице только этот текст, она здесь не работает: её скрипт не выполняется. На iPad сборку, открытую из файла, «Файлы» показывают без скриптов, и сохранить на ней нельзя ничего. Откройте её на компьютере или на планшете Android.</p>
+  </div>
   <p id="about"></p>
   <p id="version"></p>
   <p id="offline"></p>
@@ -40,39 +43,39 @@ details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 </header>
 <main>
   <section id="start" aria-labelledby="start-title">
-    <h2 id="start-title">Начало</h2>
-    <fieldset id="purpose"><legend>Для чего этот образец</legend>
-      <fieldset id="session"><legend>Сеанс образца ребёнка</legend></fieldset>
+    <h2 id="start-title">Start</h2>
+    <fieldset id="purpose"><legend id="purpose-legend">What this sample is for</legend>
+      <fieldset id="session"><legend id="session-legend">A child's sample session</legend></fieldset>
     </fieldset>
     <fieldset id="code-step" hidden>
-      <legend id="code-legend">Код писавшего</legend>
-      <label><input type="radio" name="code" value="own"> <span id="code-own">ввести свой код</span></label>
-      <label><input type="radio" name="code" value="new"> <span id="code-new">новый писавший</span></label>
-      <p id="own-code" hidden><label for="typed" id="typed-label">Ваш код:</label> <input id="typed" autocomplete="off" autocapitalize="characters" spellcheck="false"></p>
+      <legend id="code-legend">Writer's code</legend>
+      <label><input type="radio" name="code" value="own"> <span id="code-own">enter my code</span></label>
+      <label><input type="radio" name="code" value="new"> <span id="code-new">a new writer</span></label>
+      <p id="own-code" hidden><label for="typed" id="typed-label">Your code:</label> <input id="typed" autocomplete="off" autocapitalize="characters" spellcheck="false"></p>
       <p id="new-code" hidden></p>
     </fieldset>
-    <section id="notice" aria-labelledby="notice-title" hidden><h3 id="notice-title">Уведомление</h3><div id="notice-text"></div></section>
-    <fieldset id="statements" hidden><legend>Заявления</legend></fieldset>
+    <section id="notice" aria-labelledby="notice-title" hidden><h3 id="notice-title">Notice</h3><div id="notice-text"></div></section>
+    <fieldset id="statements" hidden><legend id="statements-legend">Statements</legend></fieldset>
     <div id="start-lacks" role="status"></div>
-    <p><button id="begin" type="button" disabled>Начать</button></p>
+    <p><button id="begin" type="button" disabled>Begin</button></p>
   </section>
   <section id="open" aria-labelledby="open-title">
-    <h2 id="open-title">Открыть образец</h2>
+    <h2 id="open-title">Open a sample</h2>
     <p id="open-about"></p>
-    <p><label for="open-file">Файл образца:</label> <input id="open-file" type="file" accept=".json,application/json"></p>
+    <p><label for="open-file" id="open-file-label">Sample file:</label> <input id="open-file" type="file" accept=".json,application/json"></p>
     <p id="open-error" role="status"></p>
     <p><button id="open-back" type="button" hidden></button></p>
   </section>
-  <section id="view" aria-label="Образец из файла" hidden></section>
-  <p id="summary" hidden><span id="summary-text"></span> <button id="restart" type="button">Начать заново</button></p>
-  <section id="work" aria-label="Письмо и разметка" hidden>
-    <p><label for="task">Задача:</label> <select id="task"></select></p>
+  <section id="view" aria-label="The sample from the file" hidden></section>
+  <p id="summary" hidden><span id="summary-text"></span> <button id="restart" type="button">Start again</button></p>
+  <section id="work" aria-label="Writing and markup" hidden>
+    <p><label for="task" id="task-label">Task:</label> <select id="task"></select></p>
     <fieldset id="writer"><legend id="writer-label"></legend></fieldset>
     <p id="child-writes" hidden></p>
     <div id="holder"></div>
     <p><button id="markup" type="button"></button> <span id="changed" role="status"></span></p>
     <section id="form" hidden></section>
-    <p><label><input type="checkbox" id="personal"> На листе нет ничего личного: имени, подписи, школы, контактов.</label></p>
+    <p><label><input type="checkbox" id="personal"> <span id="personal-label">There is nothing personal on the sheet: no name, signature, school or contacts.</span></label></p>
     <p id="ipad-note" hidden></p>
     <div id="lacks" role="status"></div>
     <p><button id="save" type="button" disabled></button> <span id="saved" role="status"></span></p>

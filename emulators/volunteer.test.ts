@@ -331,7 +331,7 @@ test("a press of a row's button that changes nothing on the sheet missed it: the
   await volunteer(run, device(run, { eraser: true }), { keep: false }, clock());
   expect(run.verdict()).toBe("device");
   expect(run.steps.at(-1)).toMatchObject({
-    step: "the press of the row's Ластик reached it",
+    step: "the press of the row's Eraser reached it",
     ok: false,
     kind: "device",
   });

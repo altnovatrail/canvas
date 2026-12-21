@@ -998,10 +998,10 @@ describe("a step of a lesson", () => {
       outcome: "done",
     });
     expect(outlines()).toHaveLength(1);
-    expect(label()).toBe("Pip shows");
+    expect(label()).toBe("Hint");
     element.setAttribute("lang", "ru");
     await settle();
-    expect(label()).toBe("Пип показывает");
+    expect(label()).toBe("Подсказка");
     element.widgetView = { step: 1 };
     expect(outlines()).toHaveLength(0);
     // A call that names no part outlines none, and a part that changed after the call loses it.

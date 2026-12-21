@@ -32,6 +32,7 @@ import {
   sendable,
   speaks,
   takesLearnerMoves,
+  takesTextLanguage,
   viewable,
   type WidgetPart,
   WidgetSession,
@@ -59,6 +60,11 @@ export interface WidgetHooks {
 export interface WidgetSettings {
   readonly mode: "child" | "grown_up";
   readonly language: string;
+  /**
+   * The text language, the manifest's explanation language, in which the widget lays its own words:
+   * told a bundle of 1.5 or later alone, and none without a manifest.
+   */
+  readonly textLanguage: string | undefined;
   readonly reducedMotion: boolean;
   /** Whether the pointers over the panel are the widget's: told a bundle of 1.4 or later alone. */
   readonly learnerMoves: boolean;
@@ -99,6 +105,9 @@ function initOf(
     mode: settings.mode,
     seed: widget.seed,
     language: settings.language,
+    ...(settings.textLanguage !== undefined && takesTextLanguage(widget.bundle.protocol)
+      ? { text_language: settings.textLanguage }
+      : {}),
     theme: "light",
     reduced_motion: settings.reducedMotion,
     ...(takesLearnerMoves(widget.bundle.protocol) ? { learner_moves: settings.learnerMoves } : {}),
@@ -135,7 +144,7 @@ export function checkWidget(value: unknown, settings: WidgetSettings): asserts v
   }
   if (!speaks(bundle.protocol)) {
     throw new TypeError(
-      `widget.bundle.protocol: a protocol version from 1.0 to 1.4, not ${String(bundle.protocol)}`,
+      `widget.bundle.protocol: a protocol version from 1.0 to 1.5, not ${String(bundle.protocol)}`,
     );
   }
   if (typeof bundle.kind !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(bundle.kind)) {
@@ -331,8 +340,9 @@ export class WidgetHost {
   suspend(): void {
     const status = this.#session?.status;
     if (this.#widget === undefined || (status !== "loading" && status !== "ready")) return;
+    const told = this.#sent?.textLanguage;
     this.#end();
-    this.#begin(this.#last ?? this.#widget.resume);
+    this.#begin(this.#last ?? this.#widget.resume, told);
     // The step it comes back on is the one its state stands on: a view laid again would undo the
     // learner's moves on it.
     this.#viewPending = this.#view !== undefined && !sameView(this.#view, this.#laid);
@@ -343,10 +353,15 @@ export class WidgetHost {
     this.#widget = widget;
   }
 
-  #begin(resume: WidgetResume | undefined): void {
+  /** The widget loads, told the text language it was told before where the manifest has gone since. */
+  #begin(resume: WidgetResume | undefined, told?: string): void {
     const widget = this.#widget as Widget;
-    this.#session = new WidgetSession(widget.bundle, initOf(widget, resume, this.#settings));
-    this.#sent = this.#settings;
+    const settings =
+      this.#settings.textLanguage === undefined && told !== undefined
+        ? { ...this.#settings, textLanguage: told }
+        : this.#settings;
+    this.#session = new WidgetSession(widget.bundle, initOf(widget, resume, settings));
+    this.#sent = settings;
     this.#css = undefined;
     this.#parts = [];
     this.#moving = false;
@@ -603,11 +618,17 @@ export class WidgetHost {
       const message = session.notify("mode", { mode: now.mode });
       if (message !== undefined) port.postMessage(message);
     }
-    const moves =
-      now.learnerMoves !== sent.learnerMoves &&
-      takesLearnerMoves((this.#widget as Widget).bundle.protocol);
+    const protocol = (this.#widget as Widget).bundle.protocol;
+    const moves = now.learnerMoves !== sent.learnerMoves && takesLearnerMoves(protocol);
+    // A widget keeps the text language it was last told where the manifest goes: the protocol has
+    // no way to take it back, and its words stay those of the scene it shows.
+    const text =
+      now.textLanguage !== undefined &&
+      now.textLanguage !== sent.textLanguage &&
+      takesTextLanguage(protocol);
     const changed = {
       ...(now.language === sent.language ? {} : { language: now.language }),
+      ...(text ? { text_language: now.textLanguage } : {}),
       ...(now.reducedMotion === sent.reducedMotion ? {} : { reduced_motion: now.reducedMotion }),
       ...(moves ? { learner_moves: now.learnerMoves } : {}),
     };
@@ -615,7 +636,7 @@ export class WidgetHost {
       const message = session.notify("settings", changed);
       if (message !== undefined) port.postMessage(message);
     }
-    this.#sent = now;
+    this.#sent = now.textLanguage === undefined ? { ...now, textLanguage: sent.textLanguage } : now;
     if (this.#viewPending && this.#view !== undefined) {
       this.#viewPending = false;
       if (sameView(this.#view, this.#laid)) return;
