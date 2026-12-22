@@ -123,8 +123,7 @@ export interface WidgetPart {
 
 /** The size the widget asks for: its proportions, width over height, or its height at a width. */
 export type WidgetSize =
-  | { readonly ratio: number }
-  | { readonly width: number; readonly height: number };
+  { readonly ratio: number } | { readonly width: number; readonly height: number };
 
 /** What `init` carries, but the protocol version, which is the bundle's. */
 export interface InitParams {
