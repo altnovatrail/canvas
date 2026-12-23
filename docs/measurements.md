@@ -208,6 +208,19 @@ The times GitHub gives each job and step, `gh api repos/altnovatrail/canvas/acti
 - **Not measured apart:** the runners' own spread is as large as a gain of tens of seconds — the boot of the simulator took 95–179 s in these runs, the build of WebDriverAgent 157–513 s, and the samples page's iPad job came out no faster within it. The Android job of `emulators.yml` failed in the first two attempts of run 43812391731 on "System UI isn't responding" in the emulator and passed in the third, 352 s; neither it nor its files changed with the cache.
 - **A loaded runner.** In run [43816134598](https://github.com/altnovatrail/canvas/actions/runs/43816134598), on the code with the cache, a hit, iPad 27 failed in 1112 s: the simulator booted in 179 s, `xcodebuild -xctestrun` wrote its first line 8 min after it — 83 s in the hit before —, and `simctl io screenshot` failed in the probe. Hence the start's wait is ten minutes by the clock, not 120 tries.
 
+### 3.2. The tests' times on a loaded host, 2026-11-11
+
+The branch that gave each test its own time limit and `main`, by one recipe at the same time in the container, 20 cores; a test's own time is its line in the log of CI's run of `main` [43118509970](https://github.com/altnovatrail/canvas/actions/runs/43118509970).
+
+| Load average | `main`, the shared limits | Ten times a test's own time | What failed at ten times |
+|---|---|---|---|
+| 42–85 | 22 and 18 tests a run failed | 4 and 5 | "app's path" of `consumer.test.ts`, past 15 s — eighteen of its own times —, `scripts/synthetic.test.ts` and `scripts/generator.test.ts` |
+| about 100 | 15–33 a run, both | 15–33 a run, both | tests that need 20–30 of their own times |
+
+- **A reload of a file.** Chrome Headless Shell at a load average of 43–80: the first document after `reload()` of a page from a file read the storage empty in 1–4 of 40 repeats and stayed so, though a new page of the same context and a second reload saw the record; waiting for the record to reach the browser's storage before the reload changed nothing. A new page in place of the reload passed 160 repeats of 160 at a load average of 60–70.
+- **An enumeration checked once a state.** The six steps of `work.test.ts`, 19,530 states, outside Vitest: 0.36 s, against 4.67 s with each state checked in every sequence that passes it.
+- **Vitest's threads.** `--maxWorkers` of four did not help.
+
 ## 4. Probes of packages and tools
 
 ### 4.1. The size of the drawing libraries, 2026-10-21
@@ -237,3 +250,56 @@ Vite 8.3.4, in the working tree of the task that added `demo/` and `just demo`:
 ### 4.5. perfect-freehand's outline of short strokes, 2026-10-22
 
 perfect-freehand 1.2.3 from the lock file, straight strokes at `size` 3, when the sheet's input was planned: at 0.5 and 1 unit long the outline is wider by 0.08 and 0.29 of a unit than when counted in "sheet × 10", and from 2 units on it is the same.
+
+## 5. The rules of the groups, the crop and the marks, chosen by sweeps
+
+What each rule does with one set of synthetic sheets, whose right answers were written down before the run. The rules in force are the eval protocol's; the accepted line of each table is theirs.
+
+### 5.1. The stroke groups: the pause and the square, 2026-10-25
+
+Ten synthetic sheets, and the groups on them were written down before the run, through a teacher's eyes: the "ladder" from the study, something written later, two lines in a row, fractions with signs, words in cursive letters, lines like `tutor`'s synthetic samples, something crossed out, a stroke under two writings, an undo of erasing and the rule's boundaries. The probes beyond them are short lines, a column and an answer a line below. What breaks under each rule (the groups on the "boundaries" answer only to their own thresholds and do not count):
+
+| Rule | What breaks |
+|---|---|
+| pairs, 2 s, 50 × 50 — accepted | nothing; on the probes two short lines of two signs each merge |
+| pairs, 2 s, 50 × 25 | the "ladder": the drawing has three groups, the late crossbars touch only the uprights drawn more than 2 s before; the short lines |
+| pairs, 2 s, 25 × 10 | all the sheets but the words, the stroke under two writings and the undo: digits and signs go apart into groups of their own |
+| pairs, 1 s, 50 × 50 | in the "ladder" the left upright moves away from the drawing; the stroke under two writings takes only the second one |
+| pairs, 4 s, 50 × 50 | the drawing, the caption "30" and the expression are one group; the words of two lines are one; what is crossed out later goes with its own line; the stroke under two writings after 4 s goes with the second of them; the answer a line below and the short lines merge |
+| pairs, 6 s, 50 × 50 | almost everything: the "ladder" has one group |
+| an open group, 2 s, 50 × 12 | nothing, and the short lines neither, but dots and bars farther than 12 units move away into groups of their own |
+
+A column whose answer digits are written with a thought of 2.5 s each splits under all the rules with a pause of up to 2 s: this is the price of the pause. The median height of the groups on the "ladder" is 46 units at a digit of 36: the groups of the drawing and of the answer in a circle are taller than a digit.
+
+### 5.2. The digit height of the crop, 2026-10-26
+
+Twenty-six synthetic sheets — the eleven sheets of the groups' sweep and fifteen sheets of the crop. The median of each was written down before the run. "Breaks" means that the digits at D = 32 come out smaller than 31 px or larger than 48:
+
+| Rule | What breaks |
+|---|---|
+| bundles, bars outside the count, the lower median, 15 and 100 units — accepted | lines that touch: digits of 16 px |
+| the same, bars link | also a fraction whose bars touch the digits: 16 px |
+| the same, a bar is lower than 10 units | also a "5" with a slanted underline: 110 px |
+| the same, without a ceiling or with a ceiling of 200 | a drawing alone shrinks to 32 or 48 px; lines — 11 px |
+| the same, the ordinary median | a drawing with a number and a house with a number — 12 px; fractions — 29 px |
+| the heights of strokes, the lower median | a house with a number — 14 px; at a "4" and a "+" of two strokes the digits are larger, up to 46 px |
+| the stroke groups, the lower median | a fraction — 16, a column — 12, a circle around the answer — 21, words — 21 px |
+| the stroke groups, the ordinary median | also the "ladder" — 25, fractions — 17, a drawing with a number — 12 px |
+
+There is no rule without failures: bundles break on lines that touch, the heights of strokes on a drawing next to a number.
+
+### 5.3. Snapping a mark to the strokes, 2026-10-26
+
+Thirty-four synthetic sheets — the sheets of the stroke groups and of the crop — at the heights 16, 32 and 48 px. The target is a group, a bundle or a bar, and the model's box is the ink box of the target with each edge shifted at random by up to ⅛, ¼ or ½ of the digit height, 40 boxes per target. The strokes' points go every 2 units, as with input. The shares — at shifts of up to ⅛, ¼ and ½ of a digit:
+
+| Margin and threshold | Exact | Extra strokes | No box |
+|---|---|---|---|
+| a quarter of a digit, two thirds — accepted | 81, 77, 61 % | 19, 23, 26 % | 0, 0, 8 % |
+| a quarter of a digit, half | 80, 74, 59 % | 21, 26, 31 % | 0, 0, 6 % |
+| an eighth of a digit, half | 88, 80, 55 % | 12, 14, 18 % | 0, 4, 19 % |
+| an eighth of a digit, two thirds | 89, 81, 49 % | 11, 12, 13 % | 0, 5, 28 % |
+| 10 units, half — canvas-api's | 75, 70, 59 % | 25, 29, 34 % | 0, 0, 4 % |
+| no margin, half | 76, 61, 38 % | 6, 6, 8 % | 17, 29, 45 % |
+| half a digit, half | 48, 49, 49 % | 52, 52, 51 % | 0, 0, 0 % |
+
+Two thirds at the same margin are better than half at any shift and take a neighbor less often. An eighth of a digit is more exact at small shifts, but at large ones there is no box one time in five, and the models' boxes on handwriting are inexact: the best model's F1 on the answer boxes is no higher than 55 %. On the polylines of the synthetic samples, where a stroke has from two to seven points, half took a neighbor with one end in the box, and exact came out 70, 65 and 50 %.
