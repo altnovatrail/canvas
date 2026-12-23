@@ -44,6 +44,12 @@ export const TRACING = Object.freeze({
  */
 export const SCALE = Object.freeze({ min: 0.4, max: 4, button: 1.2, wheel: 1.08 });
 
+/**
+ * The least size of the statement's letters on the screen, CSS pixels, as the element lays the
+ * paper of a task: what then goes past the room the learner scrolls to.
+ */
+export const LEAST_LETTERS = 12;
+
 /** A scale kept to the rule's bounds, in hundredths. */
 export function scaleOf(scale: number): number {
   return Math.round(clamp(scale, SCALE.min, SCALE.max) * 100) / 100;

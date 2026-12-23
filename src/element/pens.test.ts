@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { budget } from "../core/budget.fixture.js";
 import { PICTURE_BYTES, pictureOf, SHEET } from "../core/sheet.js";
 import {
   ERASER_SIZES,
@@ -300,7 +301,9 @@ test("a new element's pen writes the fourth of the five widths, black and opaque
   ]);
 });
 
-test("each choice changes pens and sends penchange, frozen, bubbling and composed, a step of the slider too; a choice that changes nothing sends none, and each kind keeps its own style", async () => {
+test("each choice changes pens and sends penchange, frozen, bubbling and composed, a step of the slider too; a choice that changes nothing sends none, and each kind keeps its own style", {
+  timeout: budget(1760),
+}, async () => {
   const { element } = await sheet();
   const told = heard(document);
   element.lang = "ru";
@@ -742,7 +745,9 @@ test("a bar of pens outside the element's shadow root keeps no padding below its
   pens.close();
 });
 
-test("every target of the popovers is 44 × 44 CSS px at least", async () => {
+test("every target of the popovers is 44 × 44 CSS px at least", {
+  timeout: budget(1271),
+}, async () => {
   const { element } = await sheet(NARROW_PX + 200, 900);
   await userEvent.click(buttonOf(element, "Pen"));
   const { pop, choice } = popoverOf(element, "Pen settings");

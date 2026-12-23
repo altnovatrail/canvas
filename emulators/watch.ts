@@ -18,10 +18,9 @@ import { hash } from "../scripts/csp.ts";
 export const TITLE = "NovaTrail — samples page";
 /** The save button's text, as the screen shows it. */
 export const SAVE = "Save the sample";
-/** The tasks the build offers before the start — every task of tutor's file but those bound
- * to the whole sheet or left out of the open tasks, then the 1009 of modules whose sheet the page
- * marks up — and the one the second sample answers, the next after the first (scripts/page.ts). */
-export const TASKS = 1025;
+/** The tasks the build offers before the start — every sheet of the modules the page marks
+ * up — and the one the second sample answers, the next after the first (scripts/page.ts). */
+export const TASKS = 721;
 export const SECOND = "1";
 
 /** The build the workflow's build job wrote with scripts/page.ts. */

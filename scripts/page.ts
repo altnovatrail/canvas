@@ -12,16 +12,12 @@
 // alone — no spec/, no git, no token, no network — in the stage toolchain-core, as release-files
 // takes it. Vite's API bundles page/main.ts into one script; the page's own style stays as it is.
 // The policy of scripts/csp.ts goes into a <meta> element with the hashes of both. The tasks are
-// worked out here, from tutor's file of open tasks in tasks/, checked against its sum, and put into
-// the bundle: a page has no synchronous hash for openTasksOf. Every task of the file goes in, bank
-// by bank, but one bound to the whole sheet or on the retired canvas kind, which the module format
-// does not have: openTasksOf refuses a task with a field outside the open view, so no key, solution or
-// trap reaches the file a release carries, and a task that names a picture stops the build, since
-// tutor's file carries no media for it. So do the tasks of modules, for an eval set, of the copy of
-// what module-kit open wrote in tasks/modules-<tag>/, held to its sum (scripts/modules.ts): each
-// module's sheets of one answer slot anywhere,
-// with the files of media/ their statements name, inline, and its manifest; a choice the learner
-// taps, which app shows, the page leaves out. The license notices of all the code the file carries
+// worked out here, from the copy of what module-kit open wrote in tasks/modules-<tag>/, held to its
+// sum (scripts/modules.ts), and put into the bundle: a page has no synchronous hash for openViewsOf,
+// which refuses a task with a field outside the open view, so no key, solution or trap reaches the
+// file a release carries. Of each module go in its sheets of one answer slot anywhere, with the
+// files of media/ their statements name, inline, and its manifest; a choice the learner taps, which
+// app shows, the page leaves out. The license notices of all the code the file carries
 // — its own, every package bundled, the icons' set — go into the file itself, and the notices of
 // the modules whose tasks it carries; a package under a license off the list stops the build
 // (scripts/notices.ts).
@@ -31,7 +27,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build, createServer } from "vite";
 import type { PageTexts } from "../page/sets.ts";
-import type { ModuleViews, OpenTask, OpenTasks } from "../src/eval/tasks.ts";
+import type { ModuleViews, OpenTask } from "../src/eval/tasks.ts";
 import { policy, styleOf } from "./csp.ts";
 import { pageSetsOf, todayInUtc, withLegalFile } from "./legal.ts";
 import { bundleOf, type Carried, NOTICE_SEPARATOR, noticeParts } from "./notices.ts";
@@ -144,17 +140,12 @@ export function pageOf(template: string, script: string, noticesHtml: string): s
     .replace(SCRIPT_HOLE, () => `<script>${script}</script>`);
 }
 
-/** A task of the file of open tasks, as its JSON holds it: its open view. */
-type FileTask = ViewTask;
-
-/** A task the page offers: its bank, its open view and the sample's view of it. */
+/** A task the page offers: its module, its open view and the sample's view of it. */
 export interface PageTask {
-  /** Its bank of tutor's file, or its module and the module's version, as "<ID> <version>". */
-  readonly bank: string;
-  readonly task: FileTask;
-  readonly open: OpenTask;
   /** The module and version whose manifest and media the task takes: "<ID> <version>". */
-  readonly module?: string;
+  readonly module: string;
+  readonly task: ViewTask;
+  readonly open: OpenTask;
 }
 
 /** What the page has of a module: its manifest's open view, and its media by path, each its type
@@ -162,37 +153,6 @@ export interface PageTask {
 export interface PageModule {
   readonly manifest: Readonly<Record<string, unknown>>;
   readonly media: Readonly<Record<string, { readonly type: string; readonly data: string }>>;
-}
-
-/**
- * The tasks the page offers: every task of the file, bank by bank in the file's order, beside its
- * open view, but a task bound to the whole sheet or on the retired canvas kind, which tutor's file
- * holds and the module format does not: the page leaves them out. A task that names a picture is an Error, since the build
- * carries no media, and so is a sheet of another shape than one answer slot anywhere, which the
- * page could not mark up.
- */
-export function pageTasksOf(
-  file: {
-    readonly banks: readonly { readonly bank: string; readonly tasks: readonly FileTask[] }[];
-  },
-  views: OpenTasks,
-): PageTask[] {
-  return file.banks.flatMap(({ bank, tasks }) =>
-    tasks.flatMap((task): PageTask[] => {
-      // openTasksOf leaves out the tasks on the retired canvas kind alone, and refuses any other.
-      const view = views.get(bank)?.get(task.id);
-      if (view === undefined) return [];
-      const slots = task.items.flatMap((item) => item.answer_slots ?? []);
-      if (slots.some(({ binding }) => (binding as string) === "sheet")) return [];
-      if (task.statement?.some((part) => part.picture !== undefined)) {
-        throw new Error(`${bank} ${task.id} names a picture, and the build carries no media`);
-      }
-      // The page marks a sheet up by its one answer slot anywhere on it: a task of more slots, or of
-      // a zone or a choice, it could not mark up.
-      if (!marksUp(task)) throw new Error(`${bank} ${task.id} has not one answer slot anywhere`);
-      return [{ bank, task, open: view }];
-    }),
-  );
 }
 
 /**
@@ -213,7 +173,7 @@ export function moduleTasksFor(
     const key = `${module} ${version}`;
     const media: Record<string, { type: string; data: string }> = {};
     for (const { view, open } of views) {
-      const task = view as unknown as FileTask;
+      const task = view as unknown as ViewTask;
       if (!marksUp(task)) continue;
       for (const { picture } of task.statement ?? []) {
         if (picture === undefined || Object.hasOwn(media, picture)) continue;
@@ -225,7 +185,7 @@ export function moduleTasksFor(
         }
         media[picture] = { type, data: file(module, version, picture).toString("base64") };
       }
-      tasks.push({ bank: key, task, open, module: key });
+      tasks.push({ module: key, task, open });
     }
     if (tasks.some((task) => task.module === key)) carried[key] = { manifest, media };
   }
@@ -238,9 +198,8 @@ export function modulesFolder(tag: string): string {
 }
 
 /**
- * The tasks the page offers, with their open views and references: from tutor's file in tasks/, for
- * the measurement and a child's session, and from the copy of the open views of modules, for an
- * eval set, each held to its sum; and the modules' manifests and media.
+ * The tasks the page offers, with their open views and references, from the copy of the open views of
+ * modules, held to its sum; and the modules' manifests and media.
  */
 async function tasksOf(): Promise<{
   tasks: PageTask[];
@@ -254,15 +213,10 @@ async function tasksOf(): Promise<{
     server: { middlewareMode: true, hmr: false, ws: false },
   });
   try {
-    const { MODULES_FILE, openTasksOf, openViewsOf, TUTOR_FILE } = (await server.ssrLoadModule(
+    const { MODULES_FILE, openViewsOf } = (await server.ssrLoadModule(
       "/src/eval/tasks.ts",
     )) as typeof import("../src/eval/tasks.ts");
-    const bytes = readFileSync(join("tasks", TUTOR_FILE.name));
-    const sum = createHash("sha256").update(bytes).digest("hex");
-    if (sum !== TUTOR_FILE.sha256) throw new Error(`${TUTOR_FILE.name} is not the file of its sum`);
-    const file = JSON.parse(bytes.toString("utf8")) as Parameters<typeof pageTasksOf>[0];
     const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
-    const tutor = pageTasksOf(file, openTasksOf(file, TUTOR_FILE.tag, sum, sha256));
     const folder = modulesFolder(MODULES_FILE.tag);
     const views = readFileSync(join(folder, OPEN_VIEWS));
     if (createHash("sha256").update(views).digest("hex") !== MODULES_FILE.sha256) {
@@ -270,13 +224,9 @@ async function tasksOf(): Promise<{
     }
     const media = (module: string, version: string, path: string) =>
       readFileSync(join(folder, "modules", module, version, "media", path));
-    const modules = moduleTasksFor(openViewsOf(views.toString("utf8"), sha256), media);
+    const carried = moduleTasksFor(openViewsOf(views.toString("utf8"), sha256), media);
     const own = readFileSync("LICENSE", "utf8");
-    return {
-      tasks: [...tutor, ...modules.tasks],
-      modules: modules.modules,
-      notices: moduleNotices(modules.modules, own, folder),
-    };
+    return { ...carried, notices: moduleNotices(carried.modules, own, folder) };
   } finally {
     await server.close();
   }

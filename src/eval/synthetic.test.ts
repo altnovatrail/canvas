@@ -16,15 +16,15 @@ import {
   syntheticSample,
   syntheticSet,
 } from "./synthetic.js";
-import { moduleTasksOf, type OpenTasks, openTasksOf, TUTOR_FILE } from "./tasks.js";
+import { MODULES_FILE, measuredTasksOf, moduleTasksOf, openViewsOf } from "./tasks.js";
 
 // Every stroke of these samples the code draws from a seed: no hand wrote any. Whether
 // a file keeps the protocol's rules is spec's sample-check's to say, which ci-licenses runs on the
 // whole set: these tests hold the generator to what it says it draws.
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-const file = readFileSync(new URL(`../../tasks/${TUTOR_FILE.name}`, import.meta.url), "utf8");
-const tasks: OpenTasks = openTasksOf(JSON.parse(file), TUTOR_FILE.tag, TUTOR_FILE.sha256, sha256);
+const file = new URL(`../../tasks/modules-${MODULES_FILE.tag}/open-views.json`, import.meta.url);
+const tasks = measuredTasksOf(openViewsOf(readFileSync(file, "utf8"), sha256));
 
 let set: Synthetic[];
 beforeAll(() => {
@@ -87,16 +87,16 @@ test("the set holds every composition, all on a sheet, and every writer", () => 
   expect(new Set(set.map(({ scenario }) => scenario))).toEqual(new Set(Object.keys(SCENARIOS)));
 });
 
-test("each sample answers a task of the file of open tasks, by its reference", () => {
-  const references = [...tasks.values()]
-    .flatMap((bank) => [...bank.values()])
-    .map(({ reference }) => reference);
-  for (const [n, { sample }] of set.entries()) {
-    const bank = SET[n]?.bank;
-    const found = references.find((reference) => reference.task === sample.task?.task);
-    expect(sample.task?.source.value).toMatchObject({ tag: TUTOR_FILE.tag, bank });
-    expect(sample.task?.openViewDigest).toBe(found?.openViewDigest);
+test("each sample answers a task of the module the measurement takes, by its reference", () => {
+  for (const { sample } of set) {
+    const found = tasks.find(({ reference }) => reference.task === sample.task?.task);
+    expect(found).toBeDefined();
+    expect(sample.task?.source).toMatchObject(found?.reference.source ?? {});
+    expect(sample.task?.source.case).toBe("modules");
+    expect(sample.task?.openViewDigest).toBe(found?.reference.openViewDigest);
   }
+  // The seeds spread over the tasks.
+  expect(new Set(set.map(({ sample }) => sample.task?.task)).size).toBeGreaterThan(4);
 });
 
 describe("a sheet's markup says what its scenario drew", () => {
@@ -164,18 +164,14 @@ describe("a sheet's markup says what its scenario drew", () => {
   });
 });
 
-test("a bank with no task is refused", () => {
-  const entry = (change: Partial<Entry>): Entry => ({
+test("a sample with no task to answer is refused", () => {
+  const entry: Entry = {
     seed: 1,
     scenario: "right",
     purpose: Purpose.MEASUREMENT,
     writer: Writer.ADULT,
-    bank: "eval/bank.json",
-    ...change,
-  });
-  // A bank whose every task is on the canvas the format has no more is not among them.
-  expect(() => syntheticSample(entry({ bank: "eval/workbook.json" }), tasks)).toThrow(RangeError);
-  expect(() => syntheticSample(entry({ bank: "eval/none.json" }), tasks)).toThrow(RangeError);
+  };
+  expect(() => syntheticSample(entry, [])).toThrow(RangeError);
 });
 
 test("a module's sample is one of its eval set by an adult, of the task given, its scenario the seed's", {

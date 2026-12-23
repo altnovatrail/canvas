@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { EVERY_VECTOR } from "./budget.fixture.js";
 import type { GridKind } from "./grid.js";
 import {
   type AnswerSlot,
@@ -857,7 +858,9 @@ function openOf(task: object): Record<string, unknown> {
   return open;
 }
 
-test("the open view of every valid example and open-view vector of the format is a task: a copy of it", () => {
+test("the open view of every valid example and open-view vector of the format is a task: a copy of it", {
+  timeout: EVERY_VECTOR,
+}, () => {
   expect(EVERY).toHaveLength(17 + 7);
   for (const [name, task] of EVERY) {
     expect(taskOf(task), name).toStrictEqual(task);
@@ -878,7 +881,9 @@ test("the element reads each field of a task once: what it shows is what it chec
   expect(reads).toBe(1);
 });
 
-test("an invalid example of the format is a TypeError at the place its first line names, or under it, unless its fault is closed", () => {
+test("an invalid example of the format is a TypeError at the place its first line names, or under it, unless its fault is closed", {
+  timeout: EVERY_VECTOR,
+}, () => {
   let refused = 0;
   for (const [name, place, change] of INVALID) {
     const open = openOf({ id: name, ...RUNGS, ...RUNG_SKILLS, ...change });
@@ -895,7 +900,9 @@ test("an invalid example of the format is a TypeError at the place its first lin
   expect(refused).toBe(21);
 });
 
-test("a task with its closed fields is no open view: a TypeError at the first of them", () => {
+test("a task with its closed fields is no open view: a TypeError at the first of them", {
+  timeout: EVERY_VECTOR,
+}, () => {
   for (const [name, task] of EVERY) {
     expect(() => taskOf({ ...task, ...RUNG_SKILLS }), name).toThrow(
       /^task\.skills: no field of a task's open view$/,

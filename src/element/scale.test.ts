@@ -553,6 +553,39 @@ test("statements read while the paper was hidden fit it once it is shown", async
   expect(Number.parseFloat(text.style.fontSize)).toBeGreaterThan(8);
 });
 
+test("a statement read is fitted anew as its letters change, as a font that comes late does, with no loop of its observer on the window", async () => {
+  const { element, root, grip } = await paper();
+  choose(grip);
+  element.reading = { state: "ready" };
+  root.querySelector<HTMLButtonElement>(".tracing-scale .mode")?.click();
+  await settle();
+  element.reading = { state: "done", statements: ["Сколько всего граммов специй? ".repeat(20)] };
+  await settle();
+  const text = root.querySelector<HTMLElement>(".statements:not(.sizer)");
+  const cover = root.querySelector<HTMLElement>(".tracing-cover");
+  if (text === null || cover === null) throw new Error("no statements");
+  await expect.poll(() => text.style.fontSize).not.toBe("");
+  const before = Number.parseFloat(text.style.fontSize);
+  const loops: string[] = [];
+  const heard = (event: ErrorEvent) => {
+    loops.push(event.message);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener("error", heard, true);
+  try {
+    // Wider lines: at the old size the statement would take more rows than the paper holds.
+    cover.style.wordSpacing = "12px";
+    await expect.poll(() => Number.parseFloat(text.style.fontSize)).toBeLessThan(before * 0.95);
+    for (let frames = 0; frames < 5; frames += 1) await settle();
+  } finally {
+    window.removeEventListener("error", heard, true);
+  }
+  expect(loops).toEqual([]);
+  const line = text.querySelector(".line")?.getBoundingClientRect().height ?? 0;
+  expect(line).toBeLessThanOrEqual(text.getBoundingClientRect().height);
+});
+
 test("statements with fractions settle on one size that fits: the observer of their lines does not swing between two", async () => {
   // A crop and a sheet on which WebKit's fractions, laid out by whole pixels, once swung the size
   // for good.

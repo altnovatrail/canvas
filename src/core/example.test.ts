@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { EVERY_VECTOR } from "./budget.fixture.js";
 import {
   type AreaPicture,
   type CheckedExample,
@@ -114,7 +115,9 @@ const AREAS: readonly (readonly [string, string, object])[] = [
   ["area-past-the-right-edge", "#/demo/1/area", path({ area: { ...PATH.area, left: 300 } })],
 ];
 
-test("the worked example of every valid lesson example and open-view vector of the format is a worked example: a copy of it", () => {
+test("the worked example of every valid lesson example and open-view vector of the format is a worked example: a copy of it", {
+  timeout: EVERY_VECTOR,
+}, () => {
   for (const [name, example] of Object.entries(VALID)) {
     expect(exampleOf(example), name).toStrictEqual(example);
     expect(exampleOf(example), name).not.toBe(example);
@@ -123,7 +126,9 @@ test("the worked example of every valid lesson example and open-view vector of t
   expect(1 + PLAIN.length).toBe(3);
 });
 
-test("an invalid lesson example whose fault is in its worked example is a TypeError at its place, or under it, and the rest are the lesson's", () => {
+test("an invalid lesson example whose fault is in its worked example is a TypeError at its place, or under it, and the rest are the lesson's", {
+  timeout: EVERY_VECTOR,
+}, () => {
   for (const [name, place, example] of [...INVALID, ...AREAS]) {
     const message = refusal(() => exampleOf(example));
     expect(under(message, pathOf(place, "workedExample")), `${name}: ${message}`).toBe(true);

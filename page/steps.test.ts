@@ -25,35 +25,39 @@ const approved: PageTexts = {
 };
 
 test("a purpose with no set is closed, with why: the measurement too, now that the author's draft is gone", () => {
-  expect(purposes({}, true)).toEqual([
+  expect(purposes({})).toEqual([
     { key: "measurement", open: false, note: PURPOSE_NOTES.measurementNoSet },
     { key: "evalSet", open: false, note: PURPOSE_NOTES.evalSetNoSet },
     { key: "child", open: false, note: PURPOSE_NOTES.childNoSet },
   ]);
-  expect(purposes(adults, true)[0]).toEqual({ key: "measurement", open: true });
+  expect(purposes(adults)[0]).toEqual({ key: "measurement", open: true });
 });
 
-test("each purpose opens with its own set, and the eval set only in a build with tasks of modules", () => {
-  expect(purposes(approved, true)).toEqual([
+test("each purpose opens with its own set, and a child's session says it is of the latest release alone", () => {
+  expect(purposes(approved)).toEqual([
     { key: "measurement", open: true },
     { key: "evalSet", open: true },
-    { key: "child", open: true },
+    { key: "child", open: true, note: PURPOSE_NOTES.childLatest },
   ]);
   // The author approves the adults' consent and a child's apart.
-  expect(purposes({ measurement: legal("measure-1") }, true).slice(1)).toEqual([
+  expect(purposes({ measurement: legal("measure-1") }).slice(1)).toEqual([
     { key: "evalSet", open: false, note: PURPOSE_NOTES.evalSetNoSet },
     { key: "child", open: false, note: PURPOSE_NOTES.childNoSet },
   ]);
-  expect(purposes({ child: legal("child-sample-1") }, true)[2]).toEqual({
+  expect(purposes({ child: legal("child-sample-1") })[2]).toEqual({
     key: "child",
     open: true,
+    note: PURPOSE_NOTES.childLatest,
   });
-  // A sample of a task of tutor would be refused by a module's eval set.
-  expect(purposes(approved, false)[1]).toEqual({
-    key: "evalSet",
-    open: false,
-    note: PURPOSE_NOTES.evalSetNoModule,
-  });
+  // The page never goes to the network: the words name where the latest release is to be seen.
+  for (const [lang, latest] of [
+    ["ru", "только на последнем выпуске"],
+    ["en", "only on the latest release"],
+  ] as const) {
+    const note = WORDS.get(lang)?.purposeNotes.childLatest;
+    expect(note).toContain(latest);
+    expect(note).toContain("github.com/altnovatrail/canvas/releases");
+  }
 });
 
 test("a purpose's samples name its set's version, and its file goes where the page's words say", () => {
@@ -101,28 +105,23 @@ test("a typed code is forgiven its case and spaces, and kept to the protocol's s
 
 test("the start lacks a purpose, then a code for the measurement, then the statements", () => {
   const none = { typed: false, agreed: [] };
-  expect(lacks(adults, false, none)).toEqual([START_LACKS.purpose]);
+  expect(lacks(adults, none)).toEqual([START_LACKS.purpose]);
   // A closed purpose is no purpose.
-  expect(lacks(adults, true, { ...none, purpose: "evalSet" })).toEqual([START_LACKS.purpose]);
-  expect(lacks(approved, false, { ...none, purpose: "evalSet" })).toEqual([START_LACKS.purpose]);
-  expect(lacks(adults, false, { ...none, purpose: "measurement" })).toEqual([
+  expect(lacks(adults, { ...none, purpose: "evalSet" })).toEqual([START_LACKS.purpose]);
+  expect(lacks(adults, { ...none, purpose: "measurement" })).toEqual([
     START_LACKS.code,
     START_LACKS.statements,
   ]);
   expect(
-    lacks(adults, false, { ...none, purpose: "measurement", typed: true, agreed: [true, true] }),
+    lacks(adults, { ...none, purpose: "measurement", typed: true, agreed: [true, true] }),
   ).toEqual([START_LACKS.codeShape]);
   const code = { purpose: "measurement" as const, code: "AB12CD34", typed: true };
-  expect(lacks(adults, false, { ...code, agreed: [true, false] })).toEqual([
-    START_LACKS.statements,
-  ]);
-  expect(lacks(adults, false, { ...code, agreed: [true, true] })).toEqual([]);
+  expect(lacks(adults, { ...code, agreed: [true, false] })).toEqual([START_LACKS.statements]);
+  expect(lacks(adults, { ...code, agreed: [true, true] })).toEqual([]);
 });
 
 test("an eval set's start asks no code: its sample has none", () => {
-  expect(lacks(approved, true, { purpose: "evalSet", typed: false, agreed: [true, true] })).toEqual(
-    [],
-  );
+  expect(lacks(approved, { purpose: "evalSet", typed: false, agreed: [true, true] })).toEqual([]);
 });
 
 test.each([
@@ -138,6 +137,6 @@ test.each([
   "a child's session begins only with the code of the form typed: %s",
   (_, given, want) => {
     const start = { purpose: "child" as const, typed: false, agreed: [true, true], ...given };
-    expect(lacks(approved, false, start)).toEqual(want);
+    expect(lacks(approved, start)).toEqual(want);
   },
 );

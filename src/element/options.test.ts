@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { budget } from "../core/budget.fixture.js";
 import { CROP } from "../core/crop.js";
 import type { View } from "../core/screen.js";
 import { workForCheck } from "../core/submission.js";
@@ -630,7 +631,9 @@ test("an option judged tells no optiontap, by a tap or the keyboard, nor does an
   expect(element.history).toEqual([]);
 });
 
-test("while the consumer checks the option chosen, a ring round it pulses, the option itself as chosen and busy, and no option tells an optiontap, by a tap or the keyboard, though none looks disabled", async () => {
+test("while the consumer checks the option chosen, a ring round it pulses, the option itself as chosen and busy, and no option tells an optiontap, by a tap or the keyboard, though none looks disabled", {
+  timeout: budget(967),
+}, async () => {
   expect(matchMedia("(prefers-reduced-motion: no-preference)").matches).toBe(true);
   const { element, root, buttons, taps } = await module();
   const look = () =>

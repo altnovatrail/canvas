@@ -1,6 +1,6 @@
 // The synthetic samples: sample files whose strokes code draws from a seed, with no
-// hand behind them, each with the markup of what it drew, for tasks of tutor's file of open
-// tasks. tutor's CI checks that its eval runner reads them; they measure nothing of AI.
+// hand behind them, each with the markup of what it drew, on the tasks of a module that the
+// measurement takes. tutor's CI checks that its eval runner reads them; they measure nothing of AI.
 // A module's eval set takes them too, on the tasks of the module's package: a sample of the eval
 // set by an adult, of a task and a seed its caller names. A seed gives its sample byte for byte,
 // and its ID. The code knows no key and no subject: the numbers it writes, a solution's first error
@@ -22,7 +22,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { NO_MANIFEST } from "../core/manifest.js";
 import { type Font, fontOf, GLYPHS, Hand, random, spot, TUTOR, widthOf } from "./hand.js";
 import { type Sample, type Sheet, sampleOf, syntheticId, writerCode } from "./sample.js";
-import type { OpenTask, OpenTasks } from "./tasks.js";
+import type { OpenTask } from "./tasks.js";
 
 /** What a synthetic sample shows, which its file does not say: one line each. */
 export const SCENARIOS = Object.freeze({
@@ -41,17 +41,14 @@ export const SCENARIOS = Object.freeze({
 
 export type Scenario = keyof typeof SCENARIOS;
 
-/** A sample of the set: its seed, what it shows, its composition, and the bank its task is from. */
+/** A sample of the set: its seed, what it shows, and its composition. */
 export interface Entry {
   readonly seed: number;
   readonly scenario: Scenario;
   readonly purpose: Purpose;
   readonly writer: Writer;
-  readonly bank: string;
 }
 
-const BANK = "eval/bank.json";
-const FREE = "eval/free-bank.json";
 const { MEASUREMENT, EVAL_SET } = Purpose;
 const { ADULT, ADULT_AS_CHILD, CHILD } = Writer;
 
@@ -61,18 +58,18 @@ const { ADULT, ADULT_AS_CHILD, CHILD } = Writer;
  * start at 101, clear of the examples' (src/eval/sample.test.ts).
  */
 export const SET: readonly Entry[] = Object.freeze([
-  { seed: 101, scenario: "right", purpose: MEASUREMENT, writer: ADULT, bank: BANK },
-  { seed: 102, scenario: "wrong", purpose: EVAL_SET, writer: ADULT_AS_CHILD, bank: BANK },
-  { seed: 103, scenario: "erased", purpose: MEASUREMENT, writer: ADULT_AS_CHILD, bank: BANK },
-  { seed: 104, scenario: "undone", purpose: MEASUREMENT, writer: ADULT, bank: BANK },
-  { seed: 105, scenario: "crossed", purpose: MEASUREMENT, writer: CHILD, bank: BANK },
-  { seed: 106, scenario: "mirrored", purpose: MEASUREMENT, writer: ADULT, bank: BANK },
-  { seed: 107, scenario: "illegible", purpose: EVAL_SET, writer: ADULT, bank: BANK },
-  { seed: 108, scenario: "two-answers", purpose: MEASUREMENT, writer: ADULT, bank: BANK },
-  { seed: 109, scenario: "no-answer", purpose: MEASUREMENT, writer: CHILD, bank: BANK },
-  { seed: 110, scenario: "blank", purpose: MEASUREMENT, writer: ADULT, bank: BANK },
-  { seed: 111, scenario: "number-line", purpose: MEASUREMENT, writer: ADULT, bank: FREE },
-  { seed: 112, scenario: "number-line", purpose: EVAL_SET, writer: ADULT_AS_CHILD, bank: FREE },
+  { seed: 101, scenario: "right", purpose: MEASUREMENT, writer: ADULT },
+  { seed: 102, scenario: "wrong", purpose: EVAL_SET, writer: ADULT_AS_CHILD },
+  { seed: 103, scenario: "erased", purpose: MEASUREMENT, writer: ADULT_AS_CHILD },
+  { seed: 104, scenario: "undone", purpose: MEASUREMENT, writer: ADULT },
+  { seed: 105, scenario: "crossed", purpose: MEASUREMENT, writer: CHILD },
+  { seed: 106, scenario: "mirrored", purpose: MEASUREMENT, writer: ADULT },
+  { seed: 107, scenario: "illegible", purpose: EVAL_SET, writer: ADULT },
+  { seed: 108, scenario: "two-answers", purpose: MEASUREMENT, writer: ADULT },
+  { seed: 109, scenario: "no-answer", purpose: MEASUREMENT, writer: CHILD },
+  { seed: 110, scenario: "blank", purpose: MEASUREMENT, writer: ADULT },
+  { seed: 111, scenario: "number-line", purpose: MEASUREMENT, writer: ADULT },
+  { seed: 112, scenario: "number-line", purpose: EVAL_SET, writer: ADULT_AS_CHILD },
 ]);
 
 /** A synthetic sample, with what it shows. */
@@ -83,19 +80,19 @@ export interface Synthetic {
 }
 
 /** Every sample of the set, in its order. */
-export function syntheticSet(tasks: OpenTasks): Synthetic[] {
+export function syntheticSet(tasks: readonly OpenTask[]): Synthetic[] {
   return SET.map((entry) => syntheticSample(entry, tasks));
 }
 
 /**
- * The sample of an entry: its task, from its bank by the seed; its strokes, which a hand draws as
+ * The sample of an entry: its task, of those given by the seed; its strokes, which a hand draws as
  * the scenario has it, on the seed's clock and wobble; and the markup of what it drew.
  */
-export function syntheticSample(entry: Entry, tasks: OpenTasks): Synthetic {
+export function syntheticSample(entry: Entry, tasks: readonly OpenTask[]): Synthetic {
   const next = random(entry.seed);
-  const bank = tasks.get(entry.bank);
-  const task = [...(bank?.values() ?? [])][Math.floor(next() * (bank?.size ?? 0))];
-  if (task === undefined) throw new RangeError(`no task in the bank ${entry.bank}`);
+  const task = tasks[Math.floor(next() * tasks.length)];
+  if (task === undefined)
+    throw new RangeError("a synthetic sample is on a task, and there is none");
   return drawnSample(entry, task, next);
 }
 
@@ -117,7 +114,7 @@ export function moduleSample(task: OpenTask, seed: number): Synthetic {
 
 /** The sample of an entry on its task: its strokes, which a hand draws as the scenario has it, on
  * the seed's clock and wobble, and the markup of what it drew. */
-function drawnSample(entry: Omit<Entry, "bank">, task: OpenTask, next: () => number): Synthetic {
+function drawnSample(entry: Entry, task: OpenTask, next: () => number): Synthetic {
   const code = writerCode(Uint8Array.from({ length: 8 }, () => Math.floor(next() * 256)));
   const hand = new Hand({ step: 2, wobble: 0.4, seed: entry.seed });
   hand.wait(1500);

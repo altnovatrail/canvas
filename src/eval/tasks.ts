@@ -1,12 +1,11 @@
-// The tasks the synthetic samples and the samples page answer: the open views of a file
-// of open tasks of a release of tutor, which the tree holds as it came and ci-licenses verifies by
-// spec's release-verify. A sample names its task without its key: the
-// release's tag, the file's digest, the bank, the bank's digest as the file gives it, the task's
-// ID, and the digest of its open view, as the module format takes a digest. The file is of a
-// version of the module format the samples read, or it is refused. A task holds the fields of the
-// open view alone, at every depth, or the file is refused: what a sample or the samples page
-// takes of it is open. Of a task, the samples take only its reference. A task of the file on the
-// canvas kind the format has no more is passed over.
+// The tasks the samples answer: the open views of tasks of modules, which the tree holds as
+// module-kit wrote them of a release of modules and ci-licenses verifies by spec's release-verify,
+// and a module's package, for the synthetic samples of its eval set. A sample names its task
+// without its key: the release, the module, its version and its package's digest, the task's ID, a
+// template's seed, and the digest of its open view, as the module format takes a digest. A file is
+// of a version of the module format the samples read, or it is refused. A task holds the fields of
+// the open view alone, at every depth, or the file is refused: what a sample or the samples page
+// takes of it is open. Of a task, the synthetic samples take only its reference.
 
 import type { TaskReferenceSchema } from "@altnovatrail/contracts/novatrail/eval/v1/sample_pb.js";
 import type * as open from "@altnovatrail/spec/formatv0/open";
@@ -15,36 +14,22 @@ import { FORMAT } from "../core/manifest.js";
 import { SHEET_KIND } from "../core/task.js";
 
 /**
- * The versions of the module format of the release files the samples read — tutor's file of open
- * tasks, module-kit's open views and a module's package: the element's, and 0.6 before it while the
- * copies in tasks/ are of releases of 0.6 (Д28 in run/DEBT.md). A module of 0.6 moved to 0.11 keeps
- * its open view, by the format's rule on moving a module, so its tasks' digests are the same in
- * either; the element itself reads its own version alone.
+ * The versions of the module format of the release files the samples read — module-kit's open views
+ * and a module's package: the element's, and 0.10 before it while the copies in tasks/ are of a
+ * release of 0.10 (Д28 in run/DEBT.md). A module of 0.10 moved to 0.11 keeps its open view, by the
+ * format's rule on moving a module, so its tasks' digests are the same in either; the element
+ * itself reads its own version alone.
  */
-export const RELEASE_FORMATS: readonly string[] = Object.freeze(["0.6", FORMAT]);
+export const RELEASE_FORMATS: readonly string[] = Object.freeze(["0.10", FORMAT]);
 
 /** The versions of RELEASE_FORMATS, as a refusal names them. */
 const FORMATS_SAID = `${RELEASE_FORMATS.join(" or ")}, the versions the samples read`;
 
-/**
- * The file of open tasks the synthetic samples answer: tutor's release, the file's name in it and
- * in tasks/, and the SHA-256 of its bytes, which release-verify accepted. A new release of tutor
- * comes in by raising the three and the file together.
- */
-export const TUTOR_FILE = Object.freeze({
-  tag: "v0.1.71",
-  name: "tutor_v0.1.71_open-tasks.json",
-  sha256: "95349934999387a2dcaf5e348f26c2c81a97ea46d3048aa2f02a68e20328000e",
-});
-
-/** A task of the file, as a sample takes it. */
+/** A task, as a sample takes it. */
 export interface OpenTask {
   /** The sample's reference to it. */
   readonly reference: MessageInitShape<typeof TaskReferenceSchema>;
 }
-
-/** The canvas kind of the versions of the format before 0.11 that 0.11 has no more. */
-const RETIRED_KIND = "workbook";
 
 /** A task of a file, as far as the samples read it. */
 interface FileTask {
@@ -52,77 +37,25 @@ interface FileTask {
   readonly canvas?: { readonly kind?: unknown };
 }
 
-/** The tasks of the file on a sheet, bank by bank, by ID in the file's order. */
-export type OpenTasks = ReadonlyMap<string, ReadonlyMap<string, OpenTask>>;
-
 /**
- * The tasks of a file of open tasks of tutor, given as its parsed JSON, of the release `tag`, with
- * the SHA-256 of its bytes in hexadecimal. `sha256` gives that of a text's UTF-8 bytes: the
- * caller's, as the DOM-free part has no hash of its own. A file of another format, of tasks of a
- * version of the module format the samples do not read, RELEASE_FORMATS, or a task on a canvas of
- * another kind than a sheet, is a TypeError, but for one of the retired kind, which is left out,
- * and a bank of such tasks alone with them.
- */
-export function openTasksOf(
-  file: unknown,
-  tag: string,
-  fileSha256: string,
-  sha256: (text: string) => string,
-): OpenTasks {
-  const { format, version, module_format_version, banks } = file as {
-    readonly format?: unknown;
-    readonly version?: unknown;
-    readonly module_format_version?: unknown;
-    readonly banks?: unknown;
-  };
-  if (format !== "tutor-open-tasks" || version !== 0 || !Array.isArray(banks)) {
-    throw new TypeError("a file of open tasks is tutor-open-tasks of the version 0, with banks");
-  }
-  if (!RELEASE_FORMATS.includes(module_format_version as string)) {
-    throw new TypeError(`a file of open tasks is of the module format ${FORMATS_SAID}`);
-  }
-  const tasks = new Map<string, ReadonlyMap<string, OpenTask>>();
-  const seen = new Set<string>();
-  for (const { bank, digest, tasks: given } of banks) {
-    if (typeof bank !== "string" || typeof digest !== "string" || !Array.isArray(given)) {
-      throw new TypeError("a bank has its path, its digest and its tasks");
-    }
-    // A sample names its bank by its path: two of one path would give one's tasks the other's.
-    if (seen.has(bank)) throw new TypeError(`the bank ${bank} is in the file twice`);
-    seen.add(bank);
-    const source = { tag, fileDigest: `sha256:${fileSha256}`, bank, bankDigest: digest };
-    const open = new Map<string, OpenTask>();
-    for (const task of given as readonly FileTask[]) {
-      if (typeof task.id !== "string") throw new TypeError(`a task of ${bank} has no ID`);
-      if (task.canvas?.kind === RETIRED_KIND) continue;
-      if (open.has(task.id)) throw new TypeError(`the task ${task.id} of ${bank} is there twice`);
-      openOf(task, TASK, `${bank} ${task.id}:`, "refuse");
-      onSheet(task, `${bank} ${task.id}`);
-      open.set(task.id, {
-        reference: {
-          source: { case: "tutor", value: source },
-          task: task.id,
-          openViewDigest: `sha256:${sha256(canonicalText(task))}`,
-        },
-      });
-    }
-    if (open.size > 0) tasks.set(bank, open);
-  }
-  return tasks;
-}
-
-/**
- * The open views of tasks of modules the samples page carries: what module-kit open
- * wrote of a release of modules, with the seeds of the templates' instances, as a copy in
- * tasks/modules-<tag>/ that ci-licenses holds to what module-kit writes anew, and the SHA-256 of
- * its open-views.json. A new release of modules or new seeds come in by raising these, the
- * justfile's and the copy together.
+ * The open views of tasks of modules the samples page carries and the synthetic samples answer:
+ * what module-kit open wrote of a release of modules, with the seeds of the templates' instances,
+ * as a copy in tasks/modules-<tag>/ that ci-licenses holds to what module-kit writes anew, and the
+ * SHA-256 of its open-views.json. A new release of modules or new seeds come in by raising these,
+ * the justfile's and the copy together.
  */
 export const MODULES_FILE = Object.freeze({
-  tag: "v0.2.23",
+  tag: "v0.6.1",
   seeds: Object.freeze(["1", "2", "3", "4", "5"]),
-  sha256: "05a78967b4cf80bed67c1c70bd850ac376b93026e90752ce0345fe1aaf91c8c7",
+  sha256: "47e44ff6aaa88f45386f775e47850d9731d75ebfedc2b7c3869f402edfd0907d",
 });
+
+/**
+ * The module of the open views whose tasks the measurement, a child's session and the synthetic
+ * samples take: sheets of one answer slot anywhere, without a picture, in several forms of a
+ * solution. An eval set takes any module's.
+ */
+export const MEASURED_MODULE = "novatrail/check-board";
 
 /** A module of the open views: its ID, version and manifest's open view, and its tasks. */
 export interface ModuleViews {
@@ -143,7 +76,7 @@ const SEED = /^(0|[1-9]\d*)$/;
 /**
  * The tasks of modules of the open views module-kit open wrote, given as the text of its
  * open-views.json. Each task holds the fields of the open view alone, or the file is
- * refused, as tutor's is, and its digest has to be the one the open view's canonical text gives: so
+ * refused, and its digest has to be the one the open view's canonical text gives: so
  * a sample's digest is module-kit's, which modules' eval-match holds it to. The
  * source of a sample is the release of modules that published the package, whose index holds it
  * (ModuleSource of the contracts), and a template's instance names its seed. A file of another
@@ -200,7 +133,7 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
     return {
       module,
       version,
-      // The element reads its own version of the format alone, and a module of 0.6 moved to it
+      // The element reads its own version of the format alone, and a module of 0.10 moved to it
       // changes nothing but the version: the page gives it the manifest as moved.
       manifest: { ...(manifest as Record<string, unknown>), module_format_version: FORMAT },
       tasks: tasks.map((entry: Record<string, unknown>) => {
@@ -230,6 +163,14 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
       }),
     };
   });
+}
+
+/** The tasks of the module the measurement takes, of the modules of the open views, in their order.
+ * Open views without it are a TypeError: a synthetic sample would have no task. */
+export function measuredTasksOf(modules: readonly ModuleViews[]): readonly OpenTask[] {
+  const measured = modules.find(({ module }) => module === MEASURED_MODULE);
+  if (measured === undefined) throw new TypeError(`the open views have no ${MEASURED_MODULE}`);
+  return measured.tasks.map(({ open }) => open);
 }
 
 /** A digest as the module format writes it: `sha256:` and 64 lowercase hexadecimal digits. */

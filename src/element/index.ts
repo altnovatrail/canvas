@@ -210,7 +210,7 @@ import {
   type TapMark,
   Work,
 } from "../core/work.js";
-import { ZOOM_MIN, ZOOM_STEP } from "../core/zoom.js";
+import { quarterBelow, ZOOM_MIN } from "../core/zoom.js";
 import { SVG, write } from "./attributes.js";
 import { Flash } from "./flash.js";
 import { knows, labelsFor, say } from "./labels.js";
@@ -1696,6 +1696,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * it or the work, or the options open.
    */
   #placing = false;
+  /** The picture whose paper the element has laid at the start: none before a view to lay it in. */
+  #laidBy: Blob | undefined;
   /** The options of a task of a module, as checked, the one the consumer chose, and the verdicts. */
   #options: readonly string[] | undefined;
   #chosen: number | undefined;
@@ -1708,6 +1710,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** The layer the stroke under way is written on, and the erasing under way erases. */
   #writeOn: "tracing" | undefined;
   #eraseOn: "tracing" | "sheet" | undefined;
+  /**
+   * The steps moved on before their pictures were read, on this work, whose strokes are still to
+   * leave, for the learner's next acts came first: the next step moved on takes them off.
+   */
+  #late: { readonly work: Work; readonly steps: readonly Moved[] } | undefined;
   /** Each stroke of the tracing paper where it lies on the sheet, for the place it was moved to. */
   #placed = new WeakMap<
     Stroke,
@@ -2347,6 +2354,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     // a module's or a lesson's paper is opaque whatever its state says.
     this.#tracing = tracingState(TRACING_START.at, TRACING_START.hidden, 1, source === "photo");
     this.#placing = true;
+    this.#laidBy = undefined;
     this.#reading = undefined;
     this.#tracingPaper.reading = undefined;
     this.#tracingPaper.show(statement, () => this.#sized());
@@ -2603,28 +2611,53 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       );
     }
     const work = this.#work;
-    let off: number[] = [];
-    let kept: string[] = [];
-    // While the picture is still read no word is known: the marks of the program are fixed alone.
-    if (this.#tracingPaper.pictured && this.#words.length > 0) {
-      const places = this.#wordPlaces();
-      const traced = work.strokes
-        .filter(({ id }) => work.onTracing(id))
-        .map(({ id, points }) => ({ id, points: points.map(({ x, y }) => [x, y] as const) }));
-      const marked = new Set(
-        readMarks(
-          places,
-          traced.map(({ points }) => points),
-        ),
-      );
-      off = traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id);
-      kept = words.filter((word) => marked.has(word));
-    }
-    if (!work.keep(off, kept, performance.now(), this.#ownRuns())) return false;
+    const late = this.#late?.work === work ? this.#late.steps : [];
+    this.#late = undefined;
+    // While the picture is still read no word's place is known: the marks of the program are fixed
+    // alone, and the strokes leave once it is read.
+    const known = this.#tracingPaper.pictured;
+    const leaving = late.map((step) => leavingOf(work, step));
+    if (known) leaving.push(leavingOf(work, { words, places: this.#wordPlaces() }));
+    const done = this.#moveOn(leaving, this.#ownRuns());
+    if (!known && this.#words.length > 0) this.#keepOnceRead([...words]);
+    return done;
+  }
+
+  /** A step moves on: strokes leave, words stay lit, and the program's marks are fixed. */
+  #moveOn(leaving: readonly Leaving[], joined: readonly (readonly string[])[] = []): boolean {
+    const off = leaving.flatMap((each) => each.off);
+    const kept = leaving.flatMap((each) => each.kept);
+    if (!this.#work.keep(off, kept, performance.now(), joined)) return false;
     this.#rightNow = false;
     this.#endDrawing();
     this.#changed();
     return true;
+  }
+
+  /**
+   * The rest of `keepStep` of a step whose picture is still read, once it is: its strokes on its
+   * statement leave, by its own words though the paper has moved on to another step's. It lands
+   * only while the learner did nothing after the step: it would take the undo of their next act
+   * away, and fix a mark the next step may still take off. After one, the next step moved on does
+   * it, by the strokes as they are by then.
+   */
+  #keepOnceRead(words: readonly string[]): void {
+    const work = this.#work;
+    const statement = this.#words;
+    const strokes = new Set(work.strokes.map(({ id }) => id));
+    const acts = actsOf(work);
+    void this.#tracingPaper.read.then(({ unit }) => {
+      if (this.#work !== work || !this.isConnected || this.#paper?.source !== "lesson") return;
+      const step = { words, places: wordsAt(statement, unit), strokes };
+      if (actsOf(work) === acts && this.#writer() === undefined) {
+        this.#moveOn([leavingOf(work, step)]);
+      } else {
+        this.#late = {
+          work,
+          steps: [...(this.#late?.work === work ? this.#late.steps : []), step],
+        };
+      }
+    });
   }
 
   /** Sends a step's hint and outlines the parts it shows: see the contract. */
@@ -2650,11 +2683,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /** The statement's words in the paper's units, from its picture's pixels. */
   #wordPlaces(): Word[] {
-    const unit = this.#tracingPaper.unit;
-    return this.#words.map(({ id, box }) => ({
-      id,
-      box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
-    }));
+    return wordsAt(this.#words, this.#tracingPaper.unit);
   }
 
   /**
@@ -5401,7 +5430,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    */
   #reach(): Size {
     if (this.#example !== undefined) return SHEET;
-    const quarter = Math.max(ZOOM_MIN, Math.floor(this.#zoom / ZOOM_STEP + 1e-6) * ZOOM_STEP);
+    const quarter = Math.max(ZOOM_MIN, quarterBelow(this.#zoom));
     const k = fitScale(innerWidth) * Math.min(1, quarter);
     return extentOf(this.#inkReach(), { width: innerWidth / k, height: (2 * innerHeight) / k });
   }
@@ -5460,9 +5489,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (!PEN_MODE.writing) PAGE_ZOOM.step(larger);
   }
 
-  /** Two fingers pinched by `ratio` about `x` and `y` on the screen: the page's zoom goes by it. */
+  /**
+   * Two fingers pinched by `ratio` about `x` and `y` on the screen: the page's zoom goes by it, but
+   * not while a pointer writes or erases on another sheet of the page, as with the buttons.
+   */
   #pinch(ratio: number, x: number, y: number): void {
-    if (this.#example !== undefined) return;
+    if (this.#example !== undefined || PEN_MODE.writing) return;
     this.#anchor = { x, y };
     try {
       PAGE_ZOOM.set(PAGE_ZOOM.value * ratio);
@@ -5797,11 +5829,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#drawProgram();
     if (this.#placing && this.#tracingPaper.opened) this.#placing = false;
     if (this.#placing) {
-      this.#placeAtStart();
+      this.#layAtStart();
       this.#request();
       return;
     }
-    if (this.#tracingPaper.takeOpening() && this.#fitOpened()) {
+    const opening = this.#tracingPaper.takeOpening();
+    if (opening !== undefined && this.#fitOpened(opening === "pressed")) {
       this.#request();
       return;
     }
@@ -5820,13 +5853,21 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#request();
   }
 
+  /** The paper at the start's place, or in sight as it lies under the eyes that read on down it. */
+  #layAtStart(): void {
+    if (this.#scrolledInto()) this.#keepInSight();
+    else this.#placeAtStart();
+  }
+
   /**
    * A new task's tracing paper where the element puts it: at the top right of the sheet in sight —
    * in the element's container and in the window both —, below the consumer's band over the top, so
    * that its grip and sign stand clear of it, right of the bar of tools and above the consumer's bars
    * at the bottom; at its own size on the screen, a CSS pixel a unit — past scale 1 where the sheet
    * is shown smaller than its units, so that a phone's paper reads as a tablet's, and under it where
-   * the sheet is zoomed in —, or as much smaller as fits it whole there, down to the least scale.
+   * the sheet is zoomed in —, or as much smaller as fits it whole there, down to the least scale,
+   * but with its statement's words no smaller than a child reads: a paper too tall for that runs on
+   * below the room, and the learner scrolls to its rest.
    * With no view yet it keeps the rule's place. Whoever listens hears of it: the place hangs on the
    * window, and a task opened again on another must lie where its sheet's strokes were written
    * beside it.
@@ -5835,12 +5876,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const state = this.#tracing;
     const screen = this.#view();
     if (state === undefined || screen === undefined) return;
+    this.#laidBy = this.#paper?.statement;
     const { k } = screen;
     const { width, height } = this.#tracingPaper.size;
     const { left, right, top, bottom } = this.#room(screen);
     const fits = Math.min(1 / k, (right - left) / (width * k), (bottom - top) / (height * k));
     // Down to the hundredth a scale is kept in, so that the paper fits rather than overflows by one.
-    const scale = tracingScaleOf(Math.floor(fits * 100) / 100);
+    const scale = Math.max(
+      tracingScaleOf(Math.floor(fits * 100) / 100),
+      this.#leastScale(k, right - left),
+    );
     const size = scaled(this.#tracingPaper.size, scale);
     const at = keptOn(
       [screen.vx + (right - screen.left) / k - size.width, screen.vy + (top - screen.top) / k],
@@ -5853,6 +5898,17 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#replace();
     this.#regrow();
     this.#tellTracing();
+  }
+
+  /**
+   * The least scale the element lays the tracing paper at, `k` CSS pixels a unit of the sheet, in a
+   * room `across` CSS pixels wide: its statement's words large enough to read, yet the paper no
+   * wider than the room, for a line that runs past the screen reads worse than small letters.
+   */
+  #leastScale(k: number, across: number): number {
+    const words = Math.ceil(this.#tracingPaper.readable(k) * 100) / 100;
+    const wide = Math.floor((across / (this.#tracingPaper.size.width * k)) * 100) / 100;
+    return tracingScaleOf(Math.min(words, wide));
   }
 
   /**
@@ -5897,21 +5953,31 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * The options just opened grew the tracing paper down past the room's bottom: it scales down
    * about its top right corner, as much as brings its bottom back into the room, down to the least
-   * scale, so that the options the learner asked for are in sight above the consumer's bars. A
-   * paper whose top is already out of the room stays. Whoever listens hears of it. Whether it
-   * moved.
+   * scale and to words that read. A paper whose top is already out of the room stays. Options the
+   * learner asked for that lie below the room still, `pressed`, come into sight above the
+   * consumer's bars by a scroll; those that open as the paper comes leave the statement's first
+   * words in sight. Whoever listens hears of it. Whether the paper moved.
    */
-  #fitOpened(): boolean {
+  #fitOpened(pressed: boolean): boolean {
+    const smaller = this.#shrinkOpened();
+    if (pressed) this.#scrollToOptions();
+    return smaller;
+  }
+
+  #shrinkOpened(): boolean {
     const state = this.#tracing;
     const screen = this.#view();
     if (state === undefined || state.hidden || screen === undefined) return false;
     const { k } = screen;
-    const { top, bottom } = this.#room(screen);
+    const { left, right, top, bottom } = this.#room(screen);
     const scale = scaleIn(state);
     const { width, height } = this.#tracingPaper.size;
     const from = screen.top + (state.at[1] - screen.vy) * k;
     if (from < top - 1 || from >= bottom || from + height * scale * k <= bottom) return false;
-    const smaller = tracingScaleOf(Math.floor(((bottom - from) / (height * k)) * 100) / 100);
+    const smaller = Math.max(
+      tracingScaleOf(Math.floor(((bottom - from) / (height * k)) * 100) / 100),
+      this.#leastScale(k, right - left),
+    );
     if (smaller >= scale) return false;
     const at: [number, number] = [state.at[0] + width * (scale - smaller), state.at[1]];
     const next = tracingState(at, state.hidden, smaller, state.opaque === true);
@@ -5920,6 +5986,38 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#regrow();
     this.#tellTracing();
     return true;
+  }
+
+  /**
+   * What scrolls the sheet — its own container, or the page or what else holds an element as tall
+   * as its sheet — scrolls down till the options at the tracing paper's bottom are in the room, or
+   * as much of them from their top as it holds; not under a pointer that writes.
+   */
+  #scrollToOptions(): void {
+    if (PEN_MODE.writing) return;
+    // One that comes to its end hands the rest on to the next.
+    for (let over = this.#optionsBelow(); over >= 1; ) {
+      this.#scroll(0, -over, true);
+      this.#flush();
+      this.#scrolled();
+      const left = this.#optionsBelow();
+      if (left >= over) break;
+      over = left;
+    }
+    this.#latch = undefined;
+  }
+
+  /** How far the tracing paper's options lie below the room, CSS px of the screen: 0 in it. */
+  #optionsBelow(): number {
+    const state = this.#tracing;
+    const screen = this.#view();
+    if (state === undefined || state.hidden || screen === undefined) return 0;
+    const { k } = screen;
+    const room = this.#room(screen);
+    const by = scaleIn(state) * k;
+    const foot = screen.top + (state.at[1] - screen.vy) * k + this.#tracingPaper.size.height * by;
+    const head = foot - this.#tracingPaper.offered * by;
+    return Math.max(0, Math.min(foot - room.bottom, head - room.top));
   }
 
   /**
@@ -5947,9 +6045,25 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (!this.#behind || state === undefined || state.hidden) return;
     if (!this.#tracingPaper.ready || this.#touched()) return;
     this.#behind = false;
-    if (this.#placing) this.#placeAtStart();
+    if (this.#placing) this.#layAtStart();
     else this.#keepInSight();
     this.#request();
+  }
+
+  /**
+   * Whether the learner scrolled down a tracing paper taller than its room: laid at the start's
+   * place again, it would leap back to its first words from under the eyes that read on. One not
+   * laid there yet by the picture it shows, as a new step's, comes with its first words.
+   */
+  #scrolledInto(): boolean {
+    const state = this.#tracing;
+    const screen = this.#view();
+    if (state === undefined || screen === undefined) return false;
+    if (this.#laidBy === undefined || this.#laidBy !== this.#paper?.statement) return false;
+    const { top, bottom } = this.#room(screen);
+    const from = screen.top + (state.at[1] - screen.vy) * screen.k;
+    const tall = this.#tracingPaper.size.height * scaleIn(state) * screen.k;
+    return from < top - 1 && tall > bottom - top;
   }
 
   /** Whether a pointer holds the tracing paper, or moves, scales, writes or erases on it now. */
@@ -5964,9 +6078,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The tracing paper past its room comes back in by the least move, at its scale; smaller about
-   * its top right corner only if it does not fit so, as much as fits, down to the least scale; and
-   * one larger than the room even then lies at the room's top and left, where its grip and its
-   * statement's first words are. A paper wholly in the room stays, and so does one wholly above or
+   * its top right corner only if it does not fit so, as much as fits, down to the least scale and
+   * to words that read; and one larger than the room even then lies at the room's left, and at its
+   * top, where its grip and its statement's first words are, or as far up as the learner scrolled
+   * it, while it fills the room. A paper wholly in the room stays, and so does one wholly above or
    * below the sheet in sight: the learner scrolled away from it, to write, and it would come over
    * the strokes there. Whoever listens hears of it, as of any place the element gives the paper.
    */
@@ -5995,12 +6110,22 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       (room.right - room.left) / (width * k),
       (room.bottom - room.top) / (height * k),
     );
-    const smaller = Math.min(scale, tracingScaleOf(Math.floor(fits * 100) / 100));
+    const smaller = Math.min(
+      scale,
+      Math.max(
+        tracingScaleOf(Math.floor(fits * 100) / 100),
+        this.#leastScale(k, room.right - room.left),
+      ),
+    );
     const across = width * smaller * k;
     const down = height * smaller * k;
     const right = left + width * scale * k;
     const x = Math.max(room.left, Math.min(right - across, room.right - across));
-    const y = Math.max(room.top, Math.min(top, room.bottom - down));
+    const y =
+      down > room.bottom - room.top
+        ? Math.max(room.bottom - down, Math.min(top, room.top))
+        : Math.max(room.top, Math.min(top, room.bottom - down));
+    if (smaller === scale && Math.abs(x - left) <= 1 && Math.abs(y - top) <= 1) return;
     const at = keptOn(
       [screen.vx + (x - screen.left) / k, screen.vy + (y - screen.top) / k],
       scaled(this.#tracingPaper.size, smaller),
@@ -7068,7 +7193,56 @@ function scaleOf(element: Element, box?: DOMRect, axis: Axis = "y"): number {
   return (axis === "y" ? shown.height : shown.width) / laid;
 }
 
-/** Whether two paintings show their layers the same way: all but which strokes they hold. */
+/**
+ * A step of a lesson moved on: the words it keeps lit where marked, its statement's words where
+ * they stand, and the strokes that were on the sheet then, by their IDs, or every one there is.
+ */
+interface Moved {
+  readonly words: readonly string[];
+  readonly places: readonly Word[];
+  readonly strokes?: ReadonlySet<number>;
+}
+
+/** What leaves the paper as a step moves on, and the words that stay lit. */
+interface Leaving {
+  readonly off: readonly number[];
+  readonly kept: readonly string[];
+}
+
+/**
+ * What leaves the tracing paper of a step of a lesson as it moves on: of its strokes, however cut,
+ * moved or redone since, those on its statement's words; and which of its words they mark.
+ */
+function leavingOf(work: Work, { words, places, strokes }: Moved): Leaving {
+  if (places.length === 0) return { off: [], kept: [] };
+  const traced = work.strokes
+    .filter(({ id }) => work.onTracing(id) && (strokes === undefined || work.cameOf(id, strokes)))
+    .map(({ id, points }) => ({ id, points: points.map(({ x, y }) => [x, y] as const) }));
+  const marked = new Set(
+    readMarks(
+      places,
+      traced.map(({ points }) => points),
+    ),
+  );
+  return {
+    off: traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id),
+    kept: words.filter((word) => marked.has(word)),
+  };
+}
+
+/** How many acts the history holds beside the steps moved on: the learner's, and the marks. */
+function actsOf(work: Work): number {
+  return work.history.filter(({ kind }) => kind !== "keep").length;
+}
+
+/** The words of a statement in the paper's units, `unit` of them a pixel of its picture. */
+function wordsAt(words: readonly StatementWord[], unit: number): Word[] {
+  return words.map(({ id, box }) => ({
+    id,
+    box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
+  }));
+}
+
 /** Whether two lists of a statement's words are the same words in the same boxes. */
 function sameWords(a: readonly StatementWord[], b: readonly StatementWord[]): boolean {
   return (
@@ -7087,6 +7261,7 @@ function sameWords(a: readonly StatementWord[], b: readonly StatementWord[]): bo
   );
 }
 
+/** Whether two paintings show their layers the same way: all but which strokes they hold. */
 function sameView(a: Painted, b: Painted): boolean {
   return (
     a.layers === b.layers &&

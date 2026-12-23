@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "vitest";
+import { budget } from "../core/budget.fixture.js";
 import type { View } from "../core/screen.js";
 import type { NovatrailCanvas } from "./index.js";
 import { at, level, settle } from "./pointer.fixture.js";
@@ -92,7 +93,9 @@ test("a stroke under way paints its rectangle alone, with its buffer beside the 
   expect(scrolled.last?.area).toBe(1);
 });
 
-test("paintStats keeps the times of the last 120 frames", async () => {
+test("paintStats keeps the times of the last 120 frames", {
+  timeout: budget(2649),
+}, async () => {
   const { element, canvas, viewport, view } = await sheet(300, 200);
   level(canvas, view(), 100, 100, 900);
   await settle();

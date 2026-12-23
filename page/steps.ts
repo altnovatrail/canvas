@@ -1,6 +1,5 @@
-// The steps before writing on the samples page: which purposes the build's
-// sets of texts and its tasks open — a child's session among them — and why the others are
-// closed, the statements each asks for, the writer's code the person types, and what the start
+// The steps before writing on the samples page: which purposes the build's sets of texts open — a
+// child's session among them — and why the others are closed, the statements each asks for, the writer's code the person types, and what the start
 // still lacks. No DOM: page/main.ts shows what this decides, and every word is
 // page/texts.ts's or a set's.
 
@@ -19,20 +18,20 @@ export interface Offered {
   readonly note?: string;
 }
 
-/** The purposes under a build's texts, for a build with or without tasks of modules, a child's
- * session last. Each opens with a current set of its own: the author approves the
- * adults' and a child's consent apart, and one with none is closed. The eval set opens only
- * where the build has tasks of modules too: a module's eval set takes samples of its own module's
- * tasks alone, and a sample of a task of tutor would be refused there. */
-export function purposes(texts: PageTexts, moduleTasks: boolean): Offered[] {
+/** The purposes under a build's texts, a child's session last. Each opens with a current set of its
+ * own: the author approves the adults' and a child's consent apart, and one with none is closed. A
+ * child's session, open, says it is of the latest release alone: a page never goes to the network,
+ * so it is the adult who sees whether it is. */
+export function purposes(texts: PageTexts): Offered[] {
   const closed = (key: PurposeKey, note: string): Offered => ({ key, open: false, note });
-  let evalSet: Offered = { key: "evalSet", open: true };
-  if (texts.evalSet === undefined) evalSet = closed("evalSet", PURPOSE_NOTES.evalSetNoSet);
-  else if (!moduleTasks) evalSet = closed("evalSet", PURPOSE_NOTES.evalSetNoModule);
+  const evalSet: Offered =
+    texts.evalSet === undefined
+      ? closed("evalSet", PURPOSE_NOTES.evalSetNoSet)
+      : { key: "evalSet", open: true };
   const child: Offered =
     texts.child === undefined
       ? closed("child", PURPOSE_NOTES.childNoSet)
-      : { key: "child", open: true };
+      : { key: "child", open: true, note: PURPOSE_NOTES.childLatest };
   const measurement: Offered =
     texts.measurement === undefined
       ? closed("measurement", PURPOSE_NOTES.measurementNoSet)
@@ -93,11 +92,10 @@ export interface Start {
   readonly agreed: readonly boolean[];
 }
 
-/** What the start still lacks before writing, in a build with or without tasks of modules; none
- * when the person may begin. */
-export function lacks(texts: PageTexts, moduleTasks: boolean, start: Start): string[] {
+/** What the start still lacks before writing; none when the person may begin. */
+export function lacks(texts: PageTexts, start: Start): string[] {
   const found: string[] = [];
-  const open = purposes(texts, moduleTasks).find(({ key }) => key === start.purpose)?.open ?? false;
+  const open = purposes(texts).find(({ key }) => key === start.purpose)?.open ?? false;
   if (!start.purpose || !open) return [START_LACKS.purpose];
   if (start.purpose === "child" && start.way === "new") {
     // A new code goes into the form first: a session begins with the code of a form accepted.

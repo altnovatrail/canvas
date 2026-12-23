@@ -49,6 +49,34 @@ test("a power raises the atom before it: a number, a letter, a bracket or a frac
   expect(piecesOf("^2")).toEqual([{ kind: "power", base: [], exponent: [text("2")] }]);
 });
 
+test("a power raises the whole of a group before it, and a group no power follows stands in the line", () => {
+  expect(piecesOf("5 + {2x}^{3}")).toEqual([
+    text("5 + "),
+    { kind: "power", base: [text("2x")], exponent: [text("3")] },
+  ]);
+  expect(piecesOf("{a + b}^2 = 1")).toEqual([
+    { kind: "power", base: [text("a + b")], exponent: [text("2")] },
+    text(" = 1"),
+  ]);
+  expect(piecesOf("{2x}3^2")).toEqual([
+    text("2x"),
+    { kind: "power", base: [text("3")], exponent: [text("2")] },
+  ]);
+});
+
+test("a command of a name every object has is shown as written, as any other the drawing knows not", () => {
+  for (const name of ["toString", "constructor", "valueOf"]) {
+    expect(piecesOf(`a \\${name} b`)).toEqual([text(`a \\${name} b`)]);
+  }
+});
+
+test("a command's argument with no braces is one character, one of two code units too", () => {
+  expect(piecesOf("2^𝑛 + 1")).toEqual([
+    { kind: "power", base: [text("2")], exponent: [text("𝑛")] },
+    text(" + 1"),
+  ]);
+});
+
 test("a number a power raises keeps one decimal mark, and a long one is read in linear time", () => {
   expect(piecesOf("1,5^2")).toEqual([
     { kind: "power", base: [text("1,5")], exponent: [text("2")] },

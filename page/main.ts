@@ -1,8 +1,8 @@
 // The samples page: a build of its own of the element <novatrail-canvas>, one HTML
 // file that opens from a file on the device and goes to no network.
-// scripts/page.ts builds it and puts the tasks in: every task of tutor's file of open tasks in
-// tasks/, bank by bank, with its open view and the sample's reference to it, worked out at
-// the build. The page takes the element as a consumer does, through its properties and
+// scripts/page.ts builds it and puts the tasks in: the sheets of the release of modules whose open
+// views tasks/ holds, module by module, each with its open view and the sample's reference to it,
+// worked out at the build. The page takes the element as a consumer does, through its properties and
 // events, and saves a sample as a file on the device.
 //
 // First the start: the purpose — the measurement, or a module's eval set — as the sets of
@@ -37,7 +37,7 @@ import {
   type Task,
 } from "../src/element/index.js";
 import { personId, readSample, sampleOf, sampleText, writerCode } from "../src/eval/sample.js";
-import type { OpenTask } from "../src/eval/tasks.js";
+import { MEASURED_MODULE, type OpenTask } from "../src/eval/tasks.js";
 import {
   changed,
   type Group,
@@ -66,13 +66,12 @@ import {
 } from "./steps.js";
 import { LANG, OPEN, TEMPLATE, TEXTS } from "./texts.js";
 
-/** A task the build put in: its bank, its open view, and the sample's view of it. */
+/** A task the build put in: its module, its open view, and the sample's view of it. */
 interface PageTask {
-  readonly bank: string;
+  /** The module and version whose manifest and media the task takes, "<ID> <version>". */
+  readonly module: string;
   readonly task: Task;
   readonly open: OpenTask;
-  /** The module and version whose manifest and media the task takes, "<ID> <version>". */
-  readonly module?: string;
 }
 
 /** What the build has of a module: its manifest's open view, and its media by path, each its type
@@ -98,9 +97,9 @@ function versionFor(purpose: PurposeKey): string {
   if (version === undefined) throw new TypeError(`the build has no texts for ${purpose}`);
   return version;
 }
-/** Whether a task of the build is a module's: only an eval set takes it, and only it. */
-const ofModule = ({ open }: PageTask) => open.reference.source?.case === "modules";
-const moduleTasks = data.tasks.some(ofModule);
+/** Whether the measurement and a child's session take a task: one of the module they are of. */
+const measured = ({ open: { reference } }: PageTask) =>
+  reference.source?.case === "modules" && reference.source.value.module === MEASURED_MODULE;
 
 /** An element of the page's template, by its ID. */
 function byId<T extends HTMLElement>(id: string): T {
@@ -265,12 +264,12 @@ function mount(): void {
   // the eraser takes strokes whole.
   element.setAttribute("unstyled", "");
   const { task, module } = chosen();
-  const carried = module === undefined ? undefined : data.modules[module];
-  // A module's manifest gives the height of its digits; tutor's file has none.
+  const carried = data.modules[module];
+  // A module's manifest gives the height of its digits.
   if (carried) element.manifest = carried.manifest;
   element.task = task;
-  // A module's task takes the files of its media the build carries; tutor's tasks have none, and a
-  // file the build lacks is a page's mistake to see.
+  // A task takes the files of its module's media the build carries: a file the build lacks is a
+  // page's mistake to see.
   element.media = async (ref: string) => {
     const file = carried && Object.hasOwn(carried.media, ref) ? carried.media[ref] : undefined;
     if (file === undefined) throw new TypeError(`this build has no media ${ref}`);
@@ -603,7 +602,7 @@ function codeChosen(purpose: PurposeKey | undefined): {
  * a closed one shown with why, and not to be chosen. */
 function purposeChoices(): void {
   const session = byId("session");
-  for (const { key, open, note } of purposes(texts, moduleTasks)) {
+  for (const { key, open, note } of purposes(texts)) {
     const fieldset = key === "child" ? session : byId("purpose");
     const label = make("label");
     const radio = make("input", "", { type: "radio", name: "purpose", value: key });
@@ -684,7 +683,7 @@ function startShown(changedPurpose: boolean): void {
   const agreed = [
     ...byId("statements").querySelectorAll<HTMLInputElement>("input[data-statement]"),
   ].map((tick) => tick.checked);
-  const missing = lacks(texts, moduleTasks, {
+  const missing = lacks(texts, {
     ...(purpose ? { purpose } : {}),
     ...codeChosen(purpose),
     agreed,
@@ -730,11 +729,11 @@ function begin(): void {
   byId("ipad-note").hidden = !child;
   byId("summary").hidden = false;
   byId("work").hidden = false;
-  // An eval set takes the tasks of modules alone, and the measurement and a child's session those
-  // of tutor's file alone: the others leave the picker.
+  // An eval set takes the tasks of any module, and the measurement and a child's session those of
+  // one module alone: the others leave the picker.
   for (const option of [...picker.options]) {
     const task = data.tasks[Number(option.value)];
-    if (!task || ofModule(task) !== (purpose === "evalSet")) option.remove();
+    if (!task || (purpose !== "evalSet" && !measured(task))) option.remove();
   }
   for (const group of picker.querySelectorAll("optgroup")) {
     if (group.children.length === 0) group.remove();
@@ -894,15 +893,14 @@ async function opened(): Promise<void> {
 byId("no-script").remove();
 template();
 words();
-// A group of the picker for each bank and each module, in the build's order; a
-// template's instance is named by its seed.
-const banks = new Map<string, HTMLOptGroupElement>();
-for (const [index, { bank, task, open, module }] of data.tasks.entries()) {
-  let group = banks.get(bank);
+// A group of the picker for each module, in the build's order; a template's instance is named by
+// its seed.
+const groups = new Map<string, HTMLOptGroupElement>();
+for (const [index, { task, open, module }] of data.tasks.entries()) {
+  let group = groups.get(module);
   if (!group) {
-    const label = module === undefined ? TEXTS.bank(bank) : TEXTS.module(module);
-    group = make("optgroup", "", { label });
-    banks.set(bank, group);
+    group = make("optgroup", "", { label: TEXTS.module(module) });
+    groups.set(module, group);
     picker.append(group);
   }
   const { seed } = open.reference;

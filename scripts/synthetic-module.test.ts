@@ -19,7 +19,7 @@ import { readSample } from "../src/eval/sample.ts";
 import { temporary } from "./folders.fixture.ts";
 import { moduleDigests, writeModuleSamples } from "./synthetic-module.ts";
 
-// The samples of a module's eval set, on check-board 0.3.0 from the release of modules the tree
+// The samples of a module's eval set, on check-board 4.0.0 from the release of modules the tree
 // holds, which ci-licenses verifies.
 const PACKAGE = fileURLToPath(MODULE_PACKAGE);
 

@@ -15,10 +15,6 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # fetched on the fly.
 bin := "node_modules/.bin"
 
-# The release of tutor whose file of open tasks, in tasks/, the synthetic samples answer: the tag of
-# TUTOR_FILE in src/eval/tasks.ts, which scripts/synthetic.test.ts holds this to.
-tutor_tag := "v0.1.71"
-
 # The release of spec whose file of the legal texts, in tasks/spec-<tag>/, the samples page takes
 # its sets of texts from: the tag spec/ stands on, and LEGAL_FILE's in scripts/legal.ts, which
 # scripts/legal.test.ts holds this to. ci-licenses verifies the file.
@@ -29,19 +25,18 @@ legal_file := "legal-3.tar.gz"
 # synthetic samples of a module's eval set on: ci-licenses verifies the index, and holds the
 # package's inventory to the index's digest of it, as moduleTasksOf holds server.json to the
 # inventory.
-modules_tag := "v0.2.23"
+modules_tag := "v0.6.1"
 module_id := "novatrail/check-board"
-module_version := "0.3.0"
+module_version := "4.0.0"
 module_package := "tasks/modules-" + modules_tag + "/novatrail-check-board-" + module_version
 
-# The release of modules whose tasks the samples page carries for an eval set, the release of
-# module-kit whose open writes their open views, and the seeds of the templates' instances it
-# writes:
-# the copy in tasks/modules-<tag>/ is what that module-kit wrote of that release with
+# The release of modules whose tasks the samples page carries and the synthetic samples answer, the
+# release of module-kit whose open writes their open views, and the seeds of the templates' instances
+# it writes: the copy in tasks/modules-<tag>/ is what that module-kit wrote of that release with
 # those seeds, which just modules-open writes and ci-licenses holds it to. MODULES_FILE in
 # src/eval/tasks.ts has the tag and the seeds too, and scripts/modules.test.ts holds them to these.
-page_modules_tag := "v0.2.23"
-module_kit_tag := "v0.5.0"
+page_modules_tag := "v0.6.1"
+module_kit_tag := "v0.7.2"
 open_seeds := "1 2 3 4 5"
 
 # Run the five checks CI runs, before a pull request.
@@ -94,12 +89,11 @@ ci-vuln:
 # reachable. Last, fail unless spec's sample-check takes the example sample files, one of each
 # composition, which src/eval/sample.test.ts writes in examples/ and ci-test holds to the code: the
 # eval protocol forbids a check of canvas's own, and this job alone has spec/. The
-# synthetic set too, which no tree holds: tutor's file of open tasks that it answers is verified
-# first, as a file of a release enters NovaTrail, then the set is written into build/synthetic and
-# each of its files checked; so is spec's file of the legal texts, whose sets the
-# samples page carries, and the copy of the open views of modules the page carries is held
-# to what module-kit open writes anew of the release, every file of it verified first, by just
-# modules-open. The samples of a module's eval set too: the index of the release of modules
+# synthetic set too, which no tree holds: the copy of the open views of modules, which it answers
+# and the samples page carries, is held first to what module-kit open writes anew of the release,
+# every file of it verified, by just modules-open, then the set is written into build/synthetic and
+# each of its files checked. spec's file of the legal texts, whose sets the samples page carries,
+# is verified as a file of a release enters NovaTrail. The samples of a module's eval set too: the index of the release of modules
 # whose package of check-board the tree holds is verified, a sample is written of each of its
 # tasks into build/synthetic-module by the generator's file, built as a release carries it, and
 # sample-check holds them, and the example of a module's sheet, as an eval set of its module.
@@ -108,7 +102,6 @@ ci-vuln:
 ci-licenses:
     {{ quote(just_executable()) }} -f spec/justfile licenses-check-repo package-lock.json licenses.json
     {{ quote(just_executable()) }} -f spec/justfile release-verify-npm package-lock.json
-    {{ quote(just_executable()) }} -f spec/justfile release-verify tutor {{ tutor_tag }} tasks/tutor_{{ tutor_tag }}_open-tasks.json
     {{ quote(just_executable()) }} -f spec/justfile release-verify spec {{ spec_tag }} tasks/spec-{{ spec_tag }}/{{ legal_file }}
     {{ quote(just_executable()) }} modules-open check
     {{ quote(just_executable()) }} -f spec/justfile sample-check examples/*.json
@@ -177,7 +170,7 @@ release-files version: build
 # line of the columns' names, as a release's .tsv has them. The folder and the list are the
 # caller's, from where just was run; of what the folder holds, only the files of an older set,
 # synthetic-*.json, go. The code of src/ names its modules by .js, so tsc builds the generator into
-# build/ first, and Node runs that. It reads tutor's file of open tasks from tasks/, which
+# build/ first, and Node runs that. It reads the copy of the open views of modules from tasks/, which
 # ci-licenses verifies, and needs neither spec/ nor git; the network only as npm ci does, when the
 # packages are not installed yet.
 synthetic folder list="": _synthetic-build

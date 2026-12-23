@@ -1,4 +1,4 @@
-// A module's package for the tests: check-board 0.3.0, a copy from the release of modules whose
+// A module's package for the tests: check-board 4.0.0, a copy from the release of modules whose
 // index ci-licenses verifies by release-verify, eleven sheets of one answer slot anywhere; and the
 // same package with its canonical view changed, its inventory naming the view anew, as module-kit
 // build would write it.
@@ -9,8 +9,8 @@ import { canonicalText } from "./tasks.js";
 
 /** The release of modules the tree holds, its tag, the version of its package, as the justfile's
  * modules_tag and module_version name them, and the package of check-board. */
-export const TAG = "v0.2.23";
-export const VERSIONS = Object.freeze({ board: "0.3.0" });
+export const TAG = "v0.6.1";
+export const VERSIONS = Object.freeze({ board: "4.0.0" });
 export const RELEASE = new URL(`../../tasks/modules-${TAG}/`, import.meta.url);
 export const PACKAGE = new URL(`novatrail-check-board-${VERSIONS.board}/`, RELEASE);
 export const INVENTORY = readFileSync(new URL("inventory.json", PACKAGE), "utf8");
@@ -40,19 +40,14 @@ export function repackaged(change: (view: Json) => void, module?: string): [stri
 
 /** The texts of inventory.json and server.json of the package moved to module format 0.11, as
  * module-kit of 0.11 would build it: its inventory and manifest name 0.11, and its canonical view
- * gains a memo, a task on a widget beside the sheets, which the generator draws none of, and a
- * translation into Russian, which the samples pass over: they are drawn in the explanation
- * language. */
+ * gains a memo, with its translation, which the samples pass over, and a task on a widget beside
+ * the sheets, which the generator draws none of. */
 export function movedToEleven(): [string, string] {
   const [inventory, server] = repackaged((view) => {
     (view.manifest as Json).module_format_version = "0.11";
-    ((view.manifest as Json).languages as Json).translations = ["ru"];
-    view.memo = { parts: [{ text: "Count the posts, not the gaps." }] };
-    view.translations = {
-      ru: {
-        manifest: { title: "Альбом" },
-        memo: { parts: [{ text: "Считай столбы, а не промежутки." }] },
-      },
+    view.memo = { parts: [{ text: "Считай столбы, а не промежутки." }] };
+    ((view.translations as Json).en as Json).memo = {
+      parts: [{ text: "Count the posts, not the gaps." }],
     };
     (view.tasks as Json)["on-a-widget"] = {
       ...taskIn(view),

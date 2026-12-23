@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { budget } from "../core/budget.fixture.js";
 import { FORMAT, settingsOf } from "../core/manifest.js";
 import {
   INVENTORY,
@@ -14,118 +15,53 @@ import {
 } from "./packages.fixture.js";
 import {
   canonicalText,
+  MEASURED_MODULE,
   MODULES_FILE,
+  measuredTasksOf,
   moduleTasksOf,
-  type OpenTasks,
-  openTasksOf,
   openViewsOf,
-  TUTOR_FILE,
 } from "./tasks.js";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 /** A digest as the module format writes one: sha256 and 64 hexadecimal digits. */
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
-const bytes = readFileSync(new URL(`../../tasks/${TUTOR_FILE.name}`, import.meta.url));
 
-/** The tasks of the file the tree holds, as the synthetic samples take them. */
-function tasks(): OpenTasks {
-  return openTasksOf(JSON.parse(bytes.toString("utf8")), TUTOR_FILE.tag, TUTOR_FILE.sha256, sha256);
-}
-
-test("the file the tree holds is the one release-verify accepted", () => {
-  expect(createHash("sha256").update(bytes).digest("hex")).toBe(TUTOR_FILE.sha256);
-});
-
-test("a task's reference names the release, the file, the bank and the digest of its open view", () => {
-  const all = tasks();
-  expect([...all.keys()]).toEqual(["eval/bank.json", "eval/free-bank.json", "eval/essays.json"]);
-  const equation = all.get("eval/bank.json")?.get("equation-1");
-  expect(equation?.reference).toEqual({
-    source: {
-      case: "tutor",
-      value: {
-        tag: "v0.1.71",
-        fileDigest: `sha256:${TUTOR_FILE.sha256}`,
-        bank: "eval/bank.json",
-        bankDigest: "sha256:c6f25b486faa79aa344eeb1dee6bd2aae8c069fd670a0d20c3fe929aeb9fdf13",
-      },
-    },
-    task: "equation-1",
-    // The digest spec's example sheet-measurement.json names for the same task of tutor v0.1.1.
-    openViewDigest: "sha256:96d317ad771f0a9478406ae88992f4495c8e1d7665d088f6d54a4b86b3ede0b8",
-  });
-});
-
-test("a task on the canvas the format has no more is passed over, and a bank of such tasks alone with them", () => {
-  const file = JSON.parse(bytes.toString("utf8")) as {
-    banks: { bank: string; tasks: { canvas: { kind: string } }[] }[];
-  };
-  const kinds = file.banks.map(({ bank, tasks }) => [bank, tasks[0]?.canvas.kind]);
-  expect(kinds).toContainEqual(["eval/workbook.json", "workbook"]);
-  expect(tasks().has("eval/workbook.json")).toBe(false);
-});
-
-test("a file of another format, a bank or a task short of what it needs, is refused", () => {
-  const open = (file: unknown) => () => openTasksOf(file, "v0.0.1", "0".repeat(64), sha256);
-  const bank = (tasks: unknown) => ({
-    format: "tutor-open-tasks",
-    version: 0,
-    module_format_version: FORMAT,
-    banks: [{ bank: "b.json", digest: "sha256:0", tasks }],
-  });
-  expect(open({ format: "tutor-open-tasks", version: 1, banks: [] })).toThrow(TypeError);
-  // Of a version of the module format the samples read, and no other.
-  for (const other of ["0.5", "0.9", "0.10", undefined, 0.1, ["0.11"]]) {
-    expect(open({ ...bank([]), module_format_version: other })).toThrow(
-      "module format 0.6 or 0.11, the versions the samples read",
-    );
-  }
-  for (const read of ["0.6", "0.11"]) {
-    expect(open({ ...bank([]), module_format_version: read })()).toEqual(new Map());
-  }
-  expect(open({ ...bank([]), banks: [{ bank: "b.json" }] })).toThrow(TypeError);
-  const twice = { bank: "b.json", digest: "sha256:0", tasks: [] };
-  expect(open({ ...bank([]), banks: [twice, twice] })).toThrow("b.json is in the file twice");
-  expect(open(bank([{ canvas: { kind: "handwriting_sheet" } }]))).toThrow("no ID");
-  expect(open(bank([{ id: "t", canvas: { kind: "text" } }]))).toThrow("is not on a sheet");
-  expect(open(bank([{ id: "t" }]))).toThrow("is not on a sheet");
-  const sheet = { id: "t", canvas: { kind: "handwriting_sheet" } };
-  expect(open(bank([sheet, sheet]))).toThrow("the task t of b.json is there twice");
-  expect(open(bank([]))()).toEqual(new Map());
-});
+/** The copy of the open views of modules the samples page carries. */
+const views = readFileSync(
+  new URL(`../../tasks/modules-${MODULES_FILE.tag}/open-views.json`, import.meta.url),
+);
 
 /** A place in JSON: the names and indexes that lead to it. */
 type Place = readonly (string | number)[];
 
-/** The file the tree holds, its first task given each value at its place in it. */
-function changed(...changes: readonly (readonly [Place, unknown])[]): unknown {
-  const file = JSON.parse(bytes.toString("utf8"));
+/** The text of the copy, its first task given each value at its place in it, and its digest the one
+ * the task has then. */
+function changed(...changes: readonly (readonly [Place, unknown])[]): string {
+  const file = JSON.parse(views.toString("utf8"));
+  const [entry] = file.modules[0].tasks;
   for (const [place, value] of changes) {
     const parent = place
       .slice(0, -1)
-      .reduce(
-        (at: Record<string | number, unknown>, step) => at[step] as typeof at,
-        file.banks[0].tasks[0],
-      );
+      .reduce((at: Record<string | number, unknown>, step) => at[step] as typeof at, entry.task);
     parent[place[place.length - 1] as string | number] = value;
   }
-  return file;
+  entry.open_view_digest = `sha256:${sha256(canonicalText(entry.task))}`;
+  return JSON.stringify(file);
 }
 
-/** The tasks of a file, of the tree's release and sum. */
-const opened = (file: unknown) => () =>
-  openTasksOf(file, TUTOR_FILE.tag, TUTOR_FILE.sha256, sha256);
+/** The modules of a text of open views. */
+const opened = (text: string) => () => openViewsOf(text, sha256);
 
 // Closed fields of a task of the module format, and what is no field at all.
 test.each<readonly [string, Place, unknown, string]>([
-  ["solution", ["solution"], "5", "equation-1: solution is no field"],
-  ["traps", ["traps"], [], "equation-1: traps is no field"],
+  ["solution", ["solution"], "5", "novatrail/check-board album: solution is no field"],
+  ["traps", ["traps"], [], "album: traps is no field"],
   ["leading_question", ["leading_question"], "?", "leading_question is no field"],
   [
     "a key in an answer slot",
     ["items", 0, "answer_slots", 0, "check"],
     { kind: "number", key: 5 },
-    "equation-1: items[0] answer_slots[0] check is no field",
+    "album: items[0] answer_slots[0] check is no field",
   ],
   [
     "a field in a zone",
@@ -137,6 +73,7 @@ test.each<readonly [string, Place, unknown, string]>([
   ["an object for a list", ["items"], {}, "items is no list"],
   ["a text for a list of texts", ["givens"], "5", "givens is no list of texts"],
   ["a list for an object", ["canvas"], [], "canvas is no object"],
+  ["a canvas of another kind", ["canvas"], { kind: "text" }, "album is not on a sheet"],
   ["a key in a widget", ["widget"], { kind: "dots", key: 1 }, "widget key is no field"],
   ["a name no object owns", ["constructor"], 1, "constructor is no field"],
 ])("a task with %s is refused", (_, place, value, message) => {
@@ -154,6 +91,16 @@ test("every open field the format has passes", () => {
     [["widget"], { kind: "dots", scene_schema: 1, scene: { cells: [[1, 2]], goal: null } }],
   );
   expect(opened(file)).not.toThrow();
+});
+
+test("the measurement's tasks are those of its module, in the copy's order, and open views without it are refused", () => {
+  const modules = openViewsOf(views.toString("utf8"), sha256);
+  const [board, ...others] = modules;
+  expect(board?.module).toBe(MEASURED_MODULE);
+  expect(measuredTasksOf([...others, ...modules.slice(0, 1)])).toEqual(
+    board?.tasks.map(({ open }) => open),
+  );
+  expect(() => measuredTasksOf(others)).toThrow(`no ${MEASURED_MODULE}`);
 });
 
 test("the canonical text orders members by their names' code units, with no white space", () => {
@@ -181,12 +128,12 @@ const MODULE_KIT: Record<string, string> = {
 
 test("a module's package gives each task the open view module-kit gives, by the chain from its release's index", () => {
   const index = JSON.parse(readFileSync(new URL("module-index.json", RELEASE), "utf8"));
-  const entry = index.modules["novatrail/check-board"]["0.3.0"];
+  const entry = index.modules["novatrail/check-board"]["4.0.0"];
   expect(entry.package_digest).toBe(`sha256:${sha256(INVENTORY)}`);
   const module = moduleTasksOf(INVENTORY, SERVER, TAG, sha256);
   expect([module.module, module.version, module.packageDigest]).toEqual([
     "novatrail/check-board",
-    "0.3.0",
+    "4.0.0",
     entry.package_digest,
   ]);
   const digests = Object.fromEntries(
@@ -202,7 +149,7 @@ test("a module's package gives each task the open view module-kit gives, by the 
     value: {
       tag: TAG,
       module: "novatrail/check-board",
-      version: "0.3.0",
+      version: "4.0.0",
       packageDigest: entry.package_digest,
     },
   });
@@ -266,7 +213,7 @@ test("a sheet of one answer slot anywhere drops its closed fields, and a package
   const moved = (change: Record<string, unknown>) =>
     of([canonicalText({ ...JSON.parse(INVENTORY), ...change }), SERVER]);
   for (const other of ["0.5", "0.8", "0.9"]) {
-    expect(moved({ module_format_version: other })).toThrow("module format 0.6 or 0.11");
+    expect(moved({ module_format_version: other })).toThrow("module format 0.10 or 0.11");
   }
   // A module moved to 0.11 keeps the open views of its tasks, and so their digests, beside the
   // members its canonical view gains: a memo, and a task on a widget, a choice the generator draws
@@ -288,7 +235,7 @@ test("a sheet of one answer slot anywhere drops its closed fields, and a package
   const [elevenInventory, elevenServer] = movedToEleven();
   expect(
     of([
-      canonicalText({ ...JSON.parse(elevenInventory), module_format_version: "0.6" }),
+      canonicalText({ ...JSON.parse(elevenInventory), module_format_version: "0.10" }),
       elevenServer,
     ]),
   ).toThrow("not of its inventory's module format");
@@ -306,23 +253,17 @@ test("a sheet of one answer slot anywhere drops its closed fields, and a package
   );
 });
 
-/** The copy of the open views of modules the samples page carries. */
-const views = readFileSync(
-  new URL(`../../tasks/modules-${MODULES_FILE.tag}/open-views.json`, import.meta.url),
-);
-
 test("the copy of the open views is the one module-kit wrote: its sum, its modules, and every task's digest its open view's", () => {
   expect(createHash("sha256").update(views).digest("hex")).toBe(MODULES_FILE.sha256);
   const modules = openViewsOf(views.toString("utf8"), sha256);
   expect(modules.map(({ module, version, tasks }) => [module, version, tasks.length])).toEqual([
-    ["novatrail/check-board", "0.3.0", 11],
-    ["novatrail/english-essays", "0.4.0", 8],
-    ["novatrail/olympiad-math", "0.6.0", 863],
-    ["novatrail/olympiad-tasks-1", "3.0.0", 420],
-    ...[2, 3, 4, 5, 6].map((grade) => [`novatrail/olympiad-tasks-${grade}`, "2.0.0", 1]),
+    ["novatrail/check-board", "4.0.0", 11],
+    ["novatrail/olympiad-tasks-1", "7.1.0", 729],
+    ["novatrail/olympiad-tasks-2", "7.0.0", 750],
+    ...[3, 4, 5, 6].map((grade) => [`novatrail/olympiad-tasks-${grade}`, "6.0.0", 1]),
   ]);
-  // The board module of tutor's check board: eleven sheets, each with its one place anywhere,
-  // published by the release the page takes.
+  // The module the measurement takes: eleven sheets, each with its one place anywhere, without a
+  // picture, published by the release before the one the page takes.
   const board = modules[0];
   expect(
     board?.tasks.map(({ view }) => [
@@ -334,40 +275,23 @@ test("the copy of the open views is the one module-kit wrote: its sum, its modul
     source: {
       case: "modules",
       value: {
-        tag: MODULES_FILE.tag,
+        tag: "v0.6.0",
         module: "novatrail/check-board",
-        version: "0.3.0",
-        packageDigest: "sha256:56d67f512dfbfb31e6fe38d9418456146cd424324d1717e6c60dcd9aed06ed7b",
+        version: "4.0.0",
+        packageDigest: "sha256:c0caead15b7df7cc25847c64dae3ddf961f69e84f3ca1f338511afbe00970029",
       },
     },
     task: "album",
     openViewDigest: "sha256:ba7c27a522fc72921c87924d8a4db497b8d6495a7552fc83d6e3404770ce74c1",
   });
-  const olympiad = modules[2];
-  const instances = olympiad?.tasks.filter(({ open }) => open.reference.seed !== undefined) ?? [];
-  // 22 templates, an instance of each of the five seeds.
-  expect(instances).toHaveLength(22 * MODULES_FILE.seeds.length);
-  expect(new Set(instances.map(({ open }) => open.reference.seed))).toEqual(
-    new Set(MODULES_FILE.seeds),
-  );
-  const [first] = instances;
-  expect(first?.open.reference).toEqual({
-    source: {
-      case: "modules",
-      value: {
-        tag: MODULES_FILE.tag,
-        module: "novatrail/olympiad-math",
-        version: "0.6.0",
-        packageDigest: "sha256:832bf9f1299b90fc52e77383945839adce31ecd2826ce373259f45c96a846094",
-      },
-    },
-    task: "ages",
-    seed: "1",
-    openViewDigest: "sha256:5e8b8e08ed7ffc780db304fd062bed09c7805e9ef1b421a370c82def7d269080",
-  });
-  // The copy is of 0.6, and the element reads 0.11 alone: the page gives it each manifest as moved,
+  expect(
+    board?.tasks.flatMap(({ view }) =>
+      (view.statement as { picture?: string }[]).filter(({ picture }) => picture !== undefined),
+    ),
+  ).toEqual([]);
+  // The copy is of 0.10, and the element reads 0.11 alone: the page gives it each manifest as moved,
   // which the element takes.
-  expect(parsed(views).module_format_version).toBe("0.6");
+  expect(parsed(views).module_format_version).toBe("0.10");
   for (const { manifest } of modules) {
     expect(manifest.module_format_version).toBe(FORMAT);
     expect(() => settingsOf(manifest)).not.toThrow();
@@ -377,7 +301,9 @@ test("the copy of the open views is the one module-kit wrote: its sum, its modul
 /** The parsed JSON of a file of open views. */
 const parsed = (text: Buffer) => JSON.parse(text.toString("utf8")) as Json;
 
-test("open views of another format, a closed field, another digest or a seed out of shape are refused", () => {
+test("open views of another format, a closed field, another digest or a seed out of shape are refused", {
+  timeout: budget(500),
+}, () => {
   const file = JSON.parse(views.toString("utf8")) as {
     format: string;
     module_format_version: string;
@@ -399,7 +325,7 @@ test("open views of another format, a closed field, another digest or a seed out
   );
   for (const other of ["0.5", "0.8", "0.9"]) {
     expect(refused((copy) => Object.assign(copy, { module_format_version: other }))).toThrow(
-      "of the module format 0.6 or 0.11",
+      "of the module format 0.10 or 0.11",
     );
   }
   // module-kit writes one version of the format: a module of another than the file's, or a
@@ -446,9 +372,11 @@ test("open views of another format, a closed field, another digest or a seed out
       }),
     ),
   ).toThrow("its digest is not that of its open view");
-  const instance = (copy: typeof file) =>
-    copy.modules.find(({ id }) => id === "novatrail/olympiad-math")?.tasks.find(({ seed }) => seed);
-  expect(refused((copy) => Object.assign(instance(copy) ?? {}, { seed: "01" }))).toThrow(
-    "a seed is an unsigned integer in decimal digits",
-  );
+  // A template's instance is a task with its seed, which the sample's reference names.
+  const seeded = (seed: unknown) =>
+    refused((copy) => Object.assign(copy.modules[0]?.tasks[0] ?? {}, { seed }));
+  expect(seeded("7")()[0]?.tasks[0]?.open.reference).toMatchObject({ task: "album", seed: "7" });
+  for (const seed of ["01", 7]) {
+    expect(seeded(seed)).toThrow("a seed is an unsigned integer in decimal digits");
+  }
 });

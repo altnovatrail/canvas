@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, test } from "vitest";
-import { budget } from "./budget.fixture.js";
+import { budget, EVERY_VECTOR } from "./budget.fixture.js";
 import { Clock } from "./clock.js";
 import {
   type ProtocolEvent,
@@ -825,7 +825,7 @@ describe("a cut", () => {
     ).toThrow(second[1]);
   });
 
-  test("of spec's vectors is replayed as the sheet records it", () => {
+  test("of spec's vectors is replayed as the sheet records it", { timeout: EVERY_VECTOR }, () => {
     for (const { name, history } of vectorsOf<{
       name: string;
       history: { events: ProtocolEvent[] };
@@ -848,6 +848,32 @@ describe("a cut", () => {
     expect(idsOf(work.near({ x: 20, y: 25.01 }, { x: 20, y: 25.01 }, 1))).toEqual([]);
     expect(idsOf(work.near({ x: 54, y: 10 }, { x: 54, y: 10 }, 0))).toEqual([1]);
   });
+});
+
+test("a stroke cut, moved, scaled or redone came of the one it was, and a copy of none", () => {
+  const work = new Work(new Clock());
+  work.write(stroke(1));
+  work.write(stroke(2));
+  const first = new Set([1]);
+  work.cut([{ id: 1, pieces: [{ ...stroke(1), id: 3 }] }], 10);
+  work.select("move", [3], [5, 0], 4, 20);
+  work.scale([4], { factor: 2, at: [0, 0] }, 5, 30);
+  work.select("copy", [5], [5, 0], 6, 40);
+  expect([1, 3, 4, 5].every((id) => work.cameOf(id, first))).toBe(true);
+  expect([2, 6].some((id) => work.cameOf(id, first))).toBe(false);
+  let next = 7;
+  const reserve = (count: number) => {
+    next += count;
+    return next - count;
+  };
+  work.undo(50);
+  work.undo(60);
+  work.redo(70, reserve);
+  expect(ids(work)).toEqual([2, 7]);
+  // New work after a redo forgets what is still to redo, not what came of what.
+  work.write(stroke(9));
+  expect(work.cameOf(7, first)).toBe(true);
+  expect(work.cameOf(9, first)).toBe(false);
 });
 
 describe("a step of a lesson moved on", () => {

@@ -163,6 +163,31 @@ test("a tap of the pen on it writes no stroke and tells markpress from the host,
   expect(press?.rect).toEqual({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
 });
 
+test("a dot on the marked line opens the explanation and is not written, beside the line's strokes as on them; with the marker gone, it is", async () => {
+  const { element, pen, presses } = await marked();
+  const before = element.history.length;
+  const { minY, maxY } = frameOf(element);
+  // On the paper between the two strokes of the line, and on the second of them.
+  for (const [x, y] of [
+    [210, (minY + maxY) / 2],
+    [310, 125],
+  ] as const) {
+    pen.down(x, y);
+    pen.up(x, y);
+  }
+  await settle();
+  expect(presses.map(({ mark }) => mark)).toEqual([1, 1]);
+  expect(element.history).toHaveLength(before);
+  // The consumer takes the marks away with any other work, and the line takes dots again.
+  element.marks = undefined;
+  pen.down(210, (minY + maxY) / 2);
+  pen.up(210, (minY + maxY) / 2);
+  await settle();
+  expect(presses).toHaveLength(2);
+  expect(element.history).toHaveLength(before + 1);
+  expect(element.history.at(-1)).toMatchObject({ kind: "write" });
+});
+
 test("a stroke of the pen over it that strays past the tap writes over it, and tells nothing", async () => {
   const { element, view, pen, presses } = await marked();
   const before = element.history.length;

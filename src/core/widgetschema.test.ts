@@ -9,6 +9,7 @@ import toHost from "@altnovatrail/spec/widget-protocol/schemas/to-host.schema.js
 };
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, test } from "vitest";
+import { EVERY_VECTOR } from "./budget.fixture.js";
 import { isJson, Schemas } from "./widgetschema.js";
 
 const ajv = new Ajv2020({ strict: false, allErrors: false });
@@ -111,7 +112,7 @@ function broken(message: unknown): unknown[] {
 }
 
 describe("the reader of the protocol's schemas", () => {
-  test("takes every message a widget may send, as Ajv does", () => {
+  test("takes every message a widget may send, as Ajv does", { timeout: EVERY_VECTOR }, () => {
     for (const message of VALID) {
       expect(ajv.validate(TO_HOST, message), JSON.stringify(message)).toBe(true);
       expect(reader.passes(TO_HOST, message), JSON.stringify(message)).toBe(true);
@@ -119,7 +120,7 @@ describe("the reader of the protocol's schemas", () => {
     }
   });
 
-  test("agrees with Ajv on every message broken from them", () => {
+  test("agrees with Ajv on every message broken from them", { timeout: EVERY_VECTOR }, () => {
     let refused = 0;
     for (const message of VALID.flatMap(broken)) {
       const expected = ajv.validate(TO_HOST, message);

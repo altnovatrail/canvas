@@ -41,7 +41,7 @@ jobs:
       # toolchain-core runs npm — a change to its stage toolchain alone gives a release of the same
       # bytes, as a path cannot name a stage —, and this file, so that a change of the line gives a
       # release. The synthetic samples too: their generator is src/eval/, which src/*.ts takes, and
-      # its script, its build, the archive's script, tutor's file of open tasks and the lock file,
+      # its script, its build, the archive's script, the open views of modules and the lock file,
       # whose packages write each sample's JSON. The lock file is no part of the package's
       # archive, and its compiler is pinned in package.json. The samples page too: its own code,
       # template and kept notices — the part for tests goes into no release — its builder, the

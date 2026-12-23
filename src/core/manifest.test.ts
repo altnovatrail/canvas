@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { EVERY_VECTOR } from "./budget.fixture.js";
 import { type Manifest, NO_MANIFEST, settingsOf } from "./manifest.js";
 import { moduleManifest, pathOf, refusal, under } from "./tasks.fixture.js";
 
@@ -239,7 +240,9 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   ["unknown-subject", "#/subject", { ...PUZZLES, subject: "chemistry" }],
 ];
 
-test("a valid example of the format gives the height of a digit, 24 unless given, and the explanation language", () => {
+test("a valid example of the format gives the height of a digit, 24 unless given, and the explanation language", {
+  timeout: EVERY_VECTOR,
+}, () => {
   for (const [name, manifest, settings] of VALID) {
     expect(settingsOf(manifest), name).toEqual(settings);
   }
@@ -249,7 +252,9 @@ test("a valid example of the format gives the height of a digit, 24 unless given
   });
 });
 
-test("an invalid example is a TypeError at its place when the element reads it, and passes when it does not", () => {
+test("an invalid example is a TypeError at its place when the element reads it, and passes when it does not", {
+  timeout: EVERY_VECTOR,
+}, () => {
   let refused = 0;
   for (const [name, place, manifest] of INVALID) {
     if (!READ.some((read) => place.startsWith(read))) {

@@ -18,7 +18,7 @@ import { viewOf } from "../page/open.ts";
 import { budget } from "../src/core/budget.fixture.ts";
 import { TAGS } from "../src/element/wcag.fixture.ts";
 import { readSample, type Sample } from "../src/eval/sample.ts";
-import { MODULES_FILE, TUTOR_FILE } from "../src/eval/tasks.ts";
+import { MEASURED_MODULE, MODULES_FILE } from "../src/eval/tasks.ts";
 import { policy, styleOf } from "./csp.ts";
 import type { Carried } from "./notices.ts";
 import { marksUp, OPEN_VIEWS } from "./open-views.ts";
@@ -31,40 +31,9 @@ import {
   moduleTasksFor,
   notices,
   pageOf,
-  pageTasksOf,
   TEMPLATE,
   textsFor,
 } from "./page.ts";
-
-/** The banks of tutor's file in tasks/, as the build offers them: every task but one bound to the
- * whole sheet or on the canvas the format has no more, and no bank left with none. */
-const BANKS = (
-  JSON.parse(readFileSync(join("tasks", TUTOR_FILE.name), "utf8")) as {
-    banks: {
-      bank: string;
-      tasks: {
-        id: string;
-        canvas: { kind: string };
-        items: { answer_slots?: { binding: string }[] }[];
-      }[];
-    }[];
-  }
-).banks
-  .map(({ bank, tasks }) => ({
-    bank,
-    tasks: tasks.filter(
-      ({ canvas, items }) =>
-        canvas.kind === "handwriting_sheet" &&
-        items.every(
-          ({ answer_slots }) => !answer_slots?.some(({ binding }) => binding === "sheet"),
-        ),
-    ),
-  }))
-  .filter(({ tasks }) => tasks.length > 0);
-/** The IDs of its tasks, by their places in the picker. */
-const IDS = BANKS.flatMap(({ tasks }) => tasks.map(({ id }) => id));
-/** Where the picker holds the task the second sample answers, as a value. */
-const SECOND = String(IDS.indexOf("equation-2"));
 
 /** A part of a statement, as the open view holds it. */
 type StatementPart = NonNullable<Parameters<typeof marksUp>[0]["statement"]>[number];
@@ -74,9 +43,8 @@ interface ViewEntry {
   readonly seed?: string;
   readonly open_view_digest: string;
 }
-/** The modules of the copy the build carries for an eval set, each with the tasks the page takes of
- * it, in the build's order, after tutor's: a module of none, such as one of a choice alone, it does
- * not carry. */
+/** The modules of the copy the build carries, each with the tasks the page takes of it, in the
+ * build's order: a module of none, such as one of a choice alone, it does not carry. */
 const MODULES = (
   JSON.parse(readFileSync(join(modulesFolder(MODULES_FILE.tag), OPEN_VIEWS), "utf8")) as {
     modules: {
@@ -94,13 +62,13 @@ const MODULES = (
     tasks: module.tasks.filter(({ task }) => marksUp(task)),
   }))
   .filter(({ tasks }) => tasks.length > 0);
-/** The picker's value of a module's first task: the tasks' places in the build are tutor's first,
- * then module by module. */
+/** The picker's value of a module's first task: the tasks' places in the build go module by module. */
 const placeOf = (module: (typeof MODULES)[number]) =>
-  MODULES.slice(0, MODULES.indexOf(module)).reduce(
-    (sum, { tasks }) => sum + tasks.length,
-    IDS.length,
-  );
+  MODULES.slice(0, MODULES.indexOf(module)).reduce((sum, { tasks }) => sum + tasks.length, 0);
+/** The IDs of the tasks of the build, by their places in the picker. */
+const IDS = MODULES.flatMap(({ tasks }) => tasks.map(({ task }) => task.id));
+/** Where the picker holds the task the second sample answers, as a value. */
+const SECOND = String(IDS.indexOf("backwards"));
 
 /** The part of the legal texts for tests alone, its sets in force. */
 const TEST_PART = "page/sets/test";
@@ -236,43 +204,6 @@ describe("the builder", () => {
     expect(notices("own", [], "icons")).toContain("NovaTrail canvas — Apache-2.0");
   });
 
-  test("offers every task of the file but one bound to the whole sheet or left out of the open tasks, and refuses a picture", () => {
-    const view = { reference: {} };
-    const file = (
-      statement: { text?: string; picture?: string }[],
-    ): Parameters<typeof pageTasksOf>[0] => ({
-      banks: [
-        {
-          bank: "b.json",
-          tasks: [
-            { id: "s", statement, items: [{ answer_slots: [{ binding: "anywhere" }] }] },
-            { id: "e", statement: [], items: [{ answer_slots: [{ binding: "sheet" as never }] }] },
-            // On the canvas the format has no more: the open tasks have no such ID.
-            { id: "w", statement: [{ picture: "p.png" }], items: [] },
-          ],
-        },
-      ],
-    });
-    const open = new Map([["b.json", new Map(["s", "e", "c"].map((id) => [id, view]))]]);
-    expect(pageTasksOf(file([{ text: "t" }]), open).map(({ task }) => task.id)).toEqual(["s"]);
-    expect(() => pageTasksOf(file([{ picture: "p.png" }]), open)).toThrow(
-      "b.json s names a picture, and the build carries no media",
-    );
-    expect(pageTasksOf(file([]), new Map())).toEqual([]);
-    const shaped = (items: Parameters<typeof pageTasksOf>[0]["banks"][0]["tasks"][0]["items"]) =>
-      pageTasksOf(
-        { banks: [{ bank: "b.json", tasks: [{ id: "c", statement: [], items }] }] },
-        open,
-      );
-    for (const items of [
-      [{ answer_slots: [{ binding: "choice", options: ["1", "2"] }] }],
-      [{ answer_slots: [{ binding: "anywhere" }] }, { answer_slots: [{ binding: "anywhere" }] }],
-      [],
-    ] as const) {
-      expect(() => shaped(items)).toThrow("b.json c has not one answer slot");
-    }
-  });
-
   test("offers a module's sheets with the media they name, and leaves a tapped choice and the whole sheet out", () => {
     const reference = { reference: {} };
     const task = (id: string, binding: string, picture?: string) => ({
@@ -308,9 +239,9 @@ describe("the builder", () => {
       ],
       file,
     );
-    expect(tasks.map(({ bank, task, module }) => [bank, task.id, module])).toEqual([
-      ["a/m 1.0.0", "s", "a/m 1.0.0"],
-      ["a/m 1.0.0", "t", "a/m 1.0.0"],
+    expect(tasks.map(({ task, module }) => [task.id, module])).toEqual([
+      ["s", "a/m 1.0.0"],
+      ["t", "a/m 1.0.0"],
     ]);
     // A picture once, and none of a task the page leaves out; a module with no task it takes is not
     // carried at all.
@@ -367,20 +298,16 @@ describe("the builder", () => {
           `${id} ${version}, the tasks and pictures of the module — Apache-2.0, the text of the first part`,
       ),
     );
-    // What olympiad-math took from MathTrail, under the MIT License, is in its NOTICE.
-    expect(parts.find((part) => part.startsWith("novatrail/olympiad-math"))).toContain(
-      "mathtrail-standalone",
-    );
     // A LICENSE other than canvas's goes in whole, under the name its manifest gives.
-    const board = { "novatrail/check-board 0.3.0": { manifest: { license: "CC-BY-4.0" } } };
+    const board = { "novatrail/check-board 4.0.0": { manifest: { license: "CC-BY-4.0" } } };
     const [other] = moduleNotices(board, "another license", copy);
     expect(other?.split("\n")[0]).toBe(
-      "novatrail/check-board 0.3.0, the tasks and pictures of the module — CC-BY-4.0",
+      "novatrail/check-board 4.0.0, the tasks and pictures of the module — CC-BY-4.0",
     );
     expect(other).toContain("Apache License");
     expect(() =>
-      moduleNotices({ "novatrail/check-board 0.3.0": { manifest: {} } }, own, copy),
-    ).toThrow("novatrail/check-board 0.3.0 names no license");
+      moduleNotices({ "novatrail/check-board 4.0.0": { manifest: {} } }, own, copy),
+    ).toThrow("novatrail/check-board 4.0.0 names no license");
   });
 
   test("takes the release file's sets in force, and the part for tests into no version but 0.0.0", {
@@ -474,8 +401,9 @@ describe("the file", () => {
     expect(page).toContain("Redistribution and use in source and binary forms");
     expect(page).toContain("Material Symbols");
     expect(page).toContain("NovaTrail canvas — Apache-2.0");
-    expect(page).toContain("novatrail/olympiad-math 0.6.0, the tasks and pictures of the module");
-    expect(page).toContain("mathtrail-standalone");
+    for (const { id, version } of MODULES) {
+      expect(page).toContain(`${id} ${version}, the tasks and pictures of the module`);
+    }
   });
 });
 
@@ -496,26 +424,22 @@ describe("opened from a file", () => {
       });
       await page.goto(pathToFileURL(built.path).href);
       await page.waitForFunction(() => customElements.get("novatrail-canvas") !== undefined);
-      // Every task of tutor's file, a group for each bank, in the file's order, then the
-      // tasks of each module the page takes, a group for each.
+      // The tasks of each module the page takes, a group for each, in the copy's order.
       const groups = () =>
         page
           .locator("#task optgroup")
           .evaluateAll((groups) =>
             groups.map((group) => [group.getAttribute("label"), group.children.length]),
           );
-      const ofBanks = BANKS.map(({ bank, tasks }) => [`Банк ${bank}`, tasks.length]);
-      expect(await groups()).toEqual([
-        ...ofBanks,
-        ...MODULES.map(({ id, version, tasks }) => [`Модуль ${id} ${version}`, tasks.length]),
+      const ofModules = MODULES.map(({ id, version, tasks }) => [
+        `Модуль ${id} ${version}`,
+        tasks.length,
       ]);
+      expect(await groups()).toEqual(ofModules);
       const titles = await page.locator("#task option").allTextContents();
-      expect(titles).toHaveLength(16 + 1009);
+      expect(titles).toHaveLength(721);
       const at = (id: string) => titles[IDS.indexOf(id)];
-      expect([at("equation-1"), at("grasshopper")]).toEqual([
-        "Лист: equation-1",
-        "Лист: grasshopper",
-      ]);
+      expect([at("album"), at("grasshopper")]).toEqual(["Лист: album", "Лист: grasshopper"]);
       // The emulators' drivers count the tasks and choose the second one by these
       // (emulators/watch.ts).
       expect([titles.length, SECOND]).toEqual([EMULATED_TASKS, EMULATED_SECOND]);
@@ -535,8 +459,10 @@ describe("opened from a file", () => {
       expect(await page.isHidden("#work")).toBe(true);
       const code = (await begin(page, "measurement")) ?? "";
       expect(code).toMatch(/^[0-9A-Z]{6,16}$/);
-      // The measurement takes tutor's tasks alone: the modules' leave the picker.
-      expect(await groups()).toEqual(ofBanks);
+      // The measurement takes the tasks of its module alone: the others leave the picker.
+      expect(await groups()).toEqual(
+        ofModules.filter(([label]) => String(label).includes(MEASURED_MODULE)),
+      );
       expect(await page.textContent("#summary-text")).toContain(code);
       const box = await page.locator("novatrail-canvas").boundingBox();
       if (!box) throw new Error("the element is not shown");
@@ -573,7 +499,8 @@ describe("opened from a file", () => {
       expect(sample.purpose).toBe(Purpose.MEASUREMENT);
       expect(sample.writer).toBe(Writer.ADULT);
       expect(sample.canvasVersion).toBe("0.0.0");
-      expect(sample.task?.task).toBe("equation-1");
+      expect(sample.task?.task).toBe("album");
+      expect(sample.task?.source.case).toBe("modules");
       expect(sample.textSetVersion).toBe(RELEASE_TEXTS);
       expect(sample.writerCode).toBe(code);
       const read = sample.markup?.truth?.answerSlots[0]?.read;
@@ -618,7 +545,7 @@ describe("opened from a file", () => {
       await page.check("#personal");
       const [again] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
       const page2 = readSample(readFileSync(await again.path(), "utf8"));
-      expect(page2.task?.task).toBe("equation-2");
+      expect(page2.task?.task).toBe("backwards");
       expect(page2.writerCode).toBe(code);
       expect(page2.writer).toBe(Writer.ADULT_AS_CHILD);
       expect(page2.markup?.truth?.answerSlots.map(({ read }) => read.value)).toEqual(["5"]);
@@ -817,7 +744,7 @@ describe("opened from a file", () => {
     }
   });
 
-  test("with the part for tests opens the eval set: the modules' tasks alone, a picture of a statement, a template's instance by its seed, a sample named by its ID, and a sheet of the board module", {
+  test("with the part for tests opens the eval set: the tasks of every module, a picture of a statement, a sample named by its ID, and a sheet of the board module", {
     timeout: budget(1_448),
   }, async () => {
     const context = await browser.newContext({ acceptDownloads: true, ...RUSSIAN });
@@ -831,8 +758,8 @@ describe("opened from a file", () => {
           .locator("#task optgroup")
           .evaluateAll((groups) => groups.map((group) => group.getAttribute("label"))),
       ).toEqual(MODULES.map(({ id, version }) => `Модуль ${id} ${version}`));
-      const olympiad = MODULES.find(({ id }) => id === "novatrail/olympiad-math");
-      if (!olympiad) throw new Error("no olympiad-math in the copy");
+      const olympiad = MODULES.find(({ id }) => id === "novatrail/olympiad-tasks-1");
+      if (!olympiad) throw new Error("no olympiad-tasks-1 in the copy");
       const base = placeOf(olympiad);
       const pictured = olympiad.tasks.findIndex(({ task }) =>
         (task.statement ?? []).some((part: StatementPart) => part.picture !== undefined),
@@ -850,17 +777,24 @@ describe("opened from a file", () => {
           ),
         )
         .toMatch(/^blob:/);
-      const instance = olympiad.tasks.findIndex(({ seed }) => seed !== undefined);
-      const entry = olympiad.tasks[instance];
-      if (!entry?.seed) throw new Error("no template's instance in the copy");
-      await page.selectOption("#task", String(base + instance));
+      const entry = olympiad.tasks[pictured];
+      if (!entry) throw new Error("no task with a picture in the copy");
       expect(await page.locator("#task option:checked").textContent()).toBe(
-        `Лист: ${entry.task.id}, зерно ${entry.seed}`,
+        `Лист: ${entry.task.id}`,
       );
-      await page.evaluate(() => window.scrollTo(0, 0));
+      // The statement's picture takes the top of the sheet: the writing begins below it.
+      const below = await page.evaluate(() => {
+        window.scrollTo(0, 0);
+        const statement = document
+          .querySelector("novatrail-canvas")
+          ?.shadowRoot?.querySelector(".statement");
+        window.scrollTo(0, statement?.getBoundingClientRect().bottom ?? 0);
+        return statement?.getBoundingClientRect().bottom ?? 0;
+      });
       const box = await page.locator("novatrail-canvas").boundingBox();
       if (!box) throw new Error("the element is not shown");
-      await stroke(page, box, [120, 260], [220, 320]);
+      const top = below - box.y;
+      await stroke(page, box, [220, top + 60], [320, top + 120]);
       await page.click("#markup");
       await page.locator('#form li[data-part="0"] textarea').fill("12");
       await page.check('#form li[data-part="0"] input[data-flag="finalAnswer"]');
@@ -872,7 +806,7 @@ describe("opened from a file", () => {
       expect(sample.purpose).toBe(Purpose.EVAL_SET);
       expect(sample.textSetVersion).toBe("test-eval-set-1");
       // What modules' eval-match holds the sample to: the release, module and package, the
-      // template's ID, the seed, and module-kit's digest of the instance's open view.
+      // task's ID, and module-kit's digest of its open view.
       expect(sample.task?.source.case).toBe("modules");
       expect(sample.task?.source.value).toMatchObject({
         tag: olympiad.release,
@@ -882,12 +816,12 @@ describe("opened from a file", () => {
       });
       expect([sample.task?.task, sample.task?.seed, sample.task?.openViewDigest]).toEqual([
         entry.task.id,
-        entry.seed,
+        undefined,
         entry.open_view_digest,
       ]);
-      // A sheet of the board module, a task of tutor's check board, whose eval set the author
-      // writes: no template, so no seed, and the release that published the package.
-      const board = MODULES.find(({ id }) => id === "novatrail/check-board");
+      // A sheet of the module the measurement takes too, whose eval set the author writes: the
+      // release that published the package, older than the page's.
+      const board = MODULES.find(({ id }) => id === MEASURED_MODULE);
       const sheet = board?.tasks[0];
       if (!board || !sheet) throw new Error("no board module in the copy");
       await page.selectOption("#task", String(placeOf(board)));
@@ -940,7 +874,15 @@ describe("opened from a file", () => {
       expect(await page.locator("#statements label").nth(1).textContent()).toContain(
         "родителя или опекуна этого ребёнка версии test-child-sample-1",
       );
+      // The session is of the latest release of the page alone, which the page cannot see itself.
+      expect(await page.textContent("#purpose-note-child")).toContain(
+        "только на последнем выпуске",
+      );
       await begin(page, "child", "kid 12345");
+      // A child's session takes the tasks the measurement takes.
+      expect(await page.locator("#task option").count()).toBe(
+        MODULES.find(({ id }) => id === MEASURED_MODULE)?.tasks.length,
+      );
       expect(await page.textContent("#summary-text")).toContain("код ребёнка KID12345");
       expect(await page.isHidden("#writer")).toBe(true);
       expect(await page.isVisible("#child-writes")).toBe(true);

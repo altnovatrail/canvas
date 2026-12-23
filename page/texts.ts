@@ -61,10 +61,10 @@ const RU_PURPOSE_NOTES = {
   measurementNoSet: "Закрыт, пока текст согласия на образцы замера не утверждён.",
   evalSetNoSet:
     "Закрыт, пока текст согласия на него не утверждён: образец публикуется с модулем навсегда.",
-  evalSetNoModule:
-    "Закрыт: в этой сборке нет задач модулей, а в eval-набор модуля идут образцы только его задач.",
   childNoSet:
     "Закрыт, пока текст согласия на него не утверждён: образец ребёнка делается только по утверждённой форме родителя или опекуна.",
+  childLatest:
+    "Сеанс ребёнка — только на последнем выпуске этой страницы: в старом могут быть отозванные задачи. Перед сеансом сверьте версию страницы с последней на github.com/altnovatrail/canvas/releases и, если вышла новая, скачайте её.",
 };
 
 /** The statements without which the adult goes no further: of age, and of the
@@ -137,8 +137,7 @@ const RU_TEXTS = {
   task: (id: string) => `Лист: ${id}`,
   /** A template's instance, by its seed. */
   instance: (id: string, seed: string) => `Лист: ${id}, зерно ${seed}`,
-  bank: (path: string) => `Банк ${path}`,
-  /** The group of a module's tasks, which only an eval set takes. */
+  /** The group of a module's tasks. */
   module: (module: string) => `Модуль ${module}`,
   writer: "Кто писал:",
   writerOwn: "взрослый, своим почерком",
@@ -320,7 +319,6 @@ const EN_TEXTS: PageWords["texts"] = {
     "The page works without the network: everything it needs is in this file. The sample is saved as a file on this device.",
   task: (id: string) => `Sheet: ${id}`,
   instance: (id: string, seed: string) => `Sheet: ${id}, seed ${seed}`,
-  bank: (path: string) => `Bank ${path}`,
   module: (module: string) => `Module ${module}`,
   writer: "Who wrote:",
   writerOwn: "an adult, in their own hand",
@@ -404,10 +402,10 @@ const EN: PageWords = {
     measurementNoSet: "Closed until the text of the consent to measurement samples is approved.",
     evalSetNoSet:
       "Closed until the text of the consent to it is approved: the sample is published with the module forever.",
-    evalSetNoModule:
-      "Closed: this build has no tasks of modules, and a module's eval set takes samples of its own tasks alone.",
     childNoSet:
       "Closed until the text of the consent to it is approved: a child's sample is made only under an approved form of the parent or guardian.",
+    childLatest:
+      "A child's session is only on the latest release of this page: an old one may hold tasks withdrawn since. Before the session compare the page's version with the latest at github.com/altnovatrail/canvas/releases, and download that one if it is newer.",
   },
   statements: {
     adult: "I am 18 or older, and under the laws of where I live I may make this agreement.",

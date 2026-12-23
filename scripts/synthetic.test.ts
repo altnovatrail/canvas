@@ -1,8 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { budget } from "../src/core/budget.fixture.ts";
-import { TUTOR_FILE } from "../src/eval/tasks.js";
+import { MEASURED_MODULE, MODULES_FILE } from "../src/eval/tasks.js";
 import { temporary } from "./folders.fixture.ts";
 import { listOf, writeSet } from "./synthetic.ts";
 
@@ -29,19 +29,18 @@ test("the set is written one file to a sample, named by its ID, and a line print
     "",
   ]);
   const text = readFileSync(join(folder, `${ids[0]}.json`), "utf8");
-  expect(JSON.parse(text)).toMatchObject({ id: ids[0], protocol: "novatrail.eval.v1" });
+  expect(JSON.parse(text)).toMatchObject({
+    id: ids[0],
+    protocol: "novatrail.eval.v1",
+    task: { modules: { module: MEASURED_MODULE } },
+  });
 });
 
-test("ci-licenses verifies the release of tutor the samples answer", () => {
-  expect(readFileSync("justfile", "utf8")).toContain(`\ntutor_tag := "${TUTOR_FILE.tag}"\n`);
-  expect(TUTOR_FILE.name).toBe(`tutor_${TUTOR_FILE.tag}_open-tasks.json`);
-});
-
-test("a file of open tasks other than the one release-verify accepted is refused", () => {
+test("open views other than those ci-licenses holds to module-kit's are refused", () => {
   const root = temporary("synthetic");
-  mkdirSync(join(root, "tasks"));
-  const bytes = readFileSync(join("tasks", TUTOR_FILE.name));
-  writeFileSync(join(root, "tasks", TUTOR_FILE.name), Buffer.concat([bytes, Buffer.from(" ")]));
-  expect(() => writeSet(join(root, "set"), root)).toThrow(`not ${TUTOR_FILE.sha256}`);
+  const file = join("tasks", `modules-${MODULES_FILE.tag}`, "open-views.json");
+  mkdirSync(dirname(join(root, file)), { recursive: true });
+  writeFileSync(join(root, file), Buffer.concat([readFileSync(file), Buffer.from(" ")]));
+  expect(() => writeSet(join(root, "set"), root)).toThrow(`not ${MODULES_FILE.sha256}`);
   expect(readdirSync(root)).toEqual(["tasks"]);
 });

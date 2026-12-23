@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { gridPath, thinned } from "../core/grid.js";
 import type { View } from "../core/screen.js";
 import { sheetTask, workedExample } from "../core/tasks.fixture.js";
@@ -460,6 +460,198 @@ test("keeps a module's paper as it lies when its options open within the room", 
   expect(paper.height).toBeGreaterThan(shut.height);
   nearEdge(paper.top, shut.top);
   expect(changes.length).toBe(told);
+});
+
+describe("a module's task too tall for the room at letters a child reads", () => {
+  afterEach(async () => {
+    await page.viewport(414, 896);
+  });
+  /** The letters of a statement app draws for a phone, 797 px wide: 44 of its px. */
+  const PHONE = { "--novatrail-canvas-paper-letters": "22.08" };
+  const PAD = { "--novatrail-canvas-pad-bottom": "80px" };
+  /** The size of the statement's letters on the screen, CSS px. */
+  const lettersOn = (edge: Element, letters = 22.08) =>
+    (edge.getBoundingClientRect().width * letters) / 400;
+  const viewportOf = (root: ShadowRoot) => {
+    const viewport = root.querySelector<HTMLElement>(".viewport");
+    if (!viewport) throw new Error("the element has no viewport");
+    return viewport;
+  };
+
+  test("comes with its words 12 px high, its first ones in sight under the grip, and runs on below, where a scroll brings its end", async () => {
+    const task = { source: "module" };
+    const crop = await paperCrop(797, 3600);
+    const { element, root, edge, changes, room, box } = await started(390, 800, crop, {
+      style: { ...PHONE, ...PAD },
+      task,
+    });
+    // Whole, its letters would be under 9 px.
+    expect(lettersOn(edge)).toBeGreaterThanOrEqual(11.9);
+    expect(lettersOn(edge)).toBeLessThan(12.4);
+    const paper = edge.getBoundingClientRect();
+    nearEdge(paper.top, Math.max(box.top, 0) + 34);
+    nearEdge(paper.right, room.right);
+    expect(paper.bottom).toBeGreaterThan(room.bottom);
+    expect(changes.at(-1)).toBe(element.tracing);
+    viewportOf(root).scrollTop = paper.bottom - (room.bottom - 80) + 1;
+    await settle();
+    expect(edge.getBoundingClientRect().bottom).toBeLessThanOrEqual(room.bottom - 80 + 1);
+  });
+
+  test("a photo of a tall task, whose letters no one measured, a paper whose letters the consumer did not say, and one that fits come as they did, whole", async () => {
+    const tall = await paperCrop(797, 3600);
+    for (const [crop, options] of [
+      [tall, { style: { ...PHONE, ...PAD } }],
+      [tall, { style: PAD, task: { source: "module" } }],
+      [await paperCrop(797, 1000), { style: { ...PHONE, ...PAD }, task: { source: "module" } }],
+    ] as const) {
+      const { element, edge, room } = await started(390, 800, crop, options);
+      expect(edge.getBoundingClientRect().bottom).toBeLessThanOrEqual(room.bottom - 80 + 1);
+      element.remove();
+    }
+  });
+
+  test("is no wider than the room, though its words are smaller then", async () => {
+    // Letters of 8 four-hundredths: 12 px would take a paper 600 px wide.
+    const style = { "--novatrail-canvas-paper-letters": "8" };
+    const task = { source: "module" };
+    const crop = await paperCrop(797, 3600);
+    const { edge, room } = await started(390, 800, crop, { style, task });
+    const paper = edge.getBoundingClientRect();
+    expect(paper.left).toBeGreaterThanOrEqual(room.left - 1);
+    nearEdge(paper.right, room.right);
+  });
+
+  test("its options, asked for, come into sight by a scroll, the words no smaller; opened as it comes, they leave its first words in sight", async () => {
+    // Shut, it fits at larger letters; with the options under it, not at 12 px.
+    const crop = await paperCrop(797, 2400);
+    const style = { ...PHONE, ...PAD };
+    const shut = await started(390, 800, crop, {
+      style,
+      task: { source: "module", options: FIVE },
+    });
+    const before = shut.edge.getBoundingClientRect();
+    const paper = await opened(shut.root, shut.edge);
+    expect(lettersOn(shut.edge)).toBeGreaterThanOrEqual(11.9);
+    expect(paper.top).toBeLessThan(before.top - 1);
+    const floor = shut.room.bottom - 80;
+    for (const chip of chipsOf(shut.root)) expect(chip.bottom).toBeLessThanOrEqual(floor + 1);
+    shut.element.remove();
+    const open = await started(390, 800, crop, {
+      style,
+      task: { source: "module", options: FIVE, optionsOpen: true },
+    });
+    await expect.poll(() => chipsOf(open.root).length).toBe(FIVE.length);
+    await settle();
+    await settle();
+    expect(lettersOn(open.edge)).toBeGreaterThanOrEqual(11.9);
+    expect(viewportOf(open.root).scrollTop).toBe(0);
+    nearEdge(open.edge.getBoundingClientRect().top, Math.max(open.box.top, 0) + 34);
+  });
+
+  test("its options, asked for on an element as tall as its sheet, come into sight by the page's scroll", async () => {
+    await page.viewport(390, 800);
+    const { root, edge } = await started(390, undefined, await paperCrop(797, 2400), {
+      style: PHONE,
+      task: { source: "module", options: FIVE },
+    });
+    await opened(root, edge);
+    expect(scrollY).toBeGreaterThan(0);
+    const chips = chipsOf(root);
+    expect(chips).toHaveLength(FIVE.length);
+    for (const chip of chips) expect(chip.bottom).toBeLessThanOrEqual(innerHeight + 1);
+    scrollTo(0, 0);
+  });
+
+  test.each(["off the page", "out of sight"])(
+    "read while the element is %s, comes as any other once it is there",
+    async (where) => {
+      // A phone on its side, the consumer's band over its top: the paper not laid yet lies as one
+      // scrolled down does, its top above the room and its bottom below it.
+      await page.viewport(844, 390);
+      const crop = await paperCrop(797, 3600);
+      const element = document.createElement("novatrail-canvas");
+      element.style.width = "844px";
+      element.style.height = "390px";
+      const band = { "--novatrail-canvas-top": "60px" };
+      for (const [name, value] of Object.entries({ ...PHONE, ...PAD, ...band })) {
+        element.style.setProperty(name, value);
+      }
+      made.push(element);
+      if (where === "out of sight") {
+        element.style.display = "none";
+        document.body.append(element);
+      }
+      const decode = vi.spyOn(HTMLImageElement.prototype, "decode");
+      element.paper = { statement: crop, source: "module" };
+      await expect.poll(() => decode.mock.results.length).toBe(1);
+      await decode.mock.results[0]?.value;
+      decode.mockRestore();
+      // The picture's pixels are read after it is decoded.
+      await settle();
+      await settle();
+      element.style.display = "";
+      if (where === "off the page") document.body.append(element);
+      const edge = element.shadowRoot?.querySelector(".tracing .edge");
+      if (!edge) throw new Error("the element has no tracing paper");
+      await expect.poll(() => lettersOn(edge)).toBeGreaterThanOrEqual(11.9);
+      await settle();
+      expect(lettersOn(edge)).toBeLessThan(12.4);
+      const paper = edge.getBoundingClientRect();
+      nearEdge(paper.top, Math.max(element.getBoundingClientRect().top, 60) + 34);
+      nearEdge(paper.right, rightOf(element));
+    },
+  );
+
+  test.each([false, true])(
+    "stays under the eyes that read on as the window's height changes, as a phone's bar of the address does, written on or not: %s",
+    async (written) => {
+      const task = { source: "module" };
+      const crop = await paperCrop(797, 3600);
+      const { element, root, canvas, edge } = await phone(crop, { ...PHONE, ...PAD }, task);
+      viewportOf(root).scrollTop = 300;
+      await settle();
+      if (written) {
+        const { left, top } = canvas.getBoundingClientRect();
+        const box = edge.getBoundingClientRect();
+        const send = (type: string, x: number, buttons: number) =>
+          canvas.dispatchEvent(
+            new PointerEvent(type, {
+              ...mouse,
+              clientX: box.left + x,
+              clientY: top + 200,
+              button: 0,
+              buttons,
+              pressure: 0.5,
+            }),
+          );
+        expect(left).toBeLessThan(box.left);
+        send("pointerdown", 40, 1);
+        send("pointermove", 80, 1);
+        send("pointerup", 80, 0);
+        await settle();
+        expect(element.history).toHaveLength(1);
+      }
+      const at = edge.getBoundingClientRect().top;
+      const state = element.tracing;
+      await page.viewport(390, 740);
+      await settle();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await settle();
+      nearEdge(edge.getBoundingClientRect().top, at);
+      expect(element.tracing).toBe(state);
+    },
+  );
+
+  /** A task on an element that fills a phone's window, as app's screen does, laid at the start. */
+  async function phone(crop: Blob, style: Record<string, string>, task: object) {
+    await page.viewport(390, 800);
+    const fixed = { position: "fixed", inset: "0", width: "", height: "" };
+    const made = await started(390, 800, crop, { style: { ...style, ...fixed }, task });
+    const canvas = made.root.querySelector("canvas");
+    if (!canvas) throw new Error("the element has no canvas");
+    return { ...made, canvas };
+  }
 });
 
 test("has no violation axe finds, the tracing paper shown and hidden", async () => {

@@ -50,6 +50,7 @@ import {
   type Gray,
   grayOf,
   LARGEST,
+  LEAST_LETTERS,
   SCALE,
   type Size,
   scaleOf,
@@ -281,6 +282,8 @@ export class TracingPaper {
   #band = 0;
   /** The options' letters, in 400ths of the paper's width, as the consumer set them for this picture. */
   #letters: number = OPTIONS.font;
+  /** The statement's letters are as large, for the consumer said so: else no one knows their size. */
+  #lettered = false;
   /** The scale the paper came at: the element's at the start, or the consumer's. */
   #came = 1;
   /** The options laid out anew, by their texts, their font or the paper's width. */
@@ -309,10 +312,14 @@ export class TracingPaper {
   /** The letters' size the paper's height gives the statements, before they are fitted. */
   #full = 0;
   /**
-   * The lines' sizes, which change when they are first laid out — the paper hidden when they were
-   * drawn, or the font not yet loaded — and when they are fitted: each time they are fitted again.
+   * The sizes of the copy's lines, which change when they are first laid out — the paper hidden when
+   * they were drawn, or the font not yet loaded: they are fitted again. The copy's and not the shown
+   * lines', whose size the fitting changes at once: an observer that resizes what it observes tells
+   * the window of a loop. The copy takes the size fitted a frame later.
    */
   readonly #lines = new ResizeObserver(() => this.#fitText());
+  /** The frame that gives the copy the size fitted: 0 while none is due. */
+  #sizing = 0;
   /** The paper on the stage, CSS pixels, as last placed. */
   #box = { width: 0, height: 0 };
   /** A corner's drag under way: its pointer, where it began, the paper then and the corner. */
@@ -753,11 +760,29 @@ export class TracingPaper {
     return this.#blob !== undefined && this.#pictured === this.#blob;
   }
 
-  /** Whether the options were opened since this was last asked: the paper grew with them. */
-  takeOpening(): boolean {
-    const opening = this.#opening;
+  /**
+   * Whether the options were opened since this was last asked, and the paper grew with them: by the
+   * learner's press, "pressed", or as the paper came, "came".
+   */
+  takeOpening(): "pressed" | "came" | undefined {
+    if (!this.#opening) return undefined;
     this.#opening = false;
-    return opening;
+    return this.#unasked ? "came" : "pressed";
+  }
+
+  /**
+   * The least scale at which the statement's words read on the screen, `k` of its pixels a unit of
+   * the sheet: its letters `LEAST_LETTERS` high. 0 where the size of its letters is not known, as
+   * a photo's, or a module's whose consumer did not say it.
+   */
+  readable(k: number): number {
+    if (!this.#lettered || this.#source === "photo") return 0;
+    return LEAST_LETTERS / (this.#font() * k);
+  }
+
+  /** How far the options reach up from the paper's bottom, in its units: 0 without them. */
+  get offered(): number {
+    return this.#band * this.#font();
   }
 
   /** The paper came at `scale`: laid by the element at the start, or given by the consumer. */
@@ -811,8 +836,7 @@ export class TracingPaper {
         }
         this.#unit = read.unit;
         this.#pictured = blob;
-        // Read once a picture, so that the paper's size and the options' layout agree till the next.
-        this.#letters = lettersOf(this.choices);
+        this.#readLetters();
         this.#across = undefined;
         this.#picture = read.size;
         this.#resize();
@@ -975,12 +999,19 @@ export class TracingPaper {
 
   connect(): void {
     this.#connected = true;
+    // A picture read off the page found no style to tell the letters by.
+    if (this.#ready && !this.#lettered) {
+      this.#readLetters();
+      this.#resize();
+    }
     if (this.#blob !== undefined && this.#url === undefined) this.#address();
   }
 
   /** The element left the page: the crop's address goes, and a drag or a tooltip with it. */
   disconnect(): void {
     this.#connected = false;
+    cancelAnimationFrame(this.#sizing);
+    this.#sizing = 0;
     this.#lines.disconnect();
     this.#drawn = "";
     this.#release();
@@ -995,6 +1026,16 @@ export class TracingPaper {
       this.#moves.moved();
     }
     this.#showTip();
+  }
+
+  /**
+   * The letters' size as the consumer set it: read once a picture, so that the paper's size and the
+   * options' layout agree till the next.
+   */
+  #readLetters(): void {
+    const letters = lettersOf(this.choices);
+    this.#letters = letters ?? OPTIONS.font;
+    this.#lettered = letters !== undefined;
   }
 
   /**
@@ -1455,9 +1496,12 @@ export class TracingPaper {
     const count = Math.max(1, statements.length);
     this.#full = Math.min(height / (count * 1.5), height * 0.55);
     this.#text.style.fontSize = `${this.#full}px`;
+    this.#sizer.style.fontSize = `${this.#full}px`;
     this.#sizer.replaceChildren(...[...this.#text.children].map((line) => line.cloneNode(true)));
+    cancelAnimationFrame(this.#sizing);
+    this.#sizing = 0;
     this.#lines.disconnect();
-    for (const line of this.#text.children) this.#lines.observe(line);
+    for (const line of this.#sizer.children) this.#lines.observe(line);
     this.#fitText();
   }
 
@@ -1465,10 +1509,10 @@ export class TracingPaper {
    * The statements' letters at the largest size at which they fit the paper, up to its full size:
    * each statement wraps at its spaces within the paper's width, and together they stand within its
    * height; a piece that cannot wrap, as a long formula without a space or a fraction, makes it
-   * smaller still. The size is searched on the copy out of sight, and the shown statements take it
-   * once: a fraction does not scale with its letters — WebKit lays it out by whole pixels —, so the
-   * observer of the lines, which calls this again, would swing between two sizes were they sized in
-   * steps. The same layout gives the same size, and a size within half a percent stays.
+   * smaller still. The size is searched on the copy out of sight, which goes back to the size it had,
+   * and the shown statements take it once: the observer of the copy's lines, which calls this
+   * again, sees no change of its own making, and at the next frame the copy at the size fitted. The
+   * same layout gives the same size, and a size within half a percent stays.
    */
   #fitText(): void {
     const { height } = this.#box;
@@ -1486,8 +1530,12 @@ export class TracingPaper {
         tall <= height * 0.92 && lines.every((line) => line.scrollWidth <= line.clientWidth + 1)
       );
     };
+    const was = this.#sizer.style.fontSize;
     const full = fits(this.#full);
-    if (full === undefined) return;
+    if (full === undefined) {
+      this.#sizer.style.fontSize = was;
+      return;
+    }
     let best = this.#full;
     if (!full) {
       // The largest size that fits, to a twentieth of a pixel; at the least the smallest.
@@ -1499,6 +1547,16 @@ export class TracingPaper {
         else high = middle;
       }
       best = low;
+    }
+    this.#sizer.style.fontSize = was;
+    cancelAnimationFrame(this.#sizing);
+    this.#sizing = 0;
+    const fitted = `${best}px`;
+    if (was !== fitted) {
+      this.#sizing = requestAnimationFrame(() => {
+        this.#sizing = 0;
+        this.#sizer.style.fontSize = fitted;
+      });
     }
     const size = Number.parseFloat(this.#text.style.fontSize) || 0;
     if (Math.abs(size - best) > best * 0.005) this.#text.style.fontSize = `${best}px`;
@@ -1515,12 +1573,12 @@ export class TracingPaper {
 }
 
 /**
- * The options' letters as the consumer sets them on the element, in 400ths of the paper's width: a
- * number above 0, without units, or the default.
+ * The statement's letters as the consumer sets them on the element, in 400ths of the paper's width:
+ * a number above 0, without units, or none.
  */
-function lettersOf(part: Element): number {
+function lettersOf(part: Element): number | undefined {
   const letters = Number(getComputedStyle(part).getPropertyValue(OPTIONS.letters).trim());
-  return Number.isFinite(letters) && letters > 0 ? letters : OPTIONS.font;
+  return Number.isFinite(letters) && letters > 0 ? letters : undefined;
 }
 
 /**
