@@ -19,6 +19,9 @@
 // its build. The current version is the newest in force whose day has come, and the next one the
 // version that becomes current on the nearest day still to come; a set applies from the day it was
 // approved, so the page takes the current set alone.
+//
+// From version 4 a version of a text may say what is new in it, news, and what of the learner's data
+// it names, names. Both are for app and api: the reader checks them, and the page shows neither.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -26,7 +29,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { Legal, TextPlace } from "@altnovatrail/spec/legalv3";
+import type { Legal, TextPlace } from "@altnovatrail/spec/legalv4";
 import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
 import type { PhrasingContent, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -86,6 +89,7 @@ export const SCHEMA = "schema";
 export const RULES = [
   "legal.files",
   "legal.versions",
+  "legal.renewal",
   "legal.set-texts",
   "legal.markdown",
   "legal.operator",
@@ -97,6 +101,11 @@ const IN_FORCE = "in_force";
  * of the second level. */
 export const POLICY = "privacy-policy";
 const WHO_WE_ARE = "Who we are";
+/** The texts that may name what of the learner's data they cover: the consents a child's profile
+ * stands on, and the policy, for the owner's own profile, which has no consent. */
+const NAMING: ReadonlySet<string> = new Set([POLICY, "parent-consent", "teen-consent"]);
+/** The texts whose new version may ask anew those who accepted one before. */
+const ASKED_ANEW: ReadonlySet<string> = new Set([...NAMING, "terms-of-use"]);
 /** A day as a reader reads the part on it. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Where the notice and the form of a set stand. */
@@ -274,6 +283,25 @@ function versionBreaches(passport: Legal): string[] {
       });
       if (broken) names.push(`${kind}.${id}`);
     }
+  }
+  return names;
+}
+
+/** legal.renewal: only a version from 2 on of a text that is accepted for good, at the place app, has
+ * news; only a consent or the policy, at that place, has names; and a version from 2 on that names
+ * what the one before it does not has news, or nobody could be asked for it. */
+function renewalBreaches(passport: Legal): string[] {
+  const names: string[] = [];
+  for (const [id, { place, versions }] of Object.entries(passport.texts)) {
+    const inApp = place === "app";
+    const broken = versions.some(({ version, news, names: named }, index) => {
+      if (news && (version === 1 || !inApp || !ASKED_ANEW.has(id))) return true;
+      if (!named) return false;
+      if (!inApp || !NAMING.has(id)) return true;
+      const before = versions[index - 1]?.names ?? [];
+      return version > 1 && !news && named.some((name) => !before.includes(name));
+    });
+    if (broken) names.push(`texts.${id}`);
   }
   return names;
 }
@@ -466,6 +494,7 @@ export function readingOf(
   const steps: readonly (readonly [string, () => string[]])[] = [
     ["legal.files", () => fileBreaches(part, passport)],
     ["legal.versions", () => versionBreaches(passport)],
+    ["legal.renewal", () => renewalBreaches(passport)],
     ["legal.set-texts", () => setTextBreaches(passport)],
     ["legal.markdown", () => markdownBreaches(part, passport)],
     ["legal.operator", () => operatorBreaches(part, passport, today)],

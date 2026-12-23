@@ -1,6 +1,6 @@
 {
   "spec": {
-    "files": ["legal-3.tar.gz"],
+    "files": ["legal-4.tar.gz"],
     "recipe": "pin-spec",
     "paths": ["scripts/legal.ts", "justfile", "tasks"]
   }
