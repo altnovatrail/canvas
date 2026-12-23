@@ -102,8 +102,7 @@ ci-vuln:
 # modules-open. The samples of a module's eval set too: the index of the release of modules
 # whose package of check-board the tree holds is verified, a sample is written of each of its
 # tasks into build/synthetic-module by the generator's file, built as a release carries it, and
-# sample-check holds them, and the examples of a module's sheet and page, each as an eval set of its
-# module: no module of the release has a workbook page.
+# sample-check holds them, and the example of a module's sheet, as an eval set of its module.
 # sample-check runs buf from the stage toolchain-core, which CI runs ci-licenses in, on
 # the contracts of spec/. spec's recipes run under this same just.
 ci-licenses:
@@ -121,7 +120,6 @@ ci-licenses:
     {{ quote(just_executable()) }} synthetic-module {{ module_package }} {{ modules_tag }} build/synthetic-module album:201 backwards:202 chain-1:203 chain-2:204 equation-1:205 equation-2:206 grasshopper:207 houses:208 pages:209 posts:210 stamps:211 > /dev/null
     {{ quote(just_executable()) }} -f spec/justfile sample-check --eval-set {{ module_id }} build/synthetic-module/*.json
     {{ quote(just_executable()) }} -f spec/justfile sample-check --eval-set example/sheets examples/module-sheet-eval-set.json
-    {{ quote(just_executable()) }} -f spec/justfile sample-check --eval-set example/pages examples/module-workbook-eval-set.json
 
 # Build the package into lib/: JavaScript and its declarations. lib/ is emptied first, so that no
 # file of an older build ships.

@@ -13,8 +13,8 @@
 // NovaTrail package of the interface draws from: each is named by its label, in the
 // element's language (labels.ts), which only a screen reader reads, and shows it in a tooltip of
 // its own on the pointer's hover and on the keyboard's focus, which Escape dismisses and the
-// pointer can move onto (WCAG 1.4.13). The bar is named by the canvas kind's buttons: the
-// sheet's or the workbook's, for the kind's own name is the scroll container's. A
+// pointer can move onto (WCAG 1.4.13). The bar is named by its buttons, a
+// sheet's or a task from paper's, for the bare name is the scroll container's. A
 // lesson's worked example has no bar: the learner does not write on its sheet, which scrolls as the
 // page does. Its demo's buttons, Next, which opens the next part, and Demo, a disclosure button
 // that hides the whole demo and shows it again, are actions, not tools: each shows
@@ -74,10 +74,8 @@ export interface DemoControls {
   readonly parts: string;
 }
 
-/**
- * What the bar is of, and is named by: a sheet, a workbook, a task from paper or a worked example.
- */
-export type RowKind = "sheet" | "workbook" | "paper" | "example";
+/** What the bar is of, and is named by: a sheet, a task from paper or a worked example. */
+export type RowKind = "sheet" | "paper" | "example";
 
 /**
  * What the bar shows: what it is of, the tools the task allows — the hand besides, always —, the

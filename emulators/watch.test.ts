@@ -1,6 +1,6 @@
 // The watch the drivers of the samples page put into it: its pure parts, and the watch itself
 // in the page's build opened by file:// in Chrome Headless Shell from the toolchain stage, as
-// the drivers use it in the emulators — a stroke, a save, the workbook's page, and a page that
+// the drivers use it in the emulators — a stroke, a save, the second task, and a page that
 // asks for the network, which it must see; and the scripts of the checklist's moves: a stroke
 // cancelled, the eraser and undo, two fingers, the page opened anew with a file opened in it, and
 // the test build's child's session.
@@ -40,6 +40,7 @@ import {
   pointersBy,
   READ,
   REOPEN,
+  SECOND,
   type Seen,
   SHEET,
   SHOW_HIDDEN,
@@ -50,12 +51,11 @@ import {
   strokeIn,
   TASKS,
   TEST_START,
-  TO_WORKBOOK,
+  TO_SECOND,
   UNDO,
   VIEWED,
   verdicts,
   WATCH,
-  WORKBOOK,
   watched,
 } from "./watch.ts";
 
@@ -257,7 +257,7 @@ describe("in the page's build", () => {
     await until(page, PAINTED);
   }
 
-  test("sees the tasks, a stroke, each saved file's text and the workbook's page, and nothing else", {
+  test("sees the tasks, a stroke, each saved file's text and the second task, and nothing else", {
     timeout: budget(1_518),
   }, async () => {
     const page = await opened(file);
@@ -302,11 +302,11 @@ describe("in the page's build", () => {
       expect(JSON.parse(String(await page.evaluate(blobAt(0)))).purpose).toBe(
         "PURPOSE_MEASUREMENT",
       );
-      // A stroke not saved: the page asks before the workbook's page, and a yes shows it.
+      // A stroke not saved: the page asks before the second task, and a yes shows it.
       await draw();
       page.once("dialog", (dialog) => dialog.accept());
-      await page.evaluate(TO_WORKBOOK);
-      await until(page, `document.getElementById("task").value === "${WORKBOOK}"`);
+      await page.evaluate(TO_SECOND);
+      await until(page, `document.getElementById("task").value === "${SECOND}"`);
       // A frame rendered after the picker changed: the driver waits for one before the stroke.
       await framed(page);
       await draw();

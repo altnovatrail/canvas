@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { FORMAT, settingsOf } from "../core/manifest.js";
 import {
-  asWorkbook,
   INVENTORY,
   type Json,
   movedToEleven,
@@ -39,13 +38,8 @@ test("the file the tree holds is the one release-verify accepted", () => {
 
 test("a task's reference names the release, the file, the bank and the digest of its open view", () => {
   const all = tasks();
-  expect([...all.keys()]).toEqual([
-    "eval/bank.json",
-    "eval/free-bank.json",
-    "eval/workbook.json",
-    "eval/essays.json",
-  ]);
-  const [equation] = all.get("eval/bank.json") ?? [];
+  expect([...all.keys()]).toEqual(["eval/bank.json", "eval/free-bank.json", "eval/essays.json"]);
+  const equation = all.get("eval/bank.json")?.get("equation-1");
   expect(equation?.reference).toEqual({
     source: {
       case: "tutor",
@@ -60,13 +54,15 @@ test("a task's reference names the release, the file, the bank and the digest of
     // The digest spec's example sheet-measurement.json names for the same task of tutor v0.1.1.
     openViewDigest: "sha256:96d317ad771f0a9478406ae88992f4495c8e1d7665d088f6d54a4b86b3ede0b8",
   });
-  expect(equation?.canvas).toEqual({ sheet: true });
-  const [workbook] = all.get("eval/workbook.json") ?? [];
-  // And the one its example workbook-child.json names.
-  expect(workbook?.reference.openViewDigest).toBe(
-    "sha256:62c09c1e098e33c8eb8f2598ec187b19b72facebb61c2a6064b4d2a89e1e43da",
-  );
-  expect(workbook?.canvas).toMatchObject({ workbook: { length: 10 } });
+});
+
+test("a task on the canvas the format has no more is passed over, and a bank of such tasks alone with them", () => {
+  const file = JSON.parse(bytes.toString("utf8")) as {
+    banks: { bank: string; tasks: { canvas: { kind: string } }[] }[];
+  };
+  const kinds = file.banks.map(({ bank, tasks }) => [bank, tasks[0]?.canvas.kind]);
+  expect(kinds).toContainEqual(["eval/workbook.json", "workbook"]);
+  expect(tasks().has("eval/workbook.json")).toBe(false);
 });
 
 test("a file of another format, a bank or a task short of what it needs, is refused", () => {
@@ -85,21 +81,23 @@ test("a file of another format, a bank or a task short of what it needs, is refu
     );
   }
   for (const read of ["0.6", "0.11"]) {
-    expect(open({ ...bank([]), module_format_version: read })()).toEqual(new Map([["b.json", []]]));
+    expect(open({ ...bank([]), module_format_version: read })()).toEqual(new Map());
   }
   expect(open({ ...bank([]), banks: [{ bank: "b.json" }] })).toThrow(TypeError);
   const twice = { bank: "b.json", digest: "sha256:0", tasks: [] };
   expect(open({ ...bank([]), banks: [twice, twice] })).toThrow("b.json is in the file twice");
   expect(open(bank([{ canvas: { kind: "handwriting_sheet" } }]))).toThrow("no ID");
-  expect(open(bank([{ id: "t", canvas: { kind: "text" } }]))).toThrow("neither");
-  expect(open(bank([{ id: "t", canvas: { kind: "workbook" } }]))).toThrow("neither");
-  expect(open(bank([]))()).toEqual(new Map([["b.json", []]]));
+  expect(open(bank([{ id: "t", canvas: { kind: "text" } }]))).toThrow("is not on a sheet");
+  expect(open(bank([{ id: "t" }]))).toThrow("is not on a sheet");
+  const sheet = { id: "t", canvas: { kind: "handwriting_sheet" } };
+  expect(open(bank([sheet, sheet]))).toThrow("the task t of b.json is there twice");
+  expect(open(bank([]))()).toEqual(new Map());
 });
 
 /** A place in JSON: the names and indexes that lead to it. */
 type Place = readonly (string | number)[];
 
-/** The file the tree holds, its first workbook task given each value at its place in it. */
+/** The file the tree holds, its first task given each value at its place in it. */
 function changed(...changes: readonly (readonly [Place, unknown])[]): unknown {
   const file = JSON.parse(bytes.toString("utf8"));
   for (const [place, value] of changes) {
@@ -107,7 +105,7 @@ function changed(...changes: readonly (readonly [Place, unknown])[]): unknown {
       .slice(0, -1)
       .reduce(
         (at: Record<string | number, unknown>, step) => at[step] as typeof at,
-        file.banks[2].tasks[0],
+        file.banks[0].tasks[0],
       );
     parent[place[place.length - 1] as string | number] = value;
   }
@@ -120,14 +118,14 @@ const opened = (file: unknown) => () =>
 
 // Closed fields of a task of the module format, and what is no field at all.
 test.each<readonly [string, Place, unknown, string]>([
-  ["solution", ["solution"], "5", "workbook-01: solution is no field"],
-  ["traps", ["traps"], [], "workbook-01: traps is no field"],
+  ["solution", ["solution"], "5", "equation-1: solution is no field"],
+  ["traps", ["traps"], [], "equation-1: traps is no field"],
   ["leading_question", ["leading_question"], "?", "leading_question is no field"],
   [
     "a key in an answer slot",
-    ["items", 0, "line", 1, "check"],
+    ["items", 0, "answer_slots", 0, "check"],
     { kind: "number", key: 5 },
-    "workbook-01: items[0] line[1] check is no field",
+    "equation-1: items[0] answer_slots[0] check is no field",
   ],
   [
     "a field in a zone",
@@ -208,11 +206,6 @@ test("a module's package gives each task the open view module-kit gives, by the 
       packageDigest: entry.package_digest,
     },
   });
-  expect(task && "canvas" in task && task.canvas).toEqual({ sheet: true });
-  // No module of the release has a workbook page: the package's own, made one, is drawn as one.
-  const [inventory, server] = repackaged((view) => asWorkbook(taskIn(view)));
-  const page = moduleTasksOf(inventory, server, TAG, sha256).tasks.get("album");
-  expect(page && "canvas" in page && page.canvas).toMatchObject({ workbook: { length: 4 } });
 });
 
 // What the generator draws no sample of: each kept, with why, and with the digest of its
@@ -246,14 +239,6 @@ test.each([
     },
     "a canvas of the kind number_line",
   ],
-  [
-    "a workbook of an answer slot outside its boxes",
-    (task: Json) => {
-      asWorkbook(task);
-      task.items = [...(task.items as Json[]), { answer_slots: [{ binding: "anywhere" }] }];
-    },
-    "a workbook with an answer slot outside its boxes",
-  ],
 ])("a package's task that is %s is kept with why the generator draws none", (_, change, why) => {
   const [inventory, server] = repackaged((view) => change(taskIn(view)));
   const task = moduleTasksOf(inventory, server, TAG, sha256).tasks.get("album");
@@ -271,7 +256,7 @@ test("a sheet of one answer slot anywhere drops its closed fields, and a package
     task.items = [{ answer_slots: [{ binding: "anywhere", check: { kind: "number", key: 7 } }] }];
   });
   const sheet = moduleTasksOf(inventory, server, TAG, sha256).tasks.get("album");
-  expect(sheet && "canvas" in sheet && sheet.canvas).toEqual({ sheet: true });
+  expect(sheet && "reference" in sheet).toBe(true);
   const of =
     (texts: [string, string], tag = TAG) =>
     () =>

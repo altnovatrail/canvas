@@ -1,16 +1,12 @@
 import type {
   Anchor,
-  CellPlace,
   CropNumbers,
-  Filling,
   Mark,
   Marks,
   PaperSubmission,
   SheetSubmission,
   Submission,
-  WorkbookSubmission,
 } from "@altnovatrail/spec/canvas";
-import type { Cell } from "./boxes.js";
 import { CROP, sheetBoxOf } from "./crop.js";
 import { record, shown, whole } from "./fields.js";
 import { around, type Box, boxOf, tenths } from "./geometry.js";
@@ -50,40 +46,24 @@ export const SNAP_RULE: SnapRule = Object.freeze({
 });
 
 /**
- * The context of one submission, of a sheet or of a workbook, and its parts: spec's types, of the
+ * The context of one submission, of a sheet or of a task from paper, and its parts: spec's types, of the
  * contract of canvas and app. A sheet's context, which the element gives with its
  * crop and takes back with the tutor's marks, holds the crop's numbers — its `sheet_box`, the
  * frames of the groups and the whole numbers they come from — the groups of the strokes, the table
  * «label → stroke IDs», and the digest of it all, `digestOf` it. It goes back to a sheet
  * whose history holds its strokes: the same sheet, or one given the same history later. Each sheet
  * numbers its strokes from 1, so a sheet of other strokes with the same IDs tells it by the digest.
- * A workbook's holds the table «box → stroke IDs», each filled box by its place, in the task's
- * order, and the digest of its strokes and of every box of the page, `workbookDigestOf` it: no
- * numbers of the crops, for no mark on a workbook is snapped. A task from paper's holds
- * what a sheet's does, its strokes where they lie on the sheet, and where the tracing paper lay,
- * which its digest holds with the strokes written on it. An answer cell has no ID:
- * its place names it, its item and its place among the item's cells, each from 1.
+ * A task from paper's holds what a sheet's does, its strokes where they lie on the sheet, and where
+ * the tracing paper lay, which its digest holds with the strokes written on it.
  *
  * The tutor's marks of one submission, with the submission's context, are spec's types too, of the
  * same contract: a mark is a frame, with where it is and the name a screen
  * reader gives it, in the consumer's words — the element words nothing. Where it is: a group of
- * strokes by its label, an answer cell by its place, or a box on the crop the model saw,
- * [ymin, xmin, ymax, xmax] in whole thousandths of its height and width, min < max. On a
- * workbook a mark stands on a cell alone. On a sheet and on a task from paper a mark may be a line
- * marker, under the line of the first mistake, at a box alone; on a task from paper a verdict too,
+ * strokes by its label, or a box on the crop the model saw, [ymin, xmin, ymax, xmax] in whole
+ * thousandths of its height and width, min < max. A mark may be a line marker, under the line of the first mistake, at a box alone; on a task from paper a verdict too,
  * a tick or a cross at a box alone: the box of an answer its reading gave.
  */
-export type {
-  Anchor,
-  CellPlace,
-  CropNumbers,
-  Mark,
-  Marks,
-  PaperSubmission,
-  SheetSubmission,
-  Submission,
-  WorkbookSubmission,
-};
+export type { Anchor, CropNumbers, Mark, Marks, PaperSubmission, SheetSubmission, Submission };
 
 /**
  * What a task from paper's sheet tells `placesOf` and `digestOf`: where its tracing paper
@@ -98,10 +78,7 @@ export interface Paper {
 
 /**
  * A mark on the sheet, `{stroke_ids, snapped_box}` (C2): the strokes it holds on to, by ID in
- * ascending order, and the rectangle of their points, in units, as the model saw them. A mark of a
- * workbook's cell has the box of its cell too, which its frame stands round with the ink. A
- * mark of a box the submission found empty holds no strokes, and its `box` is then the cell's own:
- * `shownOf` frames it alone. A verdict stands by the group of strokes `verdictsOf` gives it, its
+ * ascending order, and the rectangle of their points, in units, as the model saw them. A verdict stands by the group of strokes `verdictsOf` gives it, its
  * `box` theirs, or, with none, by the answer's box laid on the sheet by the crop's `sheetBox`: the
  * answer may be ink on the photo of the page. `correct` says a tick or a cross. A line
  * marker holds on to the strokes of the line its box takes (`lineOf`), and with none stands at
@@ -110,7 +87,6 @@ export interface Paper {
 export interface Placed {
   readonly ids: readonly number[];
   readonly box: Box;
-  readonly cell?: Box;
   readonly correct?: boolean;
   readonly line?: true;
 }
@@ -127,12 +103,10 @@ const DIGEST = /^[0-9a-f]{16}$/;
 
 /**
  * The tutor's marks a value gives, checked. A value that is not the marks of a submission is
- * a TypeError that names the field; fields the sheet does not read are passed over. The context's
- * keys tell its kind: a sheet's crop and groups, or a workbook's boxes. The crop's
+ * a TypeError that names the field; fields the sheet does not read are passed over. The crop's
  * `sheet_box` must be the one its whole numbers give, to a millionth of a unit, its frames the
  * groups', in their order, a group's label must be one of the submission's, and the digest 16 hex
- * digits. A workbook's rows name each box once and each stroke in one box, and its marks stand on
- * cells alone. Whether the submission is this sheet's, its strokes tell (`placesOf`).
+ * digits. Whether the submission is this sheet's, its strokes tell (`placesOf`).
  */
 export function marksOf(value: unknown): Marks {
   const fields = record(value, "marks");
@@ -140,10 +114,9 @@ export function marksOf(value: unknown): Marks {
   if (!Array.isArray(fields.marks)) {
     throw new TypeError(`marks.marks: a list of marks, not ${shown(fields.marks)}`);
   }
-  // What a mark may stand on: a group of a sheet's, or on a workbook a cell alone.
-  const labels =
-    "groups" in submission ? new Set(submission.groups.map(({ label }) => label)) : null;
-  const paper = "tracing" in submission && submission.tracing !== undefined;
+  // What a mark may stand on: a group of the submission's.
+  const labels = new Set(submission.groups.map(({ label }) => label));
+  const paper = submission.tracing !== undefined;
   return {
     submission,
     marks: fields.marks.map((mark: unknown, n) => markOf(mark, `marks.marks[${n}]`, labels, paper)),
@@ -206,45 +179,36 @@ export function lineOf(taken: readonly number[], strokes: readonly Stroke[]): nu
  * the sheet has known, erased or not, as its history wrote them: a mark holds on to the strokes the
  * model saw, and shows those of them the sheet shows at the time (C2). A stroke written after the
  * submission is in none of its groups, and no mark takes it. A group's mark holds its strokes, a
- * box's the strokes it snaps to; an answer cell's holds none on a sheet, which takes no zones.
- * `cells` are the boxes of a workbook's page, in the task's order, and null on a sheet: there a
- * cell's mark holds the strokes of its row of the table, with its box; one of a box not in the
- * table, an empty one, holds its box alone, and one of a box not on the page holds none. A verdict
- * of a task from paper always has its place, its box on the sheet.
+ * box's the strokes it snaps to. A verdict of a task from paper always has its place, its box on the sheet.
  *
  * A submission of other strokes is a TypeError: a stroke of its groups the sheet does not know, or
  * a digest the sheet's strokes of those IDs do not give with the submission's numbers. A
  * sheet of other strokes would have those IDs too — each numbers its strokes from 1 — and a
  * context changed since the sheet gave it would place the marks by other numbers. The sheet's own
  * submission always passes, the strokes erased since too, and so does the same history given to
- * another sheet. A workbook's digest holds every box of its page too, so a page of another layout
- * is not its submission's, and a context of the other kind of canvas is a TypeError.
+ * another sheet.
  * On a task from paper, `paper`, `known` are the strokes where they lie on the sheet now, and a
  * context of the tracing paper at another place is a TypeError: its strokes lie elsewhere.
  */
 export function placesOf(
   marks: Marks,
   known: readonly Stroke[],
-  cells: readonly Cell[] | null = null,
   rule: SnapRule = SNAP_RULE,
   paper?: Paper,
 ): (Placed | null)[] {
   checkRule(rule);
   const { submission } = marks;
   const byId = new Map(known.map((stroke) => [stroke.id, stroke]));
-  if ("boxes" in submission) {
-    if (cells === null)
-      throw new TypeError(`marks.submission: ${otherKind("a workbook's", "a sheet")}`);
-    return cellsPlacesOf(marks.marks, submission, byId, cells);
-  }
-  if (cells !== null)
-    throw new TypeError(`marks.submission: ${otherKind("a sheet's", "a workbook")}`);
-  const traced = "tracing" in submission ? submission.tracing : undefined;
+  const traced = submission.tracing;
   if (traced !== undefined && paper === undefined) {
-    throw new TypeError(`marks.submission: ${otherKind("a task from paper's", "a sheet")}`);
+    throw new TypeError(
+      "marks.submission: a task from paper's context, and this is a sheet: the task comes before the marks",
+    );
   }
   if (traced === undefined && paper !== undefined) {
-    throw new TypeError(`marks.submission: ${otherKind("a sheet's", "a task from paper")}`);
+    throw new TypeError(
+      "marks.submission: a sheet's context, and this is a task from paper: the task comes before the marks",
+    );
   }
   if (traced !== undefined && paper !== undefined) {
     if (traced.at[0] !== paper.at[0] || traced.at[1] !== paper.at[1]) {
@@ -265,7 +229,7 @@ export function placesOf(
     if (frame === undefined || frame.label !== label) {
       throw new TypeError(`marks.submission.crop.frames[${n}]: the frame of the group ${label}`);
     }
-    sent.push(...knownOf(ids, byId, `the group ${label}`, "sheet"));
+    sent.push(...knownOf(ids, byId, label));
   }
   if (digestOf(sent, crop, groups, paper) !== digest) {
     throw new TypeError(
@@ -296,43 +260,30 @@ export function placesOf(
 
 /**
  * The rectangle a mark shows now: around the points of those of its strokes the sheet shows,
- * in units, or null while it shows none of them. A mark of a box that was empty shows the box
- * itself, always, a verdict its box, and a line marker of no strokes its box.
+ * in units, or null while it shows none of them. A verdict shows its box, always, and so does a line
+ * marker of no strokes.
  * `shown` gives the box of a stroke's points by its ID while the stroke is
  * on the screen — not erased, nor under the eraser under way. New strokes are none of a
  * mark's.
  */
 export function shownOf(placed: Placed, shown: (id: number) => Box | undefined): Box | null {
   if (placed.correct !== undefined || (placed.line && placed.ids.length === 0)) return placed.box;
-  // A mark of a box that was empty stands round the box alone, whatever is written in it since.
-  if (placed.cell !== undefined && placed.ids.length === 0) return placed.cell;
   const boxes = placed.ids.flatMap((id) => shown(id) ?? []);
-  if (boxes.length === 0) return null;
-  // A cell's frame stands round its box and its ink together, by the author's answer.
-  return around(placed.cell === undefined ? boxes : [...boxes, placed.cell]);
+  return boxes.length === 0 ? null : around(boxes);
 }
 
-/** What a context of the other kind of canvas is, and what this one is. */
-function otherKind(context: string, here: string): string {
-  return `${context} context, and this is ${here}: the task comes before the marks`;
-}
-
-/**
- * The strokes of a context's IDs, all of which the sheet or the page, `here`, must know: else it
- * is not its submission.
- */
+/** The strokes of a group's IDs, all of which the sheet must know: else it is not its submission. */
 function knownOf(
   ids: readonly number[],
   byId: ReadonlyMap<number, Stroke>,
-  of: string,
-  here: "sheet" | "page",
+  label: string,
 ): Stroke[] {
   return ids.map((id) => {
     const stroke = byId.get(id);
     if (stroke === undefined) {
       throw new TypeError(
-        `marks.submission: the ${here} has no stroke ${id}, of ${of}: the submission is not ` +
-          `this ${here}'s`,
+        `marks.submission: the sheet has no stroke ${id}, of the group ${label}: the submission is ` +
+          "not this sheet's",
       );
     }
     return stroke;
@@ -342,43 +293,6 @@ function knownOf(
 /** Whether a field of a context is not there: left out, or null as some stores write it. */
 function absent(value: unknown): boolean {
   return value === undefined || value === null;
-}
-
-/**
- * Where each mark of a workbook's submission is: a cell's, on the strokes of its row of the
- * table and its box of the page; one of a cell not in the table, on none.
- */
-function cellsPlacesOf(
-  marks: readonly Mark[],
-  { boxes, digest }: WorkbookSubmission,
-  byId: ReadonlyMap<number, Stroke>,
-  cells: readonly Cell[],
-): (Placed | null)[] {
-  const sent = boxes.flatMap(({ item, slot, ids }) =>
-    knownOf(ids, byId, `the box ${item}.${slot}`, "page"),
-  );
-  if (workbookDigestOf(sent, boxes, cells) !== digest) {
-    throw new TypeError(
-      "marks.submission.digest: the page's strokes of its IDs and its boxes give another: the " +
-        "submission is not this page's, or it was changed",
-    );
-  }
-  return marks.map(({ at }) => {
-    const place = "cell" in at ? at.cell : undefined;
-    const same = ({ item, slot }: CellPlace) => item === place?.item && slot === place.slot;
-    const row = boxes.find(same);
-    const cell = cells.find(same);
-    if (cell === undefined) return null;
-    const { left, top, width, height } = cell.box;
-    const frame = { minX: left, minY: top, maxX: left + width, maxY: top + height };
-    // A box the submission found empty is framed alone.
-    if (row === undefined) return { ids: [], box: frame, cell: frame };
-    return {
-      ids: [...row.ids].sort(byNumber),
-      box: boxOf(row.ids.flatMap((id) => byId.get(id)?.points ?? [])),
-      cell: frame,
-    };
-  });
 }
 
 /**
@@ -421,26 +335,6 @@ export function digestOf(
     const scale = paper.scale === 1 ? "" : ` ${paper.scale}`;
     lines.push(`tracing ${tenths(paper.at[0])} ${tenths(paper.at[1])} ${traced.join(",")}${scale}`);
   }
-  return sumOf(lines);
-}
-
-/**
- * The digest of a workbook's submission, as `digestOf` makes a sheet's: of a text that holds
- * the strokes of its table, by ID ascending, as a sheet's digest has them, then every box of the
- * page, `cells` in the task's order, with its item, its slot and its rectangle in whole page units,
- * and then the table's rows. A context of another layout gives another digest even where its
- * filled boxes stand where they stood.
- */
-export function workbookDigestOf(
-  strokes: readonly Stroke[],
-  boxes: readonly Filling[],
-  cells: readonly Cell[],
-): string {
-  const lines = strokeLines(strokes);
-  for (const { item, slot, box } of cells) {
-    lines.push(`cell ${item} ${slot} ${box.left} ${box.top} ${box.width} ${box.height}`);
-  }
-  for (const { item, slot, ids } of boxes) lines.push(`box ${item} ${slot} ${ids.join(",")}`);
   return sumOf(lines);
 }
 
@@ -579,33 +473,21 @@ function checkRule({ margin, share }: SnapRule): void {
   }
 }
 
-/** A submission's context, a sheet's, a workbook's or a task from paper's by its keys. */
+/** A submission's context, a sheet's or a task from paper's by its keys. */
 function submissionOf(value: unknown, path: string): Submission {
   const fields = record(value, path);
-  let parts:
-    | Omit<SheetSubmission, "digest">
-    | Omit<WorkbookSubmission, "digest">
-    | Omit<PaperSubmission, "digest">;
-  if (absent(fields.boxes)) {
-    const groups = groupTableOf(fields.groups, `${path}.groups`);
-    const crop = numbersOf(fields.crop, `${path}.crop`, groups);
-    parts = absent(fields.tracing)
-      ? { crop, groups }
-      : { crop, groups, tracing: tracingFieldsOf(fields.tracing, `${path}.tracing`) };
-  } else if (absent(fields.crop) && absent(fields.groups)) {
-    parts = { boxes: rowsOf(fields.boxes, `${path}.boxes`) };
-  } else {
-    throw new TypeError(
-      `${path}: a sheet's context, its crop and groups, or a workbook's, its boxes, not both`,
-    );
-  }
+  const groups = groupTableOf(fields.groups, `${path}.groups`);
+  const crop = numbersOf(fields.crop, `${path}.crop`, groups);
+  const tracing = absent(fields.tracing)
+    ? undefined
+    : tracingFieldsOf(fields.tracing, `${path}.tracing`);
   const { digest } = fields;
   if (typeof digest !== "string" || !DIGEST.test(digest)) {
     throw new TypeError(
       `${path}.digest: what the submission was made of, 16 hex digits, not ${shown(digest)}`,
     );
   }
-  return { ...parts, digest };
+  return tracing === undefined ? { crop, groups, digest } : { crop, groups, tracing, digest };
 }
 
 /** The groups of a submission: each label once, each stroke in one group. */
@@ -622,48 +504,22 @@ function groupTableOf(value: unknown, path: string): Group[] {
       throw new TypeError(`${path}[${n}].label: a label of its own, not ${shown(label)}`);
     }
     labels.add(label);
-    return { label, ids: idsOf(fields.ids, `${path}[${n}].ids`, strokes, "group") };
+    return { label, ids: idsOf(fields.ids, `${path}[${n}].ids`, strokes) };
   });
 }
 
-/** The rows of a workbook's table: each box once, by its place, each stroke in one box. */
-function rowsOf(value: unknown, path: string): Filling[] {
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new TypeError(`${path}: the filled boxes and their strokes, not ${shown(value)}`);
-  }
-  const places = new Set<string>();
-  const strokes = new Set<number>();
-  return value.map((row: unknown, n) => {
-    const fields = record(row, `${path}[${n}]`);
-    const { item, slot } = placeOf(fields, `${path}[${n}]`);
-    if (places.has(`${item}.${slot}`)) {
-      throw new TypeError(`${path}[${n}]: a box of its own, not ${item}.${slot} again`);
-    }
-    places.add(`${item}.${slot}`);
-    return { item, slot, ids: idsOf(fields.ids, `${path}[${n}].ids`, strokes, "box") };
-  });
-}
-
-/** The IDs of a group's or a box's strokes: whole, from 1, each in one of them alone. */
-function idsOf(value: unknown, path: string, taken: Set<number>, of: string): number[] {
+/** The IDs of a group's strokes: whole, from 1, each in one group alone. */
+function idsOf(value: unknown, path: string, taken: Set<number>): number[] {
   if (!Array.isArray(value) || value.length === 0) {
     throw new TypeError(`${path}: the IDs of its strokes, not ${shown(value)}`);
   }
   for (const id of value) {
     if (!Number.isInteger(id) || id < 1 || taken.has(id)) {
-      throw new TypeError(`${path}: a stroke's ID in one ${of} alone, not ${shown(id)}`);
+      throw new TypeError(`${path}: a stroke's ID in one group alone, not ${shown(id)}`);
     }
     taken.add(id);
   }
   return [...(value as number[])];
-}
-
-/** An answer cell's place: its item, and its place among the item's cells, from 1. */
-function placeOf(fields: Record<string, unknown>, path: string): CellPlace {
-  return {
-    item: whole(fields.item, `${path}.item`, 1),
-    slot: whole(fields.slot, `${path}.slot`, 1),
-  };
 }
 
 /** The crop's numbers that place the marks, checked against each other and against the groups. */
@@ -726,29 +582,16 @@ function numbersOf(value: unknown, path: string, groups: readonly Group[]): Crop
 }
 
 /**
- * A mark checked: a frame; on a sheet and on a task from paper a line marker too, at a box alone;
- * and on a task from paper, `paper`, a verdict, at a box alone and with whether the answer is right.
- * A workbook, `labels` null, takes frames alone.
+ * A mark checked: a frame; a line marker, at a box alone; and on a task from paper, `paper`, a
+ * verdict, at a box alone and with whether the answer is right.
  */
-function markOf(
-  value: unknown,
-  path: string,
-  labels: ReadonlySet<string> | null,
-  paper: boolean,
-): Mark {
+function markOf(value: unknown, path: string, labels: ReadonlySet<string>, paper: boolean): Mark {
   const mark = record(value, path);
   const kinds = paper
     ? '"frame", "line_marker" and "verdict" marks'
-    : labels === null
-      ? '"frame" marks'
-      : '"frame" and "line_marker" marks';
-  const drawn =
-    mark.kind === "frame" ||
-    (mark.kind === "line_marker" && labels !== null) ||
-    (mark.kind === "verdict" && paper);
-  if (!drawn) {
-    const where = labels === null ? "the workbook" : "the sheet";
-    throw new TypeError(`${path}.kind: ${where} draws ${kinds}, not ${shown(mark.kind)}`);
+    : '"frame" and "line_marker" marks';
+  if (mark.kind !== "frame" && mark.kind !== "line_marker" && (mark.kind !== "verdict" || !paper)) {
+    throw new TypeError(`${path}.kind: the sheet draws ${kinds}, not ${shown(mark.kind)}`);
   }
   if (typeof mark.name !== "string" || mark.name.trim() === "") {
     throw new TypeError(
@@ -770,28 +613,21 @@ function markOf(
   return { kind: "verdict", at, correct: mark.correct, name: mark.name };
 }
 
-/** Where a mark is: on a sheet, `labels` its groups'; on a workbook, null, a cell alone. */
-function anchorOf(value: unknown, path: string, labels: ReadonlySet<string> | null): Anchor {
+/** Where a mark is: a group of the submission's, `labels` theirs, or a box on the crop. */
+function anchorOf(value: unknown, path: string, labels: ReadonlySet<string>): Anchor {
   const at = record(value, path);
-  const given = (["group", "cell", "box"] as const).filter((key) => at[key] !== undefined);
+  const given = (["group", "box"] as const).filter((key) => at[key] !== undefined);
   if (given.length !== 1) {
-    throw new TypeError(`${path}: one of a group, a cell and a box, not ${shown(value)}`);
-  }
-  if (labels === null && at.cell === undefined) {
-    throw new TypeError(
-      `${path}: a mark of a workbook stands on a cell alone, not ${shown(value)}`,
-    );
+    throw new TypeError(`${path}: either a group or a box, not ${shown(value)}`);
   }
   if (at.group !== undefined) {
-    if (typeof at.group !== "string" || !labels?.has(at.group)) {
+    if (typeof at.group !== "string" || !labels.has(at.group)) {
       throw new TypeError(
         `${path}.group: a label of the submission's groups, not ${shown(at.group)}`,
       );
     }
     return { group: at.group };
   }
-  if (at.cell !== undefined)
-    return { cell: placeOf(record(at.cell, `${path}.cell`), `${path}.cell`) };
   return { box: fractionsOf(at.box, `${path}.box`) };
 }
 

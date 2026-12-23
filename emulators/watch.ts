@@ -19,10 +19,10 @@ export const TITLE = "NovaTrail — samples page";
 /** The save button's text, as the screen shows it. */
 export const SAVE = "Save the sample";
 /** The tasks the build offers before the start — every task of tutor's file but those bound
- * to the whole sheet, then the 1009 of modules the copy of their open views gives a kind — and
- * the first of the workbook among them, after the banks of sheets of tutor's file (scripts/page.ts). */
-export const TASKS = 1045;
-export const WORKBOOK = "16";
+ * to the whole sheet or left out of the open tasks, then the 1009 of modules whose sheet the page
+ * marks up — and the one the second sample answers, the next after the first (scripts/page.ts). */
+export const TASKS = 1025;
+export const SECOND = "1";
 
 /** The build the workflow's build job wrote with scripts/page.ts. */
 export const BUILD = "build/page";
@@ -389,17 +389,16 @@ export const MARK = `(() => {
     if (!final.checked) final.click();
     input(document.getElementById("answer"), "2");
   }
-  for (const value of document.querySelectorAll('[data-box] input[data-field="value"]')) input(value, "5");
   const personal = document.getElementById("personal");
   if (!personal.checked) personal.click();
   return !document.getElementById("save").disabled;
 })()`;
 
-/** A script that shows the workbook's page: the picker's choice, as a person makes it. It waits
+/** A script that shows the second task: the picker's choice, as a person makes it. It waits
  * a moment, for the page's confirm stops the script that calls it until it is answered. */
-export const TO_WORKBOOK = `setTimeout(() => {
+export const TO_SECOND = `setTimeout(() => {
   const picker = document.getElementById("task");
-  picker.value = ${JSON.stringify(WORKBOOK)};
+  picker.value = ${JSON.stringify(SECOND)};
   picker.dispatchEvent(new Event("change"));
 }, 0)`;
 

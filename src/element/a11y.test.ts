@@ -1,7 +1,6 @@
 // The element by axe-core: every kind of canvas has no violation of WCAG 2.2 level AA that
 // axe finds in its shadow tree, and a violation put into it fails the helper. axe cannot
-// tell the background of a workbook's printed lines, which the layer of input covers, nor that of a
-// worked example's labelled buttons, which stand on glass over the canvas and the pictures of the
+// tell the background of a worked example's labelled buttons, which stand on glass over the canvas and the pictures of the
 // sheet, which axe takes for images: their contrast is this test's own, against the glass over the
 // paper, as the bar's ring of focus is. A tooltip's fill is opaque, and axe tells its contrast
 // itself. The same kinds in forced colours are forced-colors.test.ts's.
@@ -9,7 +8,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { sheetTask } from "../core/tasks.fixture.js";
-import { axeOf, contrast, KINDS, ringContrast, WORKBOOK_INCOMPLETE } from "./axe.fixture.js";
+import { axeOf, contrast, KINDS, ringContrast } from "./axe.fixture.js";
 import { buttonOf, hand, level, placed, rest, settle } from "./pointer.fixture.js";
 
 const made: HTMLElement[] = [];
@@ -59,26 +58,10 @@ test.each(KINDS)(
       "en",
     ]);
     expect(viewport.firstElementChild?.getAttribute("lang")).toBe("de");
-    expect(["Sheet", "Workbook", "Worked example", "Task from paper"]).toContain(
+    expect(["Sheet", "Worked example", "Task from paper"]).toContain(
       viewport.getAttribute("aria-label"),
     );
     await axeOf(element, low);
-  },
-);
-
-test.each(KINDS.filter(({ incomplete }) => incomplete === WORKBOOK_INCOMPLETE))(
-  "$name: its printed lines stand out from its paper, as axe cannot tell",
-  async ({ put }) => {
-    const root = (await put(made)).shadowRoot;
-    const paper = root?.querySelector(".sheet");
-    const texts = [...(root?.querySelectorAll(".print text") ?? [])];
-    if (!paper) throw new Error("the element has no sheet");
-    expect(texts.length).toBeGreaterThan(0);
-    // WCAG 1.4.3 Contrast (Minimum): «at least 4.5:1» for text of the size of the lines.
-    const background = getComputedStyle(paper).backgroundColor;
-    for (const text of texts) {
-      expect(contrast(getComputedStyle(text).fill, background)).toBeGreaterThanOrEqual(4.5);
-    }
   },
 );
 

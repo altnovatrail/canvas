@@ -1,10 +1,9 @@
 // spec's test vectors of the rules the sheet shares with the eval runner of tutor — the groups of
-// strokes, the crop, the snapping of a model's box and the boxes of a workbook — as the
-// npm package @altnovatrail/contracts gives them at the tag of spec that canvas stands on, and what
-// turns their messages into the sheet's own types. The vectors are spec's, in the protocol's form;
-// the sheet's tests hold its code to them.
+// strokes, the crop and the snapping of a model's box — as the npm package @altnovatrail/contracts
+// gives them at the tag of spec that canvas stands on, and what turns their messages into the
+// sheet's own types. The vectors are spec's, in the protocol's form; the sheet's tests hold its code
+// to them.
 
-import boxes from "@altnovatrail/contracts/vectors/eval/v1/boxes.json" with { type: "json" };
 import crops from "@altnovatrail/contracts/vectors/eval/v1/crops.json" with { type: "json" };
 import groups from "@altnovatrail/contracts/vectors/eval/v1/groups.json" with { type: "json" };
 import snaps from "@altnovatrail/contracts/vectors/eval/v1/snaps.json" with { type: "json" };
@@ -26,8 +25,8 @@ export interface Vectors<Case> {
   readonly cases: readonly Case[];
 }
 
-/** The four files of the vectors, `vectors/eval/v1/<name>.json`, by name. */
-const FILES = { groups, crops, snaps, boxes };
+/** The three files of the vectors, `vectors/eval/v1/<name>.json`, by name. */
+const FILES = { groups, crops, snaps };
 
 /** One file of spec's vectors, its cases of the type its test reads them by. */
 export function vectorsOf<Case>(name: keyof typeof FILES): Vectors<Case> {
@@ -132,8 +131,7 @@ export function historyOf(events: readonly ProtocolEvent[]): HistoryEvent[] {
 
 /**
  * The final geometry's strokes as the sheet's, each in its style if it has one: a pen's, each point
- * at time 0 — the crop, the
- * snapping and the boxes read no time.
+ * at time 0 — the crop and the snapping read no time.
  */
 export function strokesOf(strokes: readonly FinalStroke[]): Stroke[] {
   return strokes.map(({ id, points, style }) => {

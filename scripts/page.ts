@@ -14,12 +14,12 @@
 // The policy of scripts/csp.ts goes into a <meta> element with the hashes of both. The tasks are
 // worked out here, from tutor's file of open tasks in tasks/, checked against its sum, and put into
 // the bundle: a page has no synchronous hash for openTasksOf. Every task of the file goes in, bank
-// by bank, but one bound to the whole sheet, a binding the module format does not have:
-// openTasksOf refuses a task with a field outside the open view, so no key, solution or
+// by bank, but one bound to the whole sheet or on the retired canvas kind, which the module format
+// does not have: openTasksOf refuses a task with a field outside the open view, so no key, solution or
 // trap reaches the file a release carries, and a task that names a picture stops the build, since
 // tutor's file carries no media for it. So do the tasks of modules, for an eval set, of the copy of
 // what module-kit open wrote in tasks/modules-<tag>/, held to its sum (scripts/modules.ts): each
-// module's sheets of one answer slot anywhere and its pages of a workbook,
+// module's sheets of one answer slot anywhere,
 // with the files of media/ their statements name, inline, and its manifest; a choice the learner
 // taps, which app shows, the page leaves out. The license notices of all the code the file carries
 // — its own, every package bundled, the icons' set — go into the file itself, and the notices of
@@ -31,12 +31,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build, createServer } from "vite";
 import type { PageTexts } from "../page/sets.ts";
-import type { TaskKind } from "../page/texts.ts";
 import type { ModuleViews, OpenTask, OpenTasks } from "../src/eval/tasks.ts";
 import { policy, styleOf } from "./csp.ts";
 import { pageSetsOf, todayInUtc, withLegalFile } from "./legal.ts";
 import { bundleOf, type Carried, NOTICE_SEPARATOR, noticeParts } from "./notices.ts";
-import { kindOf, OPEN_VIEWS, pictureType, type ViewTask } from "./open-views.ts";
+import { marksUp, OPEN_VIEWS, pictureType, type ViewTask } from "./open-views.ts";
 
 /** Where the page's source is, from the repository's root. */
 export const TEMPLATE = "page/index.html";
@@ -148,9 +147,8 @@ export function pageOf(template: string, script: string, noticesHtml: string): s
 /** A task of the file of open tasks, as its JSON holds it: its open view. */
 type FileTask = ViewTask;
 
-/** A task the page offers: its kind, its bank, its open view and the sample's view of it. */
+/** A task the page offers: its bank, its open view and the sample's view of it. */
 export interface PageTask {
-  readonly kind: TaskKind;
   /** Its bank of tutor's file, or its module and the module's version, as "<ID> <version>". */
   readonly bank: string;
   readonly task: FileTask;
@@ -168,8 +166,8 @@ export interface PageModule {
 
 /**
  * The tasks the page offers: every task of the file, bank by bank in the file's order, beside its
- * open view, but a task bound to the whole sheet, a binding tutor's file holds and the module format
- * does not, which the page leaves out. A task that names a picture is an Error, since the build
+ * open view, but a task bound to the whole sheet or on the retired canvas kind, which tutor's file
+ * holds and the module format does not: the page leaves them out. A task that names a picture is an Error, since the build
  * carries no media, and so is a sheet of another shape than one answer slot anywhere, which the
  * page could not mark up.
  */
@@ -180,28 +178,26 @@ export function pageTasksOf(
   views: OpenTasks,
 ): PageTask[] {
   return file.banks.flatMap(({ bank, tasks }) =>
-    tasks.flatMap((task, index): PageTask[] => {
-      const view = views.get(bank)?.[index];
-      if (!view) throw new Error(`no task ${index} in ${bank}`);
+    tasks.flatMap((task): PageTask[] => {
+      // openTasksOf leaves out the tasks on the retired canvas kind alone, and refuses any other.
+      const view = views.get(bank)?.get(task.id);
+      if (view === undefined) return [];
       const slots = task.items.flatMap((item) => item.answer_slots ?? []);
       if (slots.some(({ binding }) => (binding as string) === "sheet")) return [];
       if (task.statement?.some((part) => part.picture !== undefined)) {
         throw new Error(`${bank} ${task.id} names a picture, and the build carries no media`);
       }
-      if ("workbook" in view.canvas) return [{ kind: "workbook", bank, task, open: view }];
       // The page marks a sheet up by its one answer slot anywhere on it: a task of more slots, or of
       // a zone or a choice, it could not mark up.
-      const kind = kindOf(task);
-      if (kind === undefined)
-        throw new Error(`${bank} ${task.id} has not one answer slot anywhere`);
-      return [{ kind, bank, task, open: view }];
+      if (!marksUp(task)) throw new Error(`${bank} ${task.id} has not one answer slot anywhere`);
+      return [{ bank, task, open: view }];
     }),
   );
 }
 
 /**
  * The tasks of modules the page offers, of the open views of the copy, module by module in its
- * order, each task and template's instance that kindOf gives a kind: a choice the learner taps,
+ * order, each task and template's instance the page could mark up: a choice the learner taps,
  * which app shows, stays out. Beside them, of each module that has one, its manifest and the files
  * of media/ the statements of its tasks name, with their types, in base64, which `file` gives by
  * the module, the version and the path. A picture of another type, or a path outside media/, is an
@@ -218,8 +214,7 @@ export function moduleTasksFor(
     const media: Record<string, { type: string; data: string }> = {};
     for (const { view, open } of views) {
       const task = view as unknown as FileTask;
-      const kind = kindOf(task);
-      if (kind === undefined) continue;
+      if (!marksUp(task)) continue;
       for (const { picture } of task.statement ?? []) {
         if (picture === undefined || Object.hasOwn(media, picture)) continue;
         let type: string;
@@ -230,7 +225,7 @@ export function moduleTasksFor(
         }
         media[picture] = { type, data: file(module, version, picture).toString("base64") };
       }
-      tasks.push({ kind, bank: key, task, open, module: key });
+      tasks.push({ bank: key, task, open, module: key });
     }
     if (tasks.some((task) => task.module === key)) carried[key] = { manifest, media };
   }

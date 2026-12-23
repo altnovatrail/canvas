@@ -13,7 +13,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { RELEASE_TEXTS } from "../emulators/saved.ts";
-import { TASKS as EMULATED_TASKS, WORKBOOK as EMULATED_WORKBOOK } from "../emulators/watch.ts";
+import { SECOND as EMULATED_SECOND, TASKS as EMULATED_TASKS } from "../emulators/watch.ts";
 import { viewOf } from "../page/open.ts";
 import { budget } from "../src/core/budget.fixture.ts";
 import { TAGS } from "../src/element/wcag.fixture.ts";
@@ -21,7 +21,7 @@ import { readSample, type Sample } from "../src/eval/sample.ts";
 import { MODULES_FILE, TUTOR_FILE } from "../src/eval/tasks.ts";
 import { policy, styleOf } from "./csp.ts";
 import type { Carried } from "./notices.ts";
-import { kindOf, OPEN_VIEWS } from "./open-views.ts";
+import { marksUp, OPEN_VIEWS } from "./open-views.ts";
 import {
   buildDay,
   buildPage,
@@ -37,32 +37,40 @@ import {
 } from "./page.ts";
 
 /** The banks of tutor's file in tasks/, as the build offers them: every task but one bound to the
- * whole sheet, and no bank left with none. */
+ * whole sheet or on the canvas the format has no more, and no bank left with none. */
 const BANKS = (
   JSON.parse(readFileSync(join("tasks", TUTOR_FILE.name), "utf8")) as {
     banks: {
       bank: string;
-      tasks: { id: string; items: { answer_slots?: { binding: string }[] }[] }[];
+      tasks: {
+        id: string;
+        canvas: { kind: string };
+        items: { answer_slots?: { binding: string }[] }[];
+      }[];
     }[];
   }
 ).banks
   .map(({ bank, tasks }) => ({
     bank,
-    tasks: tasks.filter(({ items }) =>
-      items.every(({ answer_slots }) => !answer_slots?.some(({ binding }) => binding === "sheet")),
+    tasks: tasks.filter(
+      ({ canvas, items }) =>
+        canvas.kind === "handwriting_sheet" &&
+        items.every(
+          ({ answer_slots }) => !answer_slots?.some(({ binding }) => binding === "sheet"),
+        ),
     ),
   }))
   .filter(({ tasks }) => tasks.length > 0);
 /** The IDs of its tasks, by their places in the picker. */
 const IDS = BANKS.flatMap(({ tasks }) => tasks.map(({ id }) => id));
-/** Where the picker holds the first page of a workbook, as a value. */
-const WORKBOOK = String(IDS.indexOf("workbook-01"));
+/** Where the picker holds the task the second sample answers, as a value. */
+const SECOND = String(IDS.indexOf("equation-2"));
 
 /** A part of a statement, as the open view holds it. */
-type StatementPart = NonNullable<Parameters<typeof kindOf>[0]["statement"]>[number];
+type StatementPart = NonNullable<Parameters<typeof marksUp>[0]["statement"]>[number];
 /** A task of the copy of the open views of modules, as module-kit open wrote it. */
 interface ViewEntry {
-  readonly task: Parameters<typeof kindOf>[0];
+  readonly task: Parameters<typeof marksUp>[0];
   readonly seed?: string;
   readonly open_view_digest: string;
 }
@@ -83,7 +91,7 @@ const MODULES = (
 ).modules
   .map((module) => ({
     ...module,
-    tasks: module.tasks.filter(({ task }) => kindOf(task) !== undefined),
+    tasks: module.tasks.filter(({ task }) => marksUp(task)),
   }))
   .filter(({ tasks }) => tasks.length > 0);
 /** The picker's value of a module's first task: the tasks' places in the build are tutor's first,
@@ -228,8 +236,8 @@ describe("the builder", () => {
     expect(notices("own", [], "icons")).toContain("NovaTrail canvas — Apache-2.0");
   });
 
-  test("offers every task of the file but one bound to the whole sheet, and refuses a picture", () => {
-    const view = (canvas: object) => ({ reference: {}, canvas }) as never;
+  test("offers every task of the file but one bound to the whole sheet or left out of the open tasks, and refuses a picture", () => {
+    const view = { reference: {} };
     const file = (
       statement: { text?: string; picture?: string }[],
     ): Parameters<typeof pageTasksOf>[0] => ({
@@ -239,24 +247,18 @@ describe("the builder", () => {
           tasks: [
             { id: "s", statement, items: [{ answer_slots: [{ binding: "anywhere" }] }] },
             { id: "e", statement: [], items: [{ answer_slots: [{ binding: "sheet" as never }] }] },
-            { id: "w", statement: [], items: [{ line: [{ binding: "box" }] }] },
+            // On the canvas the format has no more: the open tasks have no such ID.
+            { id: "w", statement: [{ picture: "p.png" }], items: [] },
           ],
         },
       ],
     });
-    const open = new Map([
-      ["b.json", [view({ sheet: true }), view({ sheet: true }), view({ workbook: [] })]],
-    ]);
-    expect(
-      pageTasksOf(file([{ text: "t" }]), open).map(({ kind, task }) => [kind, task.id]),
-    ).toEqual([
-      ["sheet", "s"],
-      ["workbook", "w"],
-    ]);
+    const open = new Map([["b.json", new Map(["s", "e", "c"].map((id) => [id, view]))]]);
+    expect(pageTasksOf(file([{ text: "t" }]), open).map(({ task }) => task.id)).toEqual(["s"]);
     expect(() => pageTasksOf(file([{ picture: "p.png" }]), open)).toThrow(
       "b.json s names a picture, and the build carries no media",
     );
-    expect(() => pageTasksOf(file([]), new Map())).toThrow("no task 0 in b.json");
+    expect(pageTasksOf(file([]), new Map())).toEqual([]);
     const shaped = (items: Parameters<typeof pageTasksOf>[0]["banks"][0]["tasks"][0]["items"]) =>
       pageTasksOf(
         { banks: [{ bank: "b.json", tasks: [{ id: "c", statement: [], items }] }] },
@@ -271,8 +273,8 @@ describe("the builder", () => {
     }
   });
 
-  test("offers a module's sheets and pages of a workbook with the media they name, and leaves a tapped choice and the whole sheet out", () => {
-    const reference = { reference: {}, canvas: { sheet: true } } as never;
+  test("offers a module's sheets with the media they name, and leaves a tapped choice and the whole sheet out", () => {
+    const reference = { reference: {} };
     const task = (id: string, binding: string, picture?: string) => ({
       view: {
         id,
@@ -306,9 +308,9 @@ describe("the builder", () => {
       ],
       file,
     );
-    expect(tasks.map(({ kind, bank, task, module }) => [kind, bank, task.id, module])).toEqual([
-      ["sheet", "a/m 1.0.0", "s", "a/m 1.0.0"],
-      ["sheet", "a/m 1.0.0", "t", "a/m 1.0.0"],
+    expect(tasks.map(({ bank, task, module }) => [bank, task.id, module])).toEqual([
+      ["a/m 1.0.0", "s", "a/m 1.0.0"],
+      ["a/m 1.0.0", "t", "a/m 1.0.0"],
     ]);
     // A picture once, and none of a task the page leaves out; a module with no task it takes is not
     // carried at all.
@@ -340,19 +342,16 @@ describe("the builder", () => {
         ),
       ).toThrow(`a/m 1.0.0 g: ${path} is no path inside a module's media/`);
     }
-    expect(
-      kindOf({ id: "w", statement: [], canvas: { kind: "workbook" } as never, items: [] }),
-    ).toBe("workbook");
     // A task on a widget, its one answer anywhere: the page has no panel of the widget to show.
     const onWidget = {
       id: "h",
       statement: [{ text: "How few jumps take the frog to the flag?" }],
       items: [{ answer_slots: [{ binding: "anywhere" as const }] }],
     };
-    expect(kindOf(onWidget)).toBe("sheet");
+    expect(marksUp(onWidget)).toBe(true);
     expect(
-      kindOf({ ...onWidget, widget: { kind: "line", scene_schema: 1, scene: { places: 8 } } }),
-    ).toBeUndefined();
+      marksUp({ ...onWidget, widget: { kind: "line", scene_schema: 1, scene: { places: 8 } } }),
+    ).toBe(false);
   });
 
   test("names the modules whose tasks it carries by the license their manifests name, with their notices, and a license text once", () => {
@@ -511,16 +510,15 @@ describe("opened from a file", () => {
         ...MODULES.map(({ id, version, tasks }) => [`Модуль ${id} ${version}`, tasks.length]),
       ]);
       const titles = await page.locator("#task option").allTextContents();
-      expect(titles).toHaveLength(36 + 1009);
+      expect(titles).toHaveLength(16 + 1009);
       const at = (id: string) => titles[IDS.indexOf(id)];
-      expect([at("equation-1"), at("grasshopper"), at("workbook-01")]).toEqual([
+      expect([at("equation-1"), at("grasshopper")]).toEqual([
         "Лист: equation-1",
         "Лист: grasshopper",
-        "Тетрадь: workbook-01",
       ]);
-      // The emulators' drivers count the tasks and choose the workbook by these
+      // The emulators' drivers count the tasks and choose the second one by these
       // (emulators/watch.ts).
-      expect([titles.length, WORKBOOK]).toEqual([EMULATED_TASKS, EMULATED_WORKBOOK]);
+      expect([titles.length, SECOND]).toEqual([EMULATED_TASKS, EMULATED_SECOND]);
       expect(await page.textContent("#version")).toBe("Версия страницы: 0.0.0.");
       // The words for a device where the script does not run, an iPad's Files: in the file, and
       // gone once the script runs.
@@ -592,43 +590,38 @@ describe("opened from a file", () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       await stroke(page, box, [300, 220], [360, 260], 4);
       page.once("dialog", (dialog) => dialog.dismiss());
-      await page.selectOption("#task", WORKBOOK);
+      await page.selectOption("#task", SECOND);
       expect(await page.inputValue("#task")).toBe("0");
       page.once("dialog", (dialog) => dialog.accept());
-      await page.selectOption("#task", WORKBOOK);
-      expect(await page.inputValue("#task")).toBe(WORKBOOK);
-      // The page of the workbook: a stroke in its first box, and a sample of its surface.
+      await page.selectOption("#task", SECOND);
+      expect(await page.inputValue("#task")).toBe(SECOND);
+      // The second task: a stroke, and a sample of it.
       await page.evaluate(() => window.scrollTo(0, 0));
-      const workbook = await page.locator("novatrail-canvas").boundingBox();
-      if (!workbook) throw new Error("the workbook is not shown");
-      const inBox = async (dx: number) => {
-        await page.mouse.move(workbook.x + 200 + dx, workbook.y + 140);
-        await page.mouse.down();
-        await page.mouse.move(workbook.x + 230 + dx, workbook.y + 170, { steps: 4 });
-        await page.mouse.up();
-      };
-      await inBox(0);
+      const second = await page.locator("novatrail-canvas").boundingBox();
+      if (!second) throw new Error("the second task is not shown");
+      await stroke(page, second, [120, 220], [220, 280]);
       await page.click("#markup");
-      expect(await page.locator("[data-box]").count()).toBeGreaterThan(1);
+      expect(await page.locator("#form li[data-part]").count()).toBe(1);
       // A stroke after the markup was asked for: the form goes, and is asked for again.
       await page.evaluate(() => window.scrollTo(0, 0));
-      await inBox(4);
+      await stroke(page, second, [600, 220], [640, 260], 4);
       expect(await page.isHidden("#form")).toBe(true);
       expect(await page.textContent("#changed")).not.toBe("");
       await page.click("#markup");
-      const values = page.locator('[data-box] input[data-field="value"]');
-      expect(await values.count()).toBe(1);
-      await values.fill("5");
+      const texts = page.locator("#form li[data-part] textarea");
+      expect(await texts.count()).toBe(2);
+      await texts.first().fill("5 + 1");
+      await texts.last().fill("5");
+      await page.check('#form li[data-part="1"] input[data-flag="finalAnswer"]');
+      await page.fill("#answer", "5");
       await page.check('input[name="writer"][value="child"]');
       await page.check("#personal");
       const [again] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
       const page2 = readSample(readFileSync(await again.path(), "utf8"));
-      expect(page2.task?.task).toBe("workbook-01");
+      expect(page2.task?.task).toBe("equation-2");
       expect(page2.writerCode).toBe(code);
       expect(page2.writer).toBe(Writer.ADULT_AS_CHILD);
-      const reads = page2.markup?.truth?.answerSlots.map(({ read }) => read.value) ?? [];
-      expect(reads.filter((value) => value === "5")).toHaveLength(1);
-      expect(reads.length).toBeGreaterThan(1);
+      expect(page2.markup?.truth?.answerSlots.map(({ read }) => read.value)).toEqual(["5"]);
       expect(outside).toEqual([]);
       expect(errors).toEqual([]);
       expect(
@@ -978,11 +971,9 @@ describe("opened from a file", () => {
   });
 });
 
-/** How many crops a sample's file holds: the sheet's, or every filled box's. */
+/** How many crops a sample's file holds. */
 function cropsOf({ surface }: Sample): number {
-  if (surface.case === "sheet") return surface.value.crops?.crops.length ?? 0;
-  if (surface.case !== "workbook") return 0;
-  return surface.value.filledBoxes.reduce((sum, box) => sum + (box.crops?.crops.length ?? 0), 0);
+  return surface.case === "sheet" ? (surface.value.crops?.crops.length ?? 0) : 0;
 }
 
 describe("a sample file opened on the page", () => {
@@ -1001,9 +992,8 @@ describe("a sample file opened on the page", () => {
         "sheet-measurement",
         "sheet-eval-set",
         "module-sheet-eval-set",
-        "module-workbook-eval-set",
-        "workbook-child",
-        "page-workbook-measurement",
+        "sheet-child",
+        "page-sheet-measurement",
       ]) {
         const path = join("examples", `${name}.json`);
         const sample = readSample(readFileSync(path, "utf8"));
@@ -1027,8 +1017,6 @@ describe("a sample file opened on the page", () => {
           await page.check("#show-hidden");
           expect(await display()).toBe("inline");
         }
-        const boxes = sample.surface.case === "workbook" ? sample.surface.value.boxes.length : 0;
-        expect(await page.locator("#view svg rect[data-box]").count()).toBe(boxes);
         const images = page.locator("#view img.crop");
         expect(await images.count()).toBe(cropsOf(sample));
         // Each crop is the file's PNG, which the browser decodes and draws at its size.
@@ -1048,11 +1036,8 @@ describe("a sample file opened on the page", () => {
         const parts =
           sample.markup?.writing.case === "parts" ? sample.markup.writing.value.parts : [];
         for (const part of parts) expect(text).toContain(part.text);
-        // Nothing axe finds in the file shown, either. A workbook's boxes carry their places
-        // under the strokes, inside the picture: text that is «part of a picture that contains
-        // significant other visual content», which 1.4.3 exempts, and whose background axe cannot
-        // tell.
-        expect(await axeFinds(page)).toEqual(boxes > 0 ? ["incomplete: color-contrast"] : []);
+        // Nothing axe finds in the file shown, either.
+        expect(await axeFinds(page)).toEqual([]);
       }
       // A file of no sample is said so, and the last one shown goes.
       const wrong = join(folder, "not-a-sample.json");

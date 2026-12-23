@@ -1,8 +1,7 @@
-// The markup the samples page makes: what a form gives and what it still lacks, by the
-// rules spec's sample-check holds a file to, and two example samples written by it, a sheet's and
-// a workbook's, which ci-licenses checks by sample-check as it checks those of
-// src/eval/. Their strokes are the code's: the synthetic sheets and pages of the tests of
-// the groups and the boxes.
+// The markup the samples page makes: what a form gives and what it still lacks, by the rules
+// spec's sample-check holds a file to, and an example sample written by it, which ci-licenses
+// checks by sample-check as it checks those of src/eval/. Its strokes are the code's: a synthetic
+// sheet of the tests of the groups.
 
 import { PartKind } from "@altnovatrail/contracts/novatrail/eval/v1/sample_pb.js";
 import { Unreadable } from "@altnovatrail/contracts/novatrail/observation/v1/observation_pb.js";
@@ -10,10 +9,8 @@ import { describe, expect, test } from "vitest";
 import { groupsOf } from "../src/core/groups.js";
 import { replay } from "../src/core/history.js";
 import { staircase } from "../src/core/sheets.fixture.js";
-import { numbers } from "../src/core/workbooks.fixture.js";
 import { Purpose, readSample, sampleOf, sampleText, Writer } from "../src/eval/sample.js";
 import {
-  type BoxForm,
   changed,
   joined,
   type Made,
@@ -23,7 +20,6 @@ import {
   partsOf,
   type SheetForm,
   sheetMarkup,
-  workbookMarkup,
 } from "./markup.js";
 import { LACKS } from "./texts.js";
 
@@ -143,88 +139,26 @@ describe("a sheet", () => {
   });
 });
 
-describe("a workbook", () => {
-  const box = (item: number, rest: Partial<BoxForm> = {}): BoxForm => ({
-    item,
-    slot: 1,
-    filled: true,
-    read: "value",
-    value: String(item * 7),
-    mirrored: false,
-    rewritten: false,
-    ...rest,
-  });
-
-  test("names every box in order, an empty one blank, and notes those set apart", () => {
-    const markup = markupOf(
-      workbookMarkup([
-        box(1),
-        box(2, { filled: false, value: "" }),
-        box(3, { read: "illegible" }),
-        box(4, { mirrored: true }),
-        box(5, { read: "ambiguous", rewritten: true }),
-      ]),
-    );
-    expect(markup.truth?.answerSlots?.map((slot) => slot.read)).toEqual([
-      { case: "value", value: "7" },
-      { case: "unreadable", value: Unreadable.BLANK },
-      { case: "unreadable", value: Unreadable.ILLEGIBLE },
-      { case: "unreadable", value: Unreadable.AMBIGUOUS },
-      { case: "unreadable", value: Unreadable.AMBIGUOUS },
-    ]);
-    expect(
-      markup.notes?.map((note) => [note.answerSlot?.item, note.mirrored, note.crossedOut]),
-    ).toEqual([
-      [4, true, false],
-      [5, false, true],
-    ]);
-    expect(markup.writing).toBeUndefined();
-  });
-
-  test("names what it lacks: a value as written, and no note on an empty box", () => {
-    const made = workbookMarkup([
-      box(1, { value: " " }),
-      box(2, { filled: false, rewritten: true }),
-    ]);
-    expect("lacks" in made && made.lacks).toEqual([LACKS.boxValue("1.1"), LACKS.emptyNote("2.1")]);
-  });
-});
-
 describe("the examples of the page", () => {
   // A sample as the page saves it: an adult's measurement, a person's, of the measurement's set in
   // force, with a fixed ID and code, so that the file is the same at each run.
   const page = { purpose: Purpose.MEASUREMENT, writer: Writer.ADULT, writerCode: "PAGE2345" };
   const origin = { person: { textSetVersion: "measure-2", canvasVersion: "0.0.0" } };
-  // The digests of each bank of tutor v0.1.1 and of its first task's open view, as spec's examples
-  // name them: sheet-measurement.json and workbook-child.json.
-  const DIGESTS: Record<string, { bank: string; task: string }> = {
-    "eval/bank.json": {
-      bank: "sha256:c6f25b486faa79aa344eeb1dee6bd2aae8c069fd670a0d20c3fe929aeb9fdf13",
-      task: "sha256:96d317ad771f0a9478406ae88992f4495c8e1d7665d088f6d54a4b86b3ede0b8",
-    },
-    "eval/workbook.json": {
-      bank: "sha256:fbc262aca2f1bd7e8e2293bca0a42bfee6b79f484a3b512c2131150e8730d26f",
-      task: "sha256:62c09c1e098e33c8eb8f2598ec187b19b72facebb61c2a6064b4d2a89e1e43da",
-    },
-  };
-  const task = (bank: string, id: string) => {
-    const digests = DIGESTS[bank];
-    if (!digests) throw new RangeError(`no digests of ${bank}`);
-    return taskOf(bank, id, digests);
-  };
-  const taskOf = (bank: string, id: string, digests: { bank: string; task: string }) => ({
+  // The first task of a bank of tutor v0.1.1, by the digests of the bank and of the task's open
+  // view that spec's example sheet-measurement.json names.
+  const task = {
     source: {
       case: "tutor" as const,
       value: {
         tag: "v0.1.1",
         fileDigest: "sha256:8e6857777c3ebb6e628096c3089a67dcb60718356a166e52120c9c6c538087f1",
-        bank,
-        bankDigest: digests.bank,
+        bank: "eval/bank.json",
+        bankDigest: "sha256:c6f25b486faa79aa344eeb1dee6bd2aae8c069fd670a0d20c3fe929aeb9fdf13",
       },
     },
-    task: id,
-    openViewDigest: digests.task,
-  });
+    task: "equation-1",
+    openViewDigest: "sha256:96d317ad771f0a9478406ae88992f4495c8e1d7665d088f6d54a4b86b3ede0b8",
+  };
 
   test("examples/page-sheet-measurement.json is the staircase marked up as the page marks it", async () => {
     const sheet = staircase();
@@ -243,40 +177,12 @@ describe("the examples of the page", () => {
       ...page,
       id: "page-sheet",
       origin,
-      task: task("eval/bank.json", "equation-1"),
-      surface: { sheet: { history: sheet.work.history, digit: 24 } },
+      task,
+      sheet: { history: sheet.work.history, digit: 24 },
       markup,
     });
     const text = sampleText(sample);
     expect(readSample(text).markup?.writing.case).toBe("parts");
     await expect(text).toMatchFileSnapshot("../examples/page-sheet-measurement.json");
-  });
-
-  test("examples/page-workbook-measurement.json is the page of numbers marked up box by box", async () => {
-    // Every box of the page holds its answer, as the hand wrote it.
-    const book = numbers();
-    const answers = ["14", "21", "28", "35", "42", "49", "56", "63", "70", "7"];
-    const boxes = book.cells.map(
-      (cell): BoxForm => ({
-        item: cell.item,
-        slot: cell.slot,
-        filled: true,
-        read: "value",
-        value: answers[cell.item - 1] ?? "",
-        mirrored: false,
-        rewritten: false,
-      }),
-    );
-    const sample = sampleOf({
-      ...page,
-      id: "page-workbook",
-      origin,
-      task: task("eval/workbook.json", "workbook-01"),
-      surface: { workbook: { history: book.work.history, cells: book.cells, digit: 24 } },
-      markup: markupOf(workbookMarkup(boxes)),
-    });
-    await expect(sampleText(sample)).toMatchFileSnapshot(
-      "../examples/page-workbook-measurement.json",
-    );
   });
 });

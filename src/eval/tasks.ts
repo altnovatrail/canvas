@@ -5,14 +5,14 @@
 // ID, and the digest of its open view, as the module format takes a digest. The file is of a
 // version of the module format the samples read, or it is refused. A task holds the fields of the
 // open view alone, at every depth, or the file is refused: what a sample or the samples page
-// takes of it is open. Of a task, the samples take only its ID, its kind of canvas and a
-// workbook's items, which have the shape the layout of a page reads.
+// takes of it is open. Of a task, the samples take only its reference. A task of the file on the
+// canvas kind the format has no more is passed over.
 
 import type { TaskReferenceSchema } from "@altnovatrail/contracts/novatrail/eval/v1/sample_pb.js";
 import type * as open from "@altnovatrail/spec/formatv0/open";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { FORMAT } from "../core/manifest.js";
-import type { WorkbookItem } from "../core/task.js";
+import { SHEET_KIND } from "../core/task.js";
 
 /**
  * The versions of the module format of the release files the samples read — tutor's file of open
@@ -41,19 +41,27 @@ export const TUTOR_FILE = Object.freeze({
 export interface OpenTask {
   /** The sample's reference to it. */
   readonly reference: MessageInitShape<typeof TaskReferenceSchema>;
-  /** The kind of its canvas: a sheet, or a workbook with its items. */
-  readonly canvas: { readonly sheet: true } | { readonly workbook: readonly WorkbookItem[] };
 }
 
-/** The tasks of the file, bank by bank, each bank's in the file's order. */
-export type OpenTasks = ReadonlyMap<string, readonly OpenTask[]>;
+/** The canvas kind of the versions of the format before 0.11 that 0.11 has no more. */
+const RETIRED_KIND = "workbook";
+
+/** A task of a file, as far as the samples read it. */
+interface FileTask {
+  readonly id?: unknown;
+  readonly canvas?: { readonly kind?: unknown };
+}
+
+/** The tasks of the file on a sheet, bank by bank, by ID in the file's order. */
+export type OpenTasks = ReadonlyMap<string, ReadonlyMap<string, OpenTask>>;
 
 /**
  * The tasks of a file of open tasks of tutor, given as its parsed JSON, of the release `tag`, with
  * the SHA-256 of its bytes in hexadecimal. `sha256` gives that of a text's UTF-8 bytes: the
  * caller's, as the DOM-free part has no hash of its own. A file of another format, of tasks of a
- * version of the module format the samples do not read, RELEASE_FORMATS, or a task with neither a
- * sheet nor a workbook, is a TypeError.
+ * version of the module format the samples do not read, RELEASE_FORMATS, or a task on a canvas of
+ * another kind than a sheet, is a TypeError, but for one of the retired kind, which is left out,
+ * and a bank of such tasks alone with them.
  */
 export function openTasksOf(
   file: unknown,
@@ -73,31 +81,32 @@ export function openTasksOf(
   if (!RELEASE_FORMATS.includes(module_format_version as string)) {
     throw new TypeError(`a file of open tasks is of the module format ${FORMATS_SAID}`);
   }
-  const tasks = new Map<string, readonly OpenTask[]>();
+  const tasks = new Map<string, ReadonlyMap<string, OpenTask>>();
+  const seen = new Set<string>();
   for (const { bank, digest, tasks: given } of banks) {
     if (typeof bank !== "string" || typeof digest !== "string" || !Array.isArray(given)) {
       throw new TypeError("a bank has its path, its digest and its tasks");
     }
     // A sample names its bank by its path: two of one path would give one's tasks the other's.
-    if (tasks.has(bank)) throw new TypeError(`the bank ${bank} is in the file twice`);
+    if (seen.has(bank)) throw new TypeError(`the bank ${bank} is in the file twice`);
+    seen.add(bank);
     const source = { tag, fileDigest: `sha256:${fileSha256}`, bank, bankDigest: digest };
-    tasks.set(
-      bank,
-      given.map(
-        (task: { readonly id?: unknown; readonly canvas?: { readonly kind?: unknown } }) => {
-          if (typeof task.id !== "string") throw new TypeError(`a task of ${bank} has no ID`);
-          openOf(task, TASK, `${bank} ${task.id}:`, "refuse");
-          return {
-            reference: {
-              source: { case: "tutor", value: source },
-              task: task.id,
-              openViewDigest: `sha256:${sha256(canonicalText(task))}`,
-            },
-            canvas: canvasOf(task, `${bank} ${task.id}`),
-          };
+    const open = new Map<string, OpenTask>();
+    for (const task of given as readonly FileTask[]) {
+      if (typeof task.id !== "string") throw new TypeError(`a task of ${bank} has no ID`);
+      if (task.canvas?.kind === RETIRED_KIND) continue;
+      if (open.has(task.id)) throw new TypeError(`the task ${task.id} of ${bank} is there twice`);
+      openOf(task, TASK, `${bank} ${task.id}:`, "refuse");
+      onSheet(task, `${bank} ${task.id}`);
+      open.set(task.id, {
+        reference: {
+          source: { case: "tutor", value: source },
+          task: task.id,
+          openViewDigest: `sha256:${sha256(canonicalText(task))}`,
         },
-      ),
-    );
+      });
+    }
+    if (open.size > 0) tasks.set(bank, open);
   }
   return tasks;
 }
@@ -216,7 +225,8 @@ export function openViewsOf(text: string, sha256: (text: string) => string): Mod
           ...(seed === undefined ? {} : { seed }),
           openViewDigest,
         };
-        return { view, open: { reference, canvas: canvasOf(view, name) } };
+        onSheet(view, name);
+        return { view, open: { reference } };
       }),
     };
   });
@@ -254,8 +264,7 @@ export interface RefusedTask {
  * The inventory is of a version of the module format the samples read, and names server.json by
  * its digest and size; the package's digest is that of the inventory's text. Of the canonical view
  * the samples take each task's open view alone, which the walk of the open view projects from it, as
- * the server does. The generator draws a sheet whose one answer slot is anywhere on it and a page
- * of a workbook: a template, whose instance by a seed is module-kit's, and a choice or a zone are
+ * the server does. The generator draws a sheet whose one answer slot is anywhere on it: a template, whose instance by a seed is module-kit's, and a choice or a zone are
  * refused, each with why. `sha256` gives the SHA-256 of a text's UTF-8 bytes in
  * hexadecimal. A package out of shape, or whose manifest names another version of the format than
  * its inventory, is a TypeError.
@@ -323,7 +332,6 @@ export function moduleTasksOf(
       refused === undefined
         ? {
             reference: { source: { case: "modules", value: source }, task: id, openViewDigest },
-            canvas: canvasOf(view, `${module} ${id}`),
           }
         : { refused, openViewDigest },
     );
@@ -342,25 +350,17 @@ function utf8Size(text: string): number {
 }
 
 /** Why the generator draws no sample of a task's open view, if it draws none: it draws a sheet of
- * one answer slot anywhere on it, and a page of a workbook, neither on a widget. */
+ * one answer slot anywhere on it, not on a widget. */
 function undrawn(view: Record<string, unknown>): string | undefined {
   const { canvas, items } = view as {
     readonly canvas?: { readonly kind?: unknown };
     readonly items?: readonly {
       readonly answer_slots?: readonly { readonly binding?: unknown }[];
-      readonly line?: unknown;
     }[];
   };
   // The sample would draw the sheet with no panel of the widget, which the learner writes beside.
   if (Object.hasOwn(view, "widget")) return "a task on a widget";
-  if (canvas?.kind === "workbook") {
-    // A page's answers are its boxes: an item of an answer slot beside them the page does not draw.
-    const boxed = (items ?? []).every((item) => Array.isArray(item.line) && !item.answer_slots);
-    return boxed ? undefined : "a workbook with an answer slot outside its boxes";
-  }
-  if (canvas?.kind !== "handwriting_sheet") {
-    return `a canvas of the kind ${String(canvas?.kind)}, neither a sheet nor a workbook`;
-  }
+  if (canvas?.kind !== SHEET_KIND) return `a canvas of the kind ${String(canvas?.kind)}, no sheet`;
   const slots = (items ?? []).flatMap((item) => item.answer_slots ?? []);
   const binding = items?.length === 1 && slots.length === 1 ? slots[0]?.binding : undefined;
   if (binding === "anywhere") return undefined;
@@ -395,14 +395,9 @@ const SLOT = {
   zone: { one: RECTANGLE },
   options: "leaves",
 } as const satisfies Record<keyof open.AnswerSlot, Field>;
-const LINE_PART = { text: "leaf", binding: "leaf" } as const satisfies Record<
-  keyof open.LinePart,
-  Field
->;
 const ITEM = {
   text: "leaf",
   answer_slots: { each: SLOT },
-  line: { each: LINE_PART },
 } as const satisfies Record<keyof open.Item, Field>;
 const STATEMENT_PART = {
   text: "leaf",
@@ -480,14 +475,10 @@ function openOf(
   return view;
 }
 
-/** The kind of canvas of a task, and a workbook's items. */
-function canvasOf(task: object, name: string): OpenTask["canvas"] {
-  const { canvas, items } = task as { canvas?: { kind?: unknown }; items?: unknown };
-  if (canvas?.kind === "handwriting_sheet") return { sheet: true };
-  if (canvas?.kind === "workbook" && Array.isArray(items)) {
-    return { workbook: items as WorkbookItem[] };
-  }
-  throw new TypeError(`the task ${name} is neither on a handwriting sheet nor in a workbook`);
+/** A task on a canvas of another kind than a sheet is a TypeError. */
+function onSheet(task: object, name: string): void {
+  const { canvas } = task as FileTask;
+  if (canvas?.kind !== SHEET_KIND) throw new TypeError(`the task ${name} is not on a sheet`);
 }
 
 /**

@@ -2,7 +2,6 @@ import type {
   CanvasElement,
   DemoState,
   ExportedSheet,
-  ExportedWorkbook,
   HistoryEvent,
   Submission,
   Tool,
@@ -22,15 +21,12 @@ import { rest } from "./mouse.fixture.js";
 // them, the media and the language, keeps the history of writing as historychange tells it and
 // gives it back, hears the learner's choice of tool, reads which answer slots are filled, takes the
 // work for checking at Check, and gives the tutor's marks back with their submission's context,
-// then opens the sheet again in a new element. On a workbook it writes in the boxes and beside
-// them, reads which are filled, takes the crop of each filled box and the picture of its whole
-// page, and gives a mark on a box back. A lesson's worked example it gives to a new element, where
-// the learner writes nothing, opens the parts of its demo and hides it, while app keeps how far the
+// then opens the sheet again in a new element. A lesson's worked example it gives to a new element,
+// where the learner writes nothing, opens the parts of its demo and hides it, while app keeps how far the
 // learner has gone, as demochange tells it, and gives that back to a new element. It goes through
 // the package's entry points alone, never the probe the other tests read. It writes as a script
 // does: pointer events on the canvas in the element's open shadow root, at the points the canvas's
-// rectangle gives. The learner's erasing, undo and clearing go through the sheet's own buttons, and
-// the workbook's boxes are found the same way, by their roles and their Russian names.
+// rectangle gives. The learner's erasing, undo and clearing go through the sheet's own buttons.
 
 const made: HTMLElement[] = [];
 // The mouse an earlier test or file left where an element now stands would show a button's
@@ -116,20 +112,6 @@ const EXAMPLE: open.WorkedExample = {
       area: { left: 100, top: 100, width: 800, height: 240 },
     },
     { text: "12 ÷ 4 = 3 gaps, and one post more than gaps: 4 posts." },
-  ],
-};
-
-/**
- * The open view of a workbook's task: two lines of one box, and one of two, «47 ÷ 6 = [ ] r [ ]».
- */
-const BOOK: Task = {
-  id: "tables-of-seven",
-  statement: [{ text: "Fill in the boxes." }],
-  canvas: { kind: "workbook" },
-  items: [
-    { line: [{ text: "7 ×" }, { binding: "box" }, { text: "= 56" }] },
-    { line: [{ binding: "box" }, { text: "÷ 8 = 4" }] },
-    { line: [{ text: "47 ÷ 6 =" }, { binding: "box" }, { text: "r" }, { binding: "box" }] },
   ],
 };
 
@@ -244,41 +226,13 @@ async function read(work: ExportedSheet) {
   return { ...picture, grey };
 }
 
-/** The work for checking, which a sheet with strokes has: the crop of a sheet, by the contract. */
+/** The work for checking, which a sheet with strokes has: its crop, by the contract. */
 async function check(sheet: CanvasElement): Promise<ExportedSheet> {
   const work = await sheet.exportWork();
-  if (work === null || !("png" in work) || "statement" in work) {
+  if (work === null || "statement" in work) {
     throw new Error("the sheet gave no work for checking");
   }
   return work;
-}
-
-/** The work for checking, which a workbook with a box filled has: the crops of its boxes. */
-async function checkBoxes(book: CanvasElement): Promise<ExportedWorkbook> {
-  const work = await book.exportWork();
-  if (work === null || !("cells" in work)) throw new Error("the workbook gave no work of boxes");
-  return work;
-}
-
-/** The bytes of the crops of a workbook's work, in its order. */
-function bytesOf(work: ExportedWorkbook): Promise<Uint8Array[]> {
-  return Promise.all(work.cells.map(async ({ png }) => new Uint8Array(await png.arrayBuffer())));
-}
-
-/** A workbook's boxes, as the learner finds them: by their role and their names, in Russian. */
-function boxesOf(book: HTMLElement): Element[] {
-  return page
-    .elementLocator(book)
-    .getByRole("img", { name: /^Окошко/ })
-    .elements();
-}
-
-/** A level stroke across the middle of a box the learner sees, a quarter of its width in. */
-function writeIn(book: HTMLElement, box: Element) {
-  const { rect, k } = canvasOf(book);
-  const { left, top, width, height } = box.getBoundingClientRect();
-  const y = (top + height / 2 - rect.top) / k;
-  write(book, y, (left + width / 4 - rect.left) / k, (left + (3 * width) / 4 - rect.left) / k);
 }
 
 /** A tutor's mark of a submission as app has it back from api, through JSON: on A unless told. */
@@ -598,68 +552,6 @@ test("a sheet taken off the page in the middle of a stroke tells its own listene
   } finally {
     document.removeEventListener("historychange", onPage);
   }
-});
-
-test("app's path on a workbook: write in its boxes and beside them, read which are filled, check, take a mark on a box, and open it again from the store", async () => {
-  const first = await app(undefined, BOOK);
-  const { sheet } = first;
-  expect(await sheet.exportWork()).toBeNull();
-  const boxes = boxesOf(sheet);
-  expect(boxes).toHaveLength(4);
-  // The remainder before the quotient, and a sum beside the lines: the draft, which goes nowhere.
-  writeIn(sheet, boxes[3] as Element);
-  writeIn(sheet, boxes[1] as Element);
-  write(sheet, 700, 100, 300);
-  expect(sheet.filled).toEqual([[false], [true], [false, true]]);
-
-  // Check: the crop of each filled box, in the task's order, and the context app keeps.
-  const work = await checkBoxes(sheet);
-  expect(work.cells.map(({ item, slot }) => [item, slot])).toEqual([
-    [2, 1],
-    [3, 2],
-  ]);
-  for (const { png } of work.cells) {
-    const crop = await decoded(png);
-    expect(crop.type).toBe("image/png");
-    expect(crop.signature).toEqual(SIGNATURE);
-    expect(crop.decoded).toEqual(crop.size);
-    // The box's stroke alone, in the middle of a crop of the least side, and paper round it.
-    expect(crop.size).toEqual([200, 200]);
-    expect(Math.min(crop.grey(100, 99), crop.grey(100, 100))).toBeLessThan(128);
-    expect(crop.grey(100, 60)).toBe(255);
-  }
-  expect(work.submission.boxes).toEqual([
-    { item: 2, slot: 1, ids: [2] },
-    { item: 3, slot: 2, ids: [1] },
-  ]);
-  expect(JSON.parse(JSON.stringify(work.submission))).toEqual(work.submission);
-  // The work app puts on the server while the profile's storage is on has the picture of the whole
-  // page, its draft too, by the agreement's method.
-  const picture = await decoded(await sheet.exportPicture());
-  expect([picture.type, picture.signature, picture.size]).toEqual([
-    "image/png",
-    SIGNATURE,
-    [SHEET.width, SHEET.height],
-  ]);
-  expect(picture.grey(200, 700)).toBeLessThan(128);
-  // The tutor's mark on the remainder's box comes back with the context: a frame read by its name.
-  const marks = marksOf(work.submission, "Посмотри на остаток", { cell: { item: 3, slot: 2 } });
-  sheet.marks = marks;
-  await settle();
-  await expect.element(page.getByRole("img", { name: "Посмотри на остаток" })).toBeVisible();
-
-  // Opened again from the store, through JSON: the same boxes filled, the same crops and context,
-  // and the mark back on its box.
-  const kept = JSON.parse(JSON.stringify(first.store));
-  sheet.remove();
-  const again = await app(kept, BOOK);
-  expect(again.sheet.filled).toEqual(sheet.filled);
-  const reopened = await checkBoxes(again.sheet);
-  expect(await bytesOf(reopened)).toEqual(await bytesOf(work));
-  expect(reopened.submission).toEqual(work.submission);
-  again.sheet.marks = marks;
-  await settle();
-  await expect.element(page.getByRole("img", { name: "Посмотри на остаток" })).toBeVisible();
 });
 
 test("the element is the package's, by its tag", () => {

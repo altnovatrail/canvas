@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { server, userEvent } from "vitest/browser";
-import { line } from "../core/pages.fixture.js";
-import { sheetTask, workbookTask, workedExample } from "../core/tasks.fixture.js";
+import { sheetTask, workedExample } from "../core/tasks.fixture.js";
 import "./index.js";
 import { devtools, placed } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
@@ -16,22 +15,19 @@ afterEach(() => {
   document.getSelection()?.removeAllRanges();
 });
 
-test("a triple click on the statement selects nothing, on a sheet and on a workbook", async () => {
-  for (const task of [sheetTask(), workbookTask([line("3 + 4 = []")])]) {
-    const { root } = await placed(made, 500, undefined, { task });
-    const statement = root.querySelector(".statement p");
-    if (statement === null) throw new Error("the element shows no statement");
-    await userEvent.tripleClick(statement);
-    expect(document.getSelection()?.toString()).toBe("");
-  }
+test("a triple click on the statement selects nothing", async () => {
+  const { root } = await placed(made, 500, undefined, { task: sheetTask() });
+  const statement = root.querySelector(".statement p");
+  if (statement === null) throw new Error("the element shows no statement");
+  await userEvent.tripleClick(statement);
+  expect(document.getSelection()?.toString()).toBe("");
 });
 
 // Firefox computes the property auto under a host of none, which the triple click above holds.
 test.skipIf(server.browser === "firefox")(
   "every element of the shadow tree, on each kind, computes no selection and no menu of a long press",
   async () => {
-    const shown = [sheetTask(), workbookTask([line("3 + 4 = []")]), undefined];
-    for (const task of shown) {
+    for (const task of [sheetTask(), undefined]) {
       const { element, root } = await placed(made, 500, undefined, task && { task });
       if (task === undefined) element.workedExample = workedExample();
       for (const part of [element, ...root.querySelectorAll("*")]) {

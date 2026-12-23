@@ -837,7 +837,7 @@ describe("a hop over a gap", () => {
 const require = createRequire(import.meta.url);
 /** The folder of the vectors of taps in the package. */
 const TAPS = join(
-  dirname(require.resolve("@altnovatrail/spec/format/page.json")),
+  dirname(require.resolve("@altnovatrail/spec/format/areas.json")),
   "vectors",
   "taps",
 );

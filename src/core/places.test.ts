@@ -8,7 +8,7 @@ import { MOST_WORDS, onStatement, type PlacePoint, readMarks } from "./places.js
 const require = createRequire(import.meta.url);
 /** The folder of the vectors of the reading of marks in the package. */
 const VECTORS = join(
-  dirname(require.resolve("@altnovatrail/spec/format/page.json")),
+  dirname(require.resolve("@altnovatrail/spec/format/areas.json")),
   "vectors",
   "marks",
 );

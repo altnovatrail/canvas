@@ -10,11 +10,12 @@ import { readSample, type Sample } from "../src/eval/sample.ts";
 import { builtOf, problemsOf, problemsOfAll, RELEASE_TEXTS } from "./saved.ts";
 import { CHILD_CODE } from "./watch.ts";
 
-/** An example sample of measurement, and the same as the page would write it. */
-function example(surface: "sheet" | "workbook"): Sample {
-  return readSample(readFileSync(`examples/${surface}-measurement.json`, "utf8"));
+/** The example sample of measurement. */
+function example(): Sample {
+  return readSample(readFileSync("examples/sheet-measurement.json", "utf8"));
 }
 
+/** A sample as the page would write it. */
 function asPage(sample: Sample, code = "ABCD2345", texts = RELEASE_TEXTS): Sample {
   sample.origin = { case: "person", value: create(PersonSchema) };
   sample.textSetVersion = texts;
@@ -22,45 +23,43 @@ function asPage(sample: Sample, code = "ABCD2345", texts = RELEASE_TEXTS): Sampl
   return sample;
 }
 
-/** The example of a child's workbook, as a child's session of the test build saves it. */
+/** The example of a child's sheet, as a child's session of the test build saves it. */
 function child(): Sample {
   return asPage(
-    readSample(readFileSync("examples/workbook-child.json", "utf8")),
+    readSample(readFileSync("examples/sheet-child.json", "utf8")),
     CHILD_CODE,
     "test-child-sample-1",
   );
 }
 
-/** The example workbook, written by an adult imitating a child's hand. */
+/** The same measurement on the second task, written by an adult imitating a child's hand. */
 function imitated(): Sample {
-  const workbook = asPage(example("workbook"));
-  workbook.writer = Writer.ADULT_AS_CHILD;
-  return workbook;
+  const second = asPage(example());
+  if (second.task) second.task.task = "equation-2";
+  second.writer = Writer.ADULT_AS_CHILD;
+  return second;
 }
 
 test("a sample of the page's own is right, and one of another origin, version or texts is not", () => {
-  expect(problemsOf(asPage(example("sheet")), "0.0.0")).toEqual([]);
+  expect(problemsOf(asPage(example()), "0.0.0")).toEqual([]);
   expect(problemsOf(imitated(), "0.0.0")).toEqual([]);
-  expect(problemsOf(example("sheet"), "0.0.0")).toEqual([
+  expect(problemsOf(example(), "0.0.0")).toEqual([
     "not by a person",
     `not of the texts ${RELEASE_TEXTS}`,
   ]);
-  expect(problemsOf(asPage(example("workbook")), "1.2.3")).toEqual(["not of version 1.2.3"]);
-  const empty = asPage(example("sheet"));
+  expect(problemsOf(asPage(example()), "1.2.3")).toEqual(["not of version 1.2.3"]);
+  const empty = asPage(example());
   if (empty.ink.case === "history") empty.ink.value.events = [];
   expect(problemsOf(empty, "0.0.0")).toEqual(["no strokes in its history"]);
 });
 
-test("a device's samples are a sheet's and a workbook's, of one writer's code, in the adult's own hand and imitating a child's", () => {
-  const sheet = asPage(example("sheet"));
-  expect(problemsOfAll([sheet])).toEqual([
-    "no sample of the workbook",
-    "none imitating a child's hand",
-  ]);
+test("a device's samples are of two tasks, of one writer's code, in the adult's own hand and imitating a child's", () => {
+  const sheet = asPage(example());
+  expect(problemsOfAll([sheet])).toEqual(["not of two tasks", "none imitating a child's hand"]);
   const other = imitated();
   other.writerCode = "WXYZ6789";
   expect(problemsOfAll([sheet, other])).toEqual(["more than one writer's code"]);
-  expect(problemsOfAll([sheet, asPage(example("workbook"))])).toEqual([
+  expect(problemsOfAll([sheet, { ...imitated(), writer: Writer.ADULT }])).toEqual([
     "none imitating a child's hand",
   ]);
   expect(problemsOfAll([sheet, imitated()])).toEqual([]);
@@ -72,11 +71,10 @@ test("a test build's folder holds a child's session: by a child, its final geome
     "release",
   ]);
   expect(problemsOf(child(), "0.0.0", "test")).toEqual([]);
-  // A child's workbook whose strokes fell in the draft holds none in its final geometry.
-  const draft = child();
-  if (draft.ink.case === "geometry") draft.ink.value.strokes = [];
-  expect(problemsOf(draft, "0.0.0", "test")).toEqual([]);
-  expect(problemsOf(asPage(example("sheet")), "0.0.0", "test")).toEqual([
+  const empty = child();
+  if (empty.ink.case === "geometry") empty.ink.value.strokes = [];
+  expect(problemsOf(empty, "0.0.0", "test")).toEqual(["no strokes in its final geometry"]);
+  expect(problemsOf(asPage(example()), "0.0.0", "test")).toEqual([
     "not by a child",
     "not of the test set of a child's session",
     `not of the code typed, ${CHILD_CODE}`,
@@ -87,5 +85,5 @@ test("a test build's folder holds a child's session: by a child, its final geome
     `not of the texts ${RELEASE_TEXTS}`,
     "no strokes in its history",
   ]);
-  expect(problemsOfAll([child()], "test")).toEqual(["no sample of the sheet"]);
+  expect(problemsOfAll([child()], "test")).toEqual(["not of two tasks"]);
 });

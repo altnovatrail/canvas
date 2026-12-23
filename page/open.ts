@@ -1,8 +1,7 @@
 // What the samples page shows of a sample file it opens: the strokes the file holds, its
 // crops and the texts of its markup, for the organizer of an eval set, the author of a module or
 // of a measurement to look for a name, a signature or a contact before the file goes on.
-// It is drawn from the file alone — the sheet, a workbook's boxes, the strokes
-// — for a module's task is none of the build's. A history of writing shows what the sheet
+// It is drawn from the file alone — the sheet and the strokes — for a module's task is none of the build's. A history of writing shows what the sheet
 // showed at the end, and apart what was written and erased: the file holds that too. Nothing here
 // checks the file beyond reading it: spec's sample-check holds the rules. This module
 // knows no DOM; page/main.ts draws what it gives.
@@ -30,22 +29,13 @@ export interface Line {
   readonly points: readonly (readonly [x: number, y: number])[];
 }
 
-/** A box of a workbook's page, by its place `item.slot`, in whole units. */
-export interface PageBox {
-  readonly place: string;
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 /** A field of the file said in words: its name and its value. */
 export interface Field {
   readonly name: string;
   readonly value: string;
 }
 
-/** The crops of one set of strokes: the sheet's, or a filled box's, each at its height. */
+/** The crops of the sheet's strokes, each at its height. */
 export interface Crops {
   readonly title: string;
   readonly crops: readonly { readonly label: string; readonly png: Uint8Array }[];
@@ -68,7 +58,7 @@ export interface MarkupShown {
 
 /** What the page shows of a sample. */
 export interface SampleView {
-  /** The sheet's or the page's size, in units, as the file gives it. */
+  /** The sheet's size, in units, as the file gives it. */
   readonly width: number;
   readonly height: number;
   /** What the picture takes in: the sheet, and any stroke the file has beyond it, so that none is
@@ -79,7 +69,6 @@ export interface SampleView {
     readonly width: number;
     readonly height: number;
   };
-  readonly boxes: readonly PageBox[];
   /** The strokes the sheet showed at the end. */
   readonly shown: readonly Line[];
   /** The strokes a history wrote and the sheet did not show at the end — erased, cut, cleared or
@@ -125,7 +114,7 @@ const KINDS: Partial<Record<PartKind, string>> = {
   [PartKind.DRAWING]: OPEN.kindDrawing,
 };
 
-/** An answer slot's place as the page names a box, or a question mark where the file has none. */
+/** An answer slot's place as the page names it, or a question mark where the file has none. */
 const slotOf = (place: AnswerSlotPlace | undefined) => (place ? placeOf(place) : "?");
 
 /**
@@ -188,15 +177,6 @@ function cropsOf(title: string, set: CropSet | undefined): Crops[] {
       })),
     },
   ];
-}
-
-/** The crops of a surface: the sheet's one set, or a set for each filled box of a workbook. */
-function surfaceCrops(surface: Sample["surface"]): Crops[] {
-  if (surface.case === "sheet") return cropsOf(OPEN.sheetCrops, surface.value.crops);
-  if (surface.case !== "workbook") return [];
-  return surface.value.filledBoxes.flatMap(({ answerSlot, crops }) =>
-    cropsOf(OPEN.boxCrops(slotOf(answerSlot)), crops),
-  );
 }
 
 /** How the sample came to be: a person's, or drawn by code from its seed. */
@@ -324,27 +304,17 @@ function frameOf(width: number, height: number, lines: readonly Line[]): SampleV
 export function viewOf(sample: Sample): SampleView {
   const { shown, hidden } = linesOf(sample.ink);
   const { surface } = sample;
-  const { width, height } = surface.case === undefined ? { width: 0, height: 0 } : surface.value;
-  const boxes =
-    surface.case === "workbook"
-      ? surface.value.boxes.map(({ answerSlot, left, top, width, height }) => ({
-          place: slotOf(answerSlot),
-          left,
-          top,
-          width,
-          height,
-        }))
-      : [];
+  const sheet = surface.case === "sheet" ? surface.value : undefined;
+  const { width, height } = sheet ?? { width: 0, height: 0 };
   return {
     width,
     height,
     frame: frameOf(width, height, [...shown, ...hidden]),
-    boxes,
     shown,
     hidden,
     about: aboutOf(sample),
     task: taskOf(sample),
-    crops: surfaceCrops(surface),
+    crops: cropsOf(OPEN.sheetCrops, sheet?.crops),
     ...(sample.markup ? { markup: markupOf(sample.markup) } : {}),
   };
 }

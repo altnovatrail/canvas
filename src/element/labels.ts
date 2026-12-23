@@ -1,6 +1,5 @@
 // The labels of the element's own buttons, of the popovers of the pen, the eraser and Select, of
-// Select's bar, of the group of a task of a module's options, of a workbook's boxes, of the
-// parts of a worked example's demo and of a module's widget's panel, in the languages of the
+// Select's bar, of the group of a task of a module's options, of the parts of a worked example's demo and of a module's widget's panel, in the languages of the
 // interface, English and Russian, by the shared rules of the packages' translations:
 // - the language is the element's own `lang`, looked up as RFC 4647 does it, and English stands for
 //   any other, under a `lang` of its own;
@@ -14,21 +13,19 @@
 // This module is no entry point of the package.
 
 /**
- * What the element says: its scroll container the canvas kind's name, or a worked example's, and
- * the row of buttons a name of its own, that of the kind's buttons, the name of the group of
- * tools and each button, a workbook's box its name, and the number of a part of a demo the element
- * tells of. A label with places names them in braces.
+ * What the element says: its scroll container the name of what it shows — a sheet, a task from paper
+ * or a worked example —, and the row of buttons a name of its own, the name of the group of tools
+ * and each button, and the number of a part of a demo the element tells of. A label with places
+ * names them in braces.
  */
 export interface Labels {
   readonly sheet: string;
-  readonly workbook: string;
   /** A task from the learner's paper, its crop as tracing paper over a sheet. */
   readonly paper: string;
   /** A lesson's worked example, whose row has no tools of writing. */
   readonly example: string;
   /** The row of buttons of each: not the name of the container, which a screen reader shows too. */
   readonly sheetButtons: string;
-  readonly workbookButtons: string;
   readonly paperButtons: string;
   /** The buttons of a worked example's demo: the next part, and the whole demo, shown or hidden. */
   readonly next: string;
@@ -89,16 +86,6 @@ export interface Labels {
   readonly optionCorrect: string;
   /** An option the consumer judged not yet the answer, by its text: {option}. */
   readonly optionNotYet: string;
-  /** A box of a workbook's line, alone in it. */
-  readonly box: string;
-  /** A box among several of its line, by its slot: {slot}. */
-  readonly boxAt: string;
-  /** A box a demo fills, by its line and its slot in it: {line} and {slot}. */
-  readonly boxIn: string;
-  /** A box's {name} when the box is filled. */
-  readonly filled: string;
-  /** A box's {name} and the {value} a demo wrote in it. */
-  readonly valued: string;
   /** The part of a demo the element tells of, {n}, of so many, {total}. */
   readonly part: string;
   /** What the pen and the eraser on the bar say of a second press, while chosen. */
@@ -164,11 +151,9 @@ export interface Labels {
 /** The labels in English, the code's own language: those of any language the table has not. */
 const ENGLISH: Labels = Object.freeze({
   sheet: "Sheet",
-  workbook: "Workbook",
   paper: "Task from paper",
   example: "Worked example",
   sheetButtons: "Sheet buttons",
-  workbookButtons: "Workbook buttons",
   paperButtons: "Task from paper buttons",
   next: "Next",
   demo: "Demo",
@@ -205,11 +190,6 @@ const ENGLISH: Labels = Object.freeze({
   showOptions: "Answer options",
   optionCorrect: "{option}: correct",
   optionNotYet: "{option}: not yet",
-  box: "Box",
-  boxAt: "Box {slot}",
-  boxIn: "Box {line}.{slot}",
-  filled: "{name}, filled",
-  valued: "{name}: {value}",
   part: "Part {n} of {total}.",
   settingsHint: "Press again for settings",
   penSettings: "Pen settings",
@@ -270,11 +250,9 @@ const LABELS: ReadonlyMap<string, Labels> = new Map([
     "ru",
     Object.freeze({
       sheet: "Лист",
-      workbook: "Тетрадь",
       paper: "Задача с бумаги",
       example: "Пример",
       sheetButtons: "Кнопки листа",
-      workbookButtons: "Кнопки тетради",
       paperButtons: "Кнопки задачи с бумаги",
       next: "Дальше",
       demo: "Показ",
@@ -311,11 +289,6 @@ const LABELS: ReadonlyMap<string, Labels> = new Map([
       showOptions: "Варианты ответа",
       optionCorrect: "{option}: верно",
       optionNotYet: "{option}: пока нет",
-      box: "Окошко",
-      boxAt: "Окошко {slot}",
-      boxIn: "Окошко {line}.{slot}",
-      filled: "{name}, заполнено",
-      valued: "{name}: {value}",
       part: "Часть {n} из {total}.",
       settingsHint: "Нажмите ещё раз — настройки",
       penSettings: "Настройки пера",
@@ -436,24 +409,4 @@ export function say(label: string, values: Readonly<Record<string, string | numb
     if (value === undefined) throw new TypeError(`the label "${label}" has no value for {${name}}`);
     return String(value);
   });
-}
-
-/**
- * A label with its places filled by name but one, which it is cut at: what comes before that place
- * and what comes after it, for a node of its own to stand between them. A label that names
- * the place not once is a TypeError, and so is a place the values do not give, as with `say`.
- */
-export function sayAround(
-  label: string,
-  place: string,
-  values: Readonly<Record<string, string | number>>,
-): readonly [string, string] {
-  const parts = label.split(`{${place}}`);
-  const [before, after] = parts;
-  if (parts.length !== 2 || before === undefined || after === undefined) {
-    throw new TypeError(`the label "${label}" names {${place}} not once`);
-  }
-  // The label whole first, so that a place with no value is named in it, not in a cut of it.
-  say(label, { ...values, [place]: "" });
-  return [say(before, values), say(after, values)];
 }

@@ -3,10 +3,9 @@
 // example. It shows the element's own buttons, in the language the page gives and with the
 // tools the task allows, and a pen's eraser, which erases whatever the tool is if the task
 // allows the eraser; a task in the names of the module format and its manifest's
-// height of digits; the dark theme by the element's custom properties; a workbook's
-// page of the layout's corpus, its filled boxes and their crops; a worked
-// example, whose progress it gives back to the next element as app is to, with the page's picture
-// from one call of its media. Above the settings it shows the pressure of the pen's last strokes.
+// height of digits; the dark theme by the element's custom properties; a worked example, whose
+// progress it gives back to the next element as app is to, with the page's picture from one call
+// of its media. Above the settings it shows the pressure of the pen's last strokes.
 // Under the sheet it draws the stroke groups and the crop for checking at every height of eval,
 // and a box dragged over the crop, a group or a box picked comes back to the element as a tutor's mark, which holds on to its strokes.
 // The page reads what the element made of the marks through the probe of the tests. Its tasks are
@@ -15,19 +14,12 @@
 import { CROP, type Crop, cropOf, tokensOf } from "../src/core/crop.js";
 import { GROUP_RULE, type Group, type GroupRule, groupsOf, rectOf } from "../src/core/groups.js";
 import { type HistoryEvent, replay, SHEET, type Stroke } from "../src/core/index.js";
-import { PAGES } from "../src/core/pages.fixture.js";
 import { pictureOf } from "../src/core/raster.js";
-import {
-  moduleManifest,
-  sheetTask,
-  workbookTask,
-  workedExample,
-} from "../src/core/tasks.fixture.js";
+import { moduleManifest, sheetTask, workedExample } from "../src/core/tasks.fixture.js";
 import "../src/element/index.js";
 import type {
   DemoChangeEvent,
   DemoState,
-  ExportedCell,
   GridKind,
   HistoryChangeEvent,
   Manifest,
@@ -54,7 +46,6 @@ const place = part("place", HTMLDivElement);
 const counter = part("counter", HTMLParagraphElement);
 const status = part("status", HTMLSpanElement);
 const kind = part("kind", HTMLSelectElement);
-const pageOfCorpus = part("page", HTMLSelectElement);
 const font = part("font", HTMLSelectElement);
 const explanation = part("explanation", HTMLSelectElement);
 const grid = part("grid", HTMLSelectElement);
@@ -78,7 +69,6 @@ const sent = part("sent", HTMLImageElement);
 const sentBoxes = part("sent-boxes", SVGSVGElement);
 const sentGroups = part("sent-groups", HTMLDivElement);
 const sentCaption = part("sent-caption", HTMLElement);
-const sentCells = part("sent-cells", HTMLDivElement);
 const unmark = part("unmark", HTMLButtonElement);
 
 /** How long Check holds the writing, standing in for the minutes the models take. */
@@ -104,29 +94,8 @@ const media: Media = async (ref) => {
   throw new Error(`the page has no ${ref}`);
 };
 
-/** The pages of the layout's corpus, by name, for a workbook's task. */
-for (const { name, about } of PAGES) {
-  const option = document.createElement("option");
-  option.value = name;
-  option.textContent = name;
-  option.title = about;
-  pageOfCorpus.append(option);
-}
-
-/**
- * The task of the page's number `n`, of the kind its controls give: a workbook of the lines of the
- * page chosen, or a sheet of the grid chosen, with the tools chosen.
- */
+/** The task of the page's number `n`: a sheet of the grid and with the tools the controls give. */
 function taskFor(n: number): Task {
-  if (kind.value === "workbook") {
-    const lines = PAGES.find(({ name }) => name === pageOfCorpus.value);
-    if (lines === undefined) throw new Error(`the corpus has no page "${pageOfCorpus.value}"`);
-    return {
-      ...workbookTask(lines.items, tools.value.split(" ")),
-      id: `${lines.name}-${n}`,
-      statement: [{ text: `Task ${n}. ${lines.about}` }],
-    };
-  }
   return sheetTask({
     id: `posts-${n}`,
     grid: grid.value as GridKind,
@@ -456,20 +425,6 @@ function showCrop(strokes: readonly Stroke[], groups: readonly Group[]): void {
 /** The submission of the last Check, from exportWork(), and the marks given so far. */
 let submission: Submission | undefined;
 let given: readonly Mark[] = [];
-/** What the page says of the crops of a workbook's boxes the last Check sent, or nothing. */
-let cellsSent = "";
-/** The page the last Check was of: a sheet, or a workbook's page of the corpus. */
-let sentFor = "";
-
-/** The page the element shows, as `sentFor` names one. */
-function pageKey(): string {
-  return kind.value === "workbook" ? `workbook ${pageOfCorpus.value}` : "sheet";
-}
-
-/** The crop of the last Check's submission, if it was a sheet's: a workbook's has none. */
-function sheetCrop(): { readonly width: number; readonly height: number } | undefined {
-  return submission !== undefined && "crop" in submission ? submission.crop : undefined;
-}
 
 /** The page forgets the last Check: what it sent, and the marks given, which were of it. */
 function forget(): void {
@@ -478,32 +433,24 @@ function forget(): void {
   if (sent.src !== "") URL.revokeObjectURL(sent.src);
   sent.removeAttribute("src");
   sentGroups.replaceChildren();
-  void showCells([]);
   showMarks();
 }
 
 /**
- * What Check sends: the crop of exportWork(), whose submission the page keeps, or on a
- * workbook the crop of each filled box. Marks given before go: they were of the last
- * submission. The work is null on an empty sheet, and on a workbook with no box filled.
+ * What Check sends: the crop of exportWork(), whose submission the page keeps. Marks given
+ * before go: they were of the last submission. The work is null on an empty sheet.
  */
 async function send(): Promise<boolean> {
   const work = await sheet.exportWork();
   given = [];
   sheet.marks = undefined;
   submission = work?.submission;
-  sentFor = pageKey();
   if (sent.src !== "") URL.revokeObjectURL(sent.src);
   sentGroups.replaceChildren();
-  await showCells(work !== null && "cells" in work ? work.cells : []);
-  if (work === null || "cells" in work) {
+  if (work === null) {
     sent.removeAttribute("src");
-    // On a workbook a mark stands on a filled box, by its item and its slot.
-    for (const { item, slot } of work?.submission.boxes ?? []) {
-      pick(`${item}.${slot}`, { cell: { item, slot } }, `Box ${item}.${slot}`);
-    }
     showMarks();
-    return work !== null;
+    return false;
   }
   const { width, height } = work.submission.crop;
   sent.width = width;
@@ -523,36 +470,6 @@ function pick(text: string, at: Mark["at"], name: string): void {
   sentGroups.append(button);
 }
 
-/** The crops of a workbook's filled boxes Check sent, each with its place and its size. */
-async function showCells(cells: readonly ExportedCell[]): Promise<void> {
-  for (const image of sentCells.querySelectorAll("img")) URL.revokeObjectURL(image.src);
-  sentCells.replaceChildren();
-  cellsSent = "";
-  const shown = await Promise.all(
-    cells.map(async ({ item, slot, png }) => {
-      // The size is the PNG's own, in its header: the width and the height after the signature.
-      const header = new DataView(await png.slice(16, 24).arrayBuffer());
-      const size = { width: header.getUint32(0), height: header.getUint32(4) };
-      const tokens = tokensOf(size);
-      const image = document.createElement("img");
-      image.src = URL.createObjectURL(png);
-      image.alt = `The crop of box ${slot} of item ${item}`;
-      const caption = document.createElement("figcaption");
-      caption.textContent = `${item}.${slot} · ${size.width} × ${size.height} · ${tokens} tokens · ${(png.size / 1024).toFixed(1)} KB`;
-      const figure = document.createElement("figure");
-      figure.append(image, caption);
-      return { figure, tokens, bytes: png.size };
-    }),
-  );
-  sentCells.replaceChildren(...shown.map(({ figure }) => figure));
-  const sum = (of: (each: (typeof shown)[number]) => number) =>
-    shown.reduce((total, each) => total + of(each), 0);
-  cellsSent =
-    shown.length === 0
-      ? ""
-      : `${shown.length} ${shown.length === 1 ? "box" : "boxes"} sent: ${sum(({ tokens }) => tokens)} tokens, ${(sum(({ bytes }) => bytes) / 1024).toFixed(1)} KB in all.`;
-}
-
 /** One more mark of the submission, back to the element with the others. */
 function mark(each: Mark): void {
   if (submission === undefined) return;
@@ -569,11 +486,10 @@ function mark(each: Mark): void {
 function showMarks(): void {
   if (submission === undefined) {
     sentBoxes.replaceChildren();
-    sentCaption.textContent = cellsSent || "Check sends the crop of the work; it comes here.";
+    sentCaption.textContent = "Check sends the crop of the work; it comes here.";
     return;
   }
-  const crop = sheetCrop();
-  const { width, height } = crop ?? { width: 0, height: 0 };
+  const { width, height } = submission.crop;
   sentBoxes.replaceChildren(
     ...given.flatMap(({ at }) =>
       "box" in at
@@ -592,11 +508,8 @@ function showMarks(): void {
   const placed = probe(sheet).marks;
   sentCaption.textContent =
     given.length === 0
-      ? crop === undefined
-        ? `${cellsSent} Pick a box to mark it on the page.`
-        : "Drag a box over the crop, or pick a group, to mark the place on the sheet."
+      ? "Drag a box over the crop, or pick a group, to mark the place on the sheet."
       : [
-          ...(crop === undefined ? [cellsSent] : []),
           `${given.length} given, ${placed.length} with a place`,
           ...placed.map(({ name, ids }) => `${name}: strokes ${ids.join(", ")}`),
         ].join(" · ");
@@ -605,7 +518,7 @@ function showMarks(): void {
 /** A place on the crop sent, in its px, from a pointer over it. */
 function onSent(event: PointerEvent): { readonly x: number; readonly y: number } {
   const rect = sentBoxes.getBoundingClientRect();
-  const { width, height } = sheetCrop() ?? { width: 0, height: 0 };
+  const { width, height } = submission?.crop ?? { width: 0, height: 0 };
   const along = (at: number, from: number, size: number) =>
     Math.min(Math.max((at - from) / size, 0), 1);
   return {
@@ -619,9 +532,8 @@ function fractions(
   a: { readonly x: number; readonly y: number },
   b: { readonly x: number; readonly y: number },
 ): [number, number, number, number] | null {
-  const crop = sheetCrop();
-  if (crop === undefined) return null;
-  const { width, height } = crop;
+  if (submission === undefined) return null;
+  const { width, height } = submission.crop;
   const span = (p: number, q: number, size: number): [number, number] => {
     const low = Math.floor((1000 * Math.min(p, q)) / size);
     const high = Math.ceil((1000 * Math.max(p, q)) / size);
@@ -636,7 +548,7 @@ let dragFrom: { readonly x: number; readonly y: number } | undefined;
 const dragged = shape("rect", { class: "dragged" });
 
 sentBoxes.addEventListener("pointerdown", (event) => {
-  if (sheetCrop() === undefined || event.button !== 0) return;
+  if (submission === undefined || event.button !== 0) return;
   dragFrom = onSent(event);
   sentBoxes.setPointerCapture(event.pointerId);
   for (const [key, value] of Object.entries({
@@ -712,10 +624,9 @@ async function check(): Promise<void> {
 }
 
 /**
- * The canvas kind, the page, the grid and the tools the controls give, by a new task: the work
- * stays. A step out of bounds, and a page whose lines do not fit, are left. A worked example comes
- * and goes as a new element, as the next segment of a lesson does, and its grid changes
- * by a new example.
+ * The grid and the tools the controls give, by a new task: the work stays. A step out of bounds
+ * is left. A worked example comes and goes as a new element, as the next segment of a lesson
+ * does, and its grid changes by a new example.
  */
 function regrid(): void {
   if (asksExample() !== examples.has(sheet)) {
@@ -737,8 +648,6 @@ function regrid(): void {
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : String(error);
   }
-  // A new page is not the last Check's: the element took its marks off, and the page forgets it.
-  if (submission !== undefined && sentFor !== pageKey()) forget();
   showGroups();
   count();
 }
@@ -830,7 +739,7 @@ part("next", HTMLButtonElement).addEventListener("click", () => {
   status.textContent = "";
   mounted(mount());
 });
-for (const control of [kind, pageOfCorpus, grid]) control.addEventListener("change", regrid);
+for (const control of [kind, grid]) control.addEventListener("change", regrid);
 font.addEventListener("change", () => {
   sheet.style.fontFamily = font.value;
 });

@@ -1,7 +1,7 @@
 // A module's package for the tests: check-board 0.3.0, a copy from the release of modules whose
 // index ci-licenses verifies by release-verify, eleven sheets of one answer slot anywhere; and the
 // same package with its canonical view changed, its inventory naming the view anew, as module-kit
-// build would write it — a workbook page among them, which no module of the release has.
+// build would write it.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -25,17 +25,6 @@ export type Json = Record<string, unknown>;
 /** A task of a canonical view, by its ID: album unless another is named. */
 export const taskIn = (view: Json, id = "album") =>
   (view.tasks as Record<string, Json>)[id] as Json;
-
-/** Make a task of a canonical view a workbook page: four lines of a sum and a box, keyed. */
-export function asWorkbook(task: Json): void {
-  task.canvas = { kind: "workbook" };
-  task.items = [2, 3, 4, 5].map((n) => ({
-    line: [
-      { text: `${n} + ${n} =` },
-      { binding: "box", check: { kind: "number", key: `${2 * n}` } },
-    ],
-  }));
-}
 
 /** The texts of inventory.json and server.json of the package with its canonical view changed, and
  * its module's ID too when one is given. */

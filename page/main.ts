@@ -14,7 +14,7 @@
 //
 // The writer writes, then marks the writing up: on a sheet, the parts of the solution — the
 // element's groups of strokes, which the writer joins — with their texts and flags, the final
-// answer and the first error; on a workbook, every box. The
+// answer and the first error. The
 // element frames on the sheet what is being marked, and the page shows the crops the model would
 // see. A sample is saved only once its markup is whole (page/markup.ts). In a child's session the
 // child writes and the adult marks up, from what the child says. The page remembers nothing: not a
@@ -26,10 +26,8 @@
 // sent, and back to the start is the page opened anew.
 
 import { Purpose, Writer } from "@altnovatrail/contracts/novatrail/eval/v1/sample_pb.js";
-import { cellsOf } from "../src/core/boxes.js";
 import { NO_MANIFEST } from "../src/core/manifest.js";
 import { INK_WIDTH } from "../src/core/outline.js";
-import { pageOf } from "../src/core/page.js";
 import {
   type ExportedWork,
   type Manifest,
@@ -38,17 +36,9 @@ import {
   TAG,
   type Task,
 } from "../src/element/index.js";
-import {
-  personId,
-  readSample,
-  type Surface,
-  sampleOf,
-  sampleText,
-  writerCode,
-} from "../src/eval/sample.js";
+import { personId, readSample, sampleOf, sampleText, writerCode } from "../src/eval/sample.js";
 import type { OpenTask } from "../src/eval/tasks.js";
 import {
-  type BoxForm,
   changed,
   type Group,
   joined,
@@ -57,10 +47,8 @@ import {
   type Part,
   parted,
   partsOf,
-  placeOf,
   type SheetForm,
   sheetMarkup,
-  workbookMarkup,
 } from "./markup.js";
 import { noticeNodes } from "./notice.js";
 import { type Field, type Line, type SampleView, viewOf } from "./open.js";
@@ -76,11 +64,10 @@ import {
   textsOf,
   versionOf,
 } from "./steps.js";
-import { LANG, OPEN, type TaskKind, TEMPLATE, TEXTS } from "./texts.js";
+import { LANG, OPEN, TEMPLATE, TEXTS } from "./texts.js";
 
-/** A task the build put in: its kind, its bank, its open view, and the sample's view of it. */
+/** A task the build put in: its bank, its open view, and the sample's view of it. */
 interface PageTask {
-  readonly kind: TaskKind;
   readonly bank: string;
   readonly task: Task;
   readonly open: OpenTask;
@@ -162,16 +149,13 @@ let shown = 0;
 let savedAt = 0;
 
 /** The markup under way: of the sheet as it was when it was asked for. */
-type Marking =
-  | {
-      readonly kind: "sheet";
-      readonly at: number;
-      readonly groups: readonly Group[];
-      /** The crop the model would see, one picture for every drawing of the form. */
-      readonly crop?: HTMLImageElement;
-      form: SheetForm;
-    }
-  | { readonly kind: "workbook"; readonly at: number; boxes: BoxForm[] };
+interface Marking {
+  readonly at: number;
+  readonly groups: readonly Group[];
+  /** The crop the model would see, one picture for every drawing of the form. */
+  readonly crop?: HTMLImageElement;
+  form: SheetForm;
+}
 let marking: Marking | undefined;
 /** The work the markup is of, which the frames on the sheet hold on to. */
 let work: ExportedWork | null = null;
@@ -316,7 +300,7 @@ function picture(png: Blob, alt: string): HTMLImageElement {
   return make("img", "", { src: url, alt, class: "crop" });
 }
 
-/** The frames on the sheet of what is being marked: a part's groups, or a box. */
+/** The frames on the sheet of what is being marked: a part's groups. */
 function frame(marks: readonly Mark[]): void {
   if (!sheet || !work) return;
   sheet.marks = { submission: work.submission, marks };
@@ -324,9 +308,7 @@ function frame(marks: readonly Mark[]): void {
 
 /** What the markup makes now, or undefined before it is asked for. */
 function made(): Made | undefined {
-  if (!marking) return undefined;
-  if (marking.kind === "sheet") return sheetMarkup(marking.groups, marking.form);
-  return workbookMarkup(marking.boxes);
+  return marking && sheetMarkup(marking.groups, marking.form);
 }
 
 /** The save button, and what the markup still lacks. */
@@ -380,7 +362,7 @@ function choice(
 
 /** The form of a sheet's markup, drawn anew after a part is joined, parted or moved; the part's
  * fieldset at `focus` takes the focus, so that the keyboard stays where it was. */
-function sheetForm(mark: Extract<Marking, { kind: "sheet" }>, focus?: number): void {
+function sheetForm(mark: Marking, focus?: number): void {
   form.replaceChildren();
   if (mark.crop) form.append(make("p", TEXTS.crop), mark.crop);
   if (mark.groups.length === 0) form.append(make("p", TEXTS.noStrokes));
@@ -506,72 +488,7 @@ function sheetForm(mark: Extract<Marking, { kind: "sheet" }>, focus?: number): v
     list.querySelector<HTMLElement>(`[data-part="${focus}"] fieldset`)?.focus();
 }
 
-/** The form of a workbook's markup: every box of the page, each filled one with its crop. */
-function workbookForm(mark: Extract<Marking, { kind: "workbook" }>): void {
-  form.replaceChildren();
-  const cells = work && "cells" in work ? work.cells : [];
-  const list = make("ol", "", { class: "boxes" });
-  mark.boxes.forEach((box, at) => {
-    const place = placeOf(box);
-    const item = make("li", "", { "data-box": place });
-    const set = make("fieldset");
-    set.append(make("legend", TEXTS.box(place)));
-    const update = (change: Partial<BoxForm>) => {
-      const old = mark.boxes[at];
-      if (old) mark.boxes[at] = { ...old, ...change };
-    };
-    if (!box.filled) {
-      set.append(make("p", TEXTS.empty));
-    } else {
-      const cell = cells.find((one) => one.item === box.item && one.slot === box.slot);
-      if (cell) set.append(picture(cell.png, TEXTS.cropBox(place)), make("br"));
-      const show = make("button", TEXTS.show, { type: "button", "data-act": "show" });
-      show.addEventListener("click", () =>
-        frame([
-          {
-            kind: "frame",
-            at: { cell: { item: box.item, slot: box.slot } },
-            name: TEXTS.boxFrame(place),
-          },
-        ]),
-      );
-      set.append(
-        show,
-        make("br"),
-        choice(
-          TEXTS.read,
-          [
-            ["value", TEXTS.readValue],
-            ["illegible", TEXTS.readIllegible],
-            ["ambiguous", TEXTS.readAmbiguous],
-          ],
-          box.read,
-          (read) => update({ read: read === "illegible" || read === "ambiguous" ? read : "value" }),
-        ),
-      );
-      const label = make("label", `${TEXTS.value} `);
-      const value = make("input", "", { type: "text", "data-field": "value" });
-      value.value = box.value;
-      value.addEventListener("input", () => {
-        update({ value: value.value });
-        refresh();
-      });
-      label.append(value);
-      const notes = make("div", "", { class: "flags" });
-      notes.append(
-        checkbox(TEXTS.mirrored, box.mirrored, (on) => update({ mirrored: on })),
-        checkbox(TEXTS.rewritten, box.rewritten, (on) => update({ rewritten: on })),
-      );
-      set.append(label, notes);
-    }
-    item.append(set);
-    list.append(item);
-  });
-  form.append(list);
-  form.hidden = false;
-}
-
-/** The markup asked for: the work as the sheet is now, its groups or its boxes, and their form. */
+/** The markup asked for: the work as the sheet is now, its groups, and their form. */
 async function markUp(): Promise<void> {
   if (!sheet) return;
   unmark();
@@ -586,35 +503,15 @@ async function markUp(): Promise<void> {
     return;
   }
   work = given;
-  const { open } = chosen();
-  if ("workbook" in open.canvas) {
-    const filled = new Set(work && "cells" in work ? work.cells.map(placeOf) : []);
-    const boxes = cellsOf(pageOf(open.canvas.workbook)).map(
-      ({ item, slot }): BoxForm => ({
-        item,
-        slot,
-        filled: filled.has(placeOf({ item, slot })),
-        read: "value",
-        value: "",
-        mirrored: false,
-        rewritten: false,
-      }),
-    );
-    const mark: Extract<Marking, { kind: "workbook" }> = { kind: "workbook", at, boxes };
-    marking = mark;
-    workbookForm(mark);
-  } else {
-    const groups = work && "png" in work ? work.submission.groups : [];
-    const mark: Extract<Marking, { kind: "sheet" }> = {
-      kind: "sheet",
-      at,
-      groups,
-      ...(work && "png" in work ? { crop: picture(work.png, TEXTS.crop) } : {}),
-      form: { parts: partsOf(groups), answer: "", mirrored: false, rewritten: false },
-    };
-    marking = mark;
-    sheetForm(mark);
-  }
+  const groups = work?.submission.groups ?? [];
+  const mark: Marking = {
+    at,
+    groups,
+    ...(work ? { crop: picture(work.png, TEXTS.crop) } : {}),
+    form: { parts: partsOf(groups), answer: "", mirrored: false, rewritten: false },
+  };
+  marking = mark;
+  sheetForm(mark);
   markupButton.textContent = TEXTS.markupAgain;
   refresh();
 }
@@ -638,12 +535,6 @@ function current(): { id: string; text: string } | undefined {
   // A child's sample is of the measurement too; begin() kept a code where the purpose has one.
   const evalSet = begun.purpose === "evalSet";
   const { open } = chosen();
-  const history = sheet?.history ?? [];
-  const digit = NO_MANIFEST.digit;
-  const surface: Surface =
-    "workbook" in open.canvas
-      ? { workbook: { history, cells: cellsOf(pageOf(open.canvas.workbook)), digit } }
-      : { sheet: { history, digit } };
   const sample = sampleOf({
     id: personId(random(12)),
     purpose: evalSet ? Purpose.EVAL_SET : Purpose.MEASUREMENT,
@@ -651,7 +542,7 @@ function current(): { id: string; text: string } | undefined {
     origin: { person: { textSetVersion: versionFor(begun.purpose), canvasVersion: data.version } },
     ...(begun.code ? { writerCode: begun.code } : {}),
     task: open.reference,
-    surface,
+    sheet: { history: sheet?.history ?? [], digit: NO_MANIFEST.digit },
     markup: now.markup,
   });
   return { id: sample.id, text: sampleText(sample) };
@@ -897,8 +788,7 @@ function line({ points }: Line, attributes: Record<string, string>): SVGPolyline
   });
 }
 
-/** The picture of the sample from its file alone: the sheet, a workbook's boxes with their
- * places, the strokes shown at the end, and those the history did not show, apart and hidden until
+/** The picture of the sample from its file alone: the sheet, the strokes shown at the end, and those the history did not show, apart and hidden until
  * asked for. It takes in a stroke beyond the sheet too: none is cut off. */
 function sketch(view: SampleView): SVGSVGElement {
   const { width, height, frame } = view;
@@ -912,27 +802,6 @@ function sketch(view: SampleView): SVGSVGElement {
   svg.append(
     drawn("rect", { x: "0", y: "0", width: String(width), height: String(height), ...edge }),
   );
-  for (const box of view.boxes) {
-    const { left, top } = box;
-    svg.append(
-      drawn("rect", {
-        x: String(left),
-        y: String(top),
-        width: String(box.width),
-        height: String(box.height),
-        "data-box": box.place,
-        ...edge,
-      }),
-    );
-    const label = drawn("text", {
-      x: String(left + 4),
-      y: String(top + 20),
-      "font-size": "18",
-      fill: "GrayText",
-    });
-    label.textContent = box.place;
-    svg.append(label);
-  }
   const hidden = drawn("g", { "data-hidden": "", display: "none" });
   for (const stroke of view.hidden) {
     hidden.append(line(stroke, { stroke: "GrayText", "stroke-dasharray": "6 6" }));
@@ -1028,7 +897,7 @@ words();
 // A group of the picker for each bank and each module, in the build's order; a
 // template's instance is named by its seed.
 const banks = new Map<string, HTMLOptGroupElement>();
-for (const [index, { kind, bank, task, open, module }] of data.tasks.entries()) {
+for (const [index, { bank, task, open, module }] of data.tasks.entries()) {
   let group = banks.get(bank);
   if (!group) {
     const label = module === undefined ? TEXTS.bank(bank) : TEXTS.module(module);
@@ -1037,8 +906,7 @@ for (const [index, { kind, bank, task, open, module }] of data.tasks.entries()) 
     picker.append(group);
   }
   const { seed } = open.reference;
-  const name = TEXTS.taskKind[kind];
-  const text = seed === undefined ? TEXTS.task(name, task.id) : TEXTS.instance(name, task.id, seed);
+  const text = seed === undefined ? TEXTS.task(task.id) : TEXTS.instance(task.id, seed);
   group.append(new Option(text, String(index)));
 }
 picker.addEventListener("change", mount);

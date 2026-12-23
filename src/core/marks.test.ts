@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import type { Cell } from "./boxes.js";
 import { budget } from "./budget.fixture.js";
 import {
   cropTo,
@@ -13,7 +12,7 @@ import {
   vectorsOf,
 } from "./contracts.fixture.js";
 import { CROP, type Crop, cropOf } from "./crop.js";
-import { around, type Box, boxOf, tenths } from "./geometry.js";
+import { type Box, boxOf, tenths } from "./geometry.js";
 import { groupsOf } from "./groups.js";
 import type { HistoryEvent } from "./history.js";
 import type { Stroke } from "./ink.js";
@@ -27,7 +26,6 @@ import {
   type SheetSubmission,
   SNAP_RULE,
   type SnapRule,
-  type Submission,
   shownOf,
   snapOf,
 } from "./marks.js";
@@ -43,8 +41,6 @@ import {
   stroke,
   whole,
 } from "./sheets.fixture.js";
-import { cellsForCheck } from "./submission.js";
-import { erased } from "./workbooks.fixture.js";
 
 // The tutor's marks on the sheet, on strokes code draws, as every test's strokes are:
 // the synthetic sheets, crowded sheets of a seeded generator, and a few strokes of a test's own. A
@@ -321,20 +317,16 @@ describe("a mark", () => {
     );
   });
 
-  test("of a group holds its strokes by the table, and one of an answer cell holds none on a sheet, which takes no zones", () => {
+  test("of a group holds its strokes by the table", () => {
     const { hand, twelve, submission } = sent();
     const places = placesOf(
       {
         submission,
-        marks: [
-          { kind: "frame", at: { group: "A" }, name: "this" },
-          { kind: "frame", at: { cell: { item: 1, slot: 1 } }, name: "the answer" },
-        ],
+        marks: [{ kind: "frame", at: { group: "A" }, name: "this" }],
       },
       knownOf(hand.work.history),
     );
-    expect(places[0]?.ids).toEqual(twelve);
-    expect(places[1]).toBeNull();
+    expect(places.map((place) => place?.ids)).toEqual([twelve]);
   });
 
   test("of a box over empty paper has no place", () => {
@@ -545,7 +537,6 @@ describe("the marks given", () => {
     marks: [
       { kind: "frame", at: { group: "A" }, name: "this" },
       { kind: "frame", at: { box: [100, 100, 900, 900] }, name: "that" },
-      { kind: "frame", at: { cell: { item: 1, slot: 1 } }, name: "the answer" },
     ],
   };
 
@@ -596,13 +587,13 @@ describe("the marks given", () => {
       [changed([["marks", 0, "kind"], "underline"]), /^marks\.marks\[0\]\.kind/],
       [changed([["marks", 0, "name"], " "]), /^marks\.marks\[0\]\.name/],
       [changed([["marks", 1, "name"], undefined]), /^marks\.marks\[1\]\.name/],
-      [changed([["marks", 0, "at", "cell"], "x"]), /^marks\.marks\[0\]\.at: one of/],
-      [changed([["marks", 0, "at"], {}]), /^marks\.marks\[0\]\.at: one of/],
+      [changed([["marks", 1, "at", "group"], "A"]), /^marks\.marks\[1\]\.at: either a group/],
+      [changed([["marks", 0, "at"], {}]), /^marks\.marks\[0\]\.at: either a group/],
       [changed([["marks", 0, "at", "group"], "Z"]), /^marks\.marks\[0\]\.at\.group/],
-      [changed([["marks", 2, "at", "cell"], "answer"]), /^marks\.marks\[2\]\.at\.cell: an object/],
-      [changed([["marks", 2, "at", "cell", "item"], 0]), /^marks\.marks\[2\]\.at\.cell\.item/],
-      [changed([["marks", 2, "at", "cell", "slot"], 1.5]), /^marks\.marks\[2\]\.at\.cell\.slot/],
-      [changed([["submission", "boxes"], []]), /^marks\.submission: a sheet's context/],
+      [
+        changed([["marks", 0, "at"], { cell: { item: 1, slot: 1 } }]),
+        /^marks\.marks\[0\]\.at: either a group/,
+      ],
       [
         changed([
           ["marks", 1, "at", "box"],
@@ -745,147 +736,12 @@ describe("a line marker", () => {
     expect(of({ kind: "line_marker", at: { group: "A" }, name: "T" })).toThrow(
       /^marks\.marks\[0\]\.at: a line marker stands at a box alone/,
     );
-    expect(of({ kind: "line_marker", at: { cell: { item: 1, slot: 1 } }, name: "T" })).toThrow(
-      /a line marker stands at a box alone/,
-    );
     expect(of({ kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: " " })).toThrow(
       /^marks\.marks\[0\]\.name/,
     );
     expect(of({ kind: "wavy_line", at: { box: [0, 0, 1000, 1000] }, name: "T" })).toThrow(
       /^marks\.marks\[0\]\.kind: the sheet draws "frame" and "line_marker" marks, not "wavy_line"/,
     );
-  });
-});
-
-describe("a workbook's marks", () => {
-  // «erased»: writing, an erasing and writing again, three boxes of ten filled.
-  const { cells, work } = erased();
-  const known = knownOf(work.history);
-  const sent = cellsForCheck(work.strokes, cells, CROP.digit);
-  if (sent === null) throw new Error("the workbook has no box filled");
-  const { submission } = sent;
-  const [first, second] = submission.boxes;
-  if (first === undefined || second === undefined) throw new Error("two boxes filled");
-  const filled = (cell: { item: number; slot: number }) =>
-    submission.boxes.some(({ item, slot }) => item === cell.item && slot === cell.slot);
-  const empty = cells.find((cell) => !filled(cell));
-  if (empty === undefined) throw new Error("an empty box");
-  const at = ({ item, slot }: { item: number; slot: number }): Mark => ({
-    kind: "frame",
-    at: { cell: { item, slot } },
-    name: `box ${item}.${slot}`,
-  });
-  const of = (marks: readonly Mark[], given: Submission = submission): Marks => ({
-    submission: given,
-    marks,
-  });
-  /** Marks of the context with some of its fields changed, as a consumer might give them. */
-  const broken = (change: object): unknown => ({
-    submission: { ...submission, ...change },
-    marks: [],
-  });
-  /** The box of a cell of the page, in units. */
-  const boxAt = ({ item, slot }: { item: number; slot: number }): Box => {
-    const { left, top, width, height } = cells.find(
-      (cell) => cell.item === item && cell.slot === slot,
-    )?.box ?? { left: 0, top: 0, width: 0, height: 0 };
-    return { minX: left, minY: top, maxX: left + width, maxY: top + height };
-  };
-  const ink = boxOf(
-    work.strokes.filter(({ id }) => first.ids.includes(id)).flatMap(({ points }) => points),
-  );
-
-  test("are taken through JSON as they are and stand on cells alone, by a table that names each box and each stroke once", () => {
-    const good = of([at(first), at(empty)]);
-    expect(marksOf(JSON.parse(JSON.stringify(good)))).toEqual(good);
-    // A store that writes the fields of the other kind as null gives the same context.
-    expect(marksOf(broken({ crop: null, groups: null })).submission).toEqual(submission);
-    const cases: [unknown, RegExp][] = [
-      [
-        of([{ kind: "frame", at: { group: "A" }, name: "this" }]),
-        /^marks\.marks\[0\]\.at: a mark of a workbook/,
-      ],
-      [of([frameAt([0, 0, 1000, 1000])]), /^marks\.marks\[0\]\.at: a mark of a workbook/],
-      // A line marker stands on a sheet or a task from paper, at a box: never on a workbook.
-      [
-        of([{ kind: "line_marker", at: { cell: { item: 1, slot: 1 } }, name: "here" } as never]),
-        /^marks\.marks\[0\]\.kind: the workbook draws "frame" marks, not "line_marker"/,
-      ],
-      [
-        of([{ kind: "line_marker", at: { box: [0, 0, 1000, 1000] }, name: "here" }]),
-        /^marks\.marks\[0\]\.kind: the workbook draws "frame" marks/,
-      ],
-      [broken({ boxes: [first, first] }), /^marks\.submission\.boxes\[1\]: a box of its own/],
-      [
-        broken({
-          boxes: [first, { ...second, ids: [...second.ids, ...first.ids] }],
-        }),
-        /^marks\.submission\.boxes\[1\]\.ids: a stroke's ID in one box alone/,
-      ],
-      [broken({ boxes: [{ ...first, item: 0 }] }), /^marks\.submission\.boxes\[0\]\.item/],
-      [broken({ boxes: [{ ...first, slot: "1" }] }), /^marks\.submission\.boxes\[0\]\.slot/],
-      [broken({ boxes: [{ ...first, ids: [] }] }), /^marks\.submission\.boxes\[0\]\.ids/],
-      [broken({ groups: [] }), /^marks\.submission: a sheet's context/],
-      [broken({ digest: "x" }), /^marks\.submission\.digest/],
-    ];
-    refused(cases);
-  });
-
-  test("of a cell holds the strokes of its row and the box of its cell, the strokes erased since known too; one of an empty box holds its box alone, and one of none on the page has no place", () => {
-    expect(known.length).toBeGreaterThan(work.strokes.length);
-    const places = placesOf(of([at(first), at(empty), at({ item: 99, slot: 1 })]), known, cells);
-    expect(places).toEqual([
-      { ids: first.ids, box: ink, cell: boxAt(first) },
-      { ids: [], box: boxAt(empty), cell: boxAt(empty) },
-      null,
-    ]);
-  });
-
-  test("shows round its box and its ink together, and nothing while all its strokes are erased; an empty box's, round the box alone", () => {
-    const [placed, blank] = placesOf(of([at(first), at(empty)]), known, cells);
-    if (!placed || !blank) throw new Error("no place");
-    expect(shownOf(placed, onScreen(work.strokes))).toEqual(around([ink, boxAt(first)]));
-    expect(shownOf(placed, onScreen(work.strokes, new Set(first.ids)))).toBeNull();
-    expect(shownOf(blank, onScreen(work.strokes))).toEqual(boxAt(empty));
-    expect(shownOf(blank, onScreen(work.strokes, new Set(first.ids)))).toEqual(boxAt(empty));
-  });
-
-  test("of a context of the other kind, of another page, or of strokes the page has not, is a TypeError", () => {
-    const marks = of([at(first)]);
-    const elsewhere: Cell = {
-      item: 11,
-      slot: 1,
-      box: { left: 40, top: 1260, width: 100, height: 100 },
-    };
-    const moved = cells.map((cell) =>
-      filled(cell) ? cell : { ...cell, box: { ...cell.box, top: cell.box.top + 1 } },
-    );
-    const cases: [() => unknown, RegExp][] = [
-      [() => placesOf(marks, known), /a workbook's context, and this is a sheet/],
-      [
-        () => placesOf(of([], submissionOf(work.strokes)), known, cells),
-        /a sheet's context, and this is a workbook/,
-      ],
-      [() => placesOf(marks, known, [...cells, elsewhere]), /^marks\.submission\.digest/],
-      [() => placesOf(marks, known, moved), /^marks\.submission\.digest/],
-      [
-        () =>
-          placesOf(
-            marks,
-            known.filter(({ id }) => id !== first.ids[0]),
-            cells,
-          ),
-        /^marks\.submission: the page has no stroke/,
-      ],
-      [
-        () => placesOf(of([], { ...submission, boxes: [second, first] }), known, cells),
-        /^marks\.submission\.digest/,
-      ],
-    ];
-    for (const [place, message] of cases) {
-      expect(place, String(message)).toThrow(TypeError);
-      expect(place, String(message)).toThrow(message);
-    }
   });
 });
 

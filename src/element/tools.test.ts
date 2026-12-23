@@ -474,7 +474,7 @@ test("a task from paper's bar ends in its grid's button, after a line, named by 
     told.push((event as CustomEvent<GridChange>).detail);
   });
   const grid = () => [...row.querySelectorAll("button")].at(-1);
-  // A sheet has no grid's button, nor a workbook, nor a worked example: only a task from paper.
+  // A sheet has no grid's button, nor a worked example: only a task from paper.
   expect(grid()?.hidden).toBe(true);
   element.paper = { statement: await paperCrop() };
   await settle();

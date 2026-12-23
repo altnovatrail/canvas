@@ -3,8 +3,8 @@
 # job builds the page itself, so that none waits for another; Chrome in an Android emulator
 # downloads it and opens it from the download, and Safari in the iPad Simulator opens it from the
 # runner — a page opened from a file does not run on an iPad. In each the driver goes through the
-# page's start, draws a stroke, marks it up through the page's form, saves the sheet's and the
-# workbook's samples, and sees that the page asked for nothing and broke no rule of its policy; the
+# page's start, draws a stroke, marks it up through the page's form, saves the samples of two
+# tasks, and sees that the page asked for nothing and broke no rule of its policy; the
 # saved files are then read as sample files and held to the protocol by spec's sample-check. The
 # strokes are the code's: no handwriting goes into a run. The pen, the palm and iCloud need real
 # tablets.

@@ -7,10 +7,9 @@
 // Each file must be a sample file the protocol reads (readSample), by a person, of the page's
 // version, with a task and with strokes. A folder of the release build holds an adult's
 // measurement under its set in force: an adult's, with its history, one sheet in their own hand
-// and one workbook imitating a child's. A folder of the test build, whose name ends in -test,
+// and one imitating a child's. A folder of the test build, whose name ends in -test,
 // holds a child's session under the test set: the final geometry and the code typed.
-// Each folder must hold a sheet's and a workbook's, of one code, the code of the page's one
-// opening. spec's sample-check holds the same files to the protocol after it, markup and all. The
+// Each folder must hold samples of two tasks, of one code, the code of the page's one opening. spec's sample-check holds the same files to the protocol after it, markup and all. The
 // strokes are the code's, drawn by the drivers. The code of src/ imports its modules by the names
 // of their builds, so the reader comes through Vite's loader, as scripts/page.ts takes the tasks.
 
@@ -65,24 +64,21 @@ export function problemsOf(sample: Sample, version: string, built: Built = "rele
       "not of the test set of a child's session",
     );
     want(sample.writerCode === CHILD_CODE, `not of the code typed, ${CHILD_CODE}`);
-    // A workbook's final geometry holds only the strokes in its boxes, and the drivers'
-    // stroke falls in the draft beside them: a child's workbook may hold none.
     want(
-      sample.ink.case === "geometry" &&
-        (sample.ink.value.strokes.length > 0 || sample.surface.case === "workbook"),
+      sample.ink.case === "geometry" && sample.ink.value.strokes.length > 0,
       "no strokes in its final geometry",
     );
   }
   return problems;
 }
 
-/** What is wrong with a device's samples of a build together: a sheet's and a workbook's, of one
- * code; of the release's, one in the adult's own hand and one imitating a child's. */
+/** What is wrong with a device's samples of a build together: of two tasks and of one code;
+ * of the release's, one in the adult's own hand and one imitating a child's. */
 export function problemsOfAll(samples: readonly Sample[], built: Built = "release"): string[] {
   const problems: string[] = [];
-  const surfaces = new Set(samples.map((sample) => sample.surface.case));
-  if (!surfaces.has("sheet")) problems.push("no sample of the sheet");
-  if (!surfaces.has("workbook")) problems.push("no sample of the workbook");
+  if (new Set(samples.map((sample) => sample.task?.task)).size < 2) {
+    problems.push("not of two tasks");
+  }
   if (new Set(samples.map((sample) => sample.writerCode)).size > 1) {
     problems.push("more than one writer's code");
   }

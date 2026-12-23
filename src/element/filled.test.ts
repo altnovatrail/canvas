@@ -7,8 +7,7 @@ import { probe } from "./probe.js";
 
 // What filled tells on a handwriting sheet: a task's one answer anywhere on the sheet is filled
 // by any stroke the work for checking would take, and a sheet of choices, whose options app
-// marks, of a widget's state, which the widget reports, or with no task has nothing to say. The
-// workbook's boxes are workbook.test.ts's.
+// marks, of a widget's state, which the widget reports, or with no task has nothing to say.
 
 const made: HTMLElement[] = [];
 afterEach(() => {

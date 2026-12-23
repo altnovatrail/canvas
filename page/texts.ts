@@ -8,9 +8,6 @@
 // gist in the page's language. The statements and where the file goes are the page's words, here.
 // A count stands after a label and a colon, «штрихов: 3», so that no word takes a plural form.
 
-/** The kinds of task the samples page offers: a sheet and a workbook's page. */
-export type TaskKind = "sheet" | "workbook";
-
 /** The languages of the page: the platform's languages of the interface. */
 export type PageLanguage = "en" | "ru";
 
@@ -45,8 +42,6 @@ const RU_LACKS = {
   answer: "Впишите итоговый ответ так, как он написан.",
   mirroredOne: "Зеркальную цифру отмечают, только когда итоговый ответ один и разборчив.",
   rewrittenBlank: "На пустом листе нечего отмечать как зачёркнутое.",
-  emptyNote: (box: string) => `Окошко ${box} пустое: отмечать в нём нечего.`,
-  boxValue: (box: string) => `Впишите значение окошка ${box} так, как оно написано.`,
 };
 
 /** What the start still lacks before writing: the purpose, the code, the statements. */
@@ -138,11 +133,10 @@ const RU_TEXTS = {
     "Назначение, код и заявления можно сменить только новым открытием страницы, а написанное не сохранено. Начать заново?",
   offline:
     "Страница работает без сети: всё, что ей нужно, — в этом файле. Образец сохраняется файлом на этом устройстве.",
-  /** What the picker calls a task, by its kind. */
-  taskKind: { sheet: "Лист", workbook: "Тетрадь" } satisfies Record<TaskKind, string>,
-  task: (kind: string, id: string) => `${kind}: ${id}`,
+  /** What the picker calls a task. */
+  task: (id: string) => `Лист: ${id}`,
   /** A template's instance, by its seed. */
-  instance: (kind: string, id: string, seed: string) => `${kind}: ${id}, зерно ${seed}`,
+  instance: (id: string, seed: string) => `Лист: ${id}, зерно ${seed}`,
   bank: (path: string) => `Банк ${path}`,
   /** The group of a module's tasks, which only an eval set takes. */
   module: (module: string) => `Модуль ${module}`,
@@ -154,7 +148,6 @@ const RU_TEXTS = {
   noStrokes: "На листе нет штрихов: образец пустого листа.",
   changed: "Лист изменился после разметки — разметьте его заново.",
   crop: "Так лист увидит модель:",
-  cropBox: (box: string) => `Окошко ${box}: так его увидит модель`,
   parts: "Части решения — в том порядке, в каком оно читается.",
   part: (n: number, groups: readonly string[]) => `Часть ${n}: группы ${groups.join(", ")}`,
   show: "Показать на листе",
@@ -177,20 +170,12 @@ const RU_TEXTS = {
   answer: "Итоговый ответ, как написан:",
   mirrored: "в ответе цифра написана зеркально",
   rewritten: "в ответе что-то зачёркнуто и написано заново",
-  box: (box: string) => `Окошко ${box}`,
-  empty: "пустое",
-  read: "Что в нём:",
-  readValue: "значение",
-  readIllegible: "неразборчиво",
-  readAmbiguous: "можно прочесть по-разному",
-  value: "Значение, как написано:",
   save: "Сохранить образец",
   saved: (id: string) => `Образец ${id} сохранён в загрузки.`,
   lacks: "Чтобы сохранить, осталось:",
   startLacks: "Чтобы начать, осталось:",
   leave: "Написанное не сохранено. Перейти к другой задаче?",
   frame: (part: number, of: number) => `Часть ${part} из ${of}`,
-  boxFrame: (box: string) => `Окошко ${box}`,
 };
 
 /** The words of the mode that opens a sample file: what the file says, field by field,
@@ -247,7 +232,6 @@ const RU_OPEN = {
   seed: "Зерно экземпляра",
   openView: "Дайджест открытого вида",
   sheetCrops: "Лист",
-  boxCrops: RU_TEXTS.box,
   cropHeight: (height: number) => `цифра ${height} px`,
   slot: (place: string) => `Место ${place}`,
   value: (value: string) => `«${value}»`,
@@ -334,9 +318,8 @@ const EN_TEXTS: PageWords["texts"] = {
     "The purpose, the code and the statements change only when the page is opened anew, and what is written is not saved. Start again?",
   offline:
     "The page works without the network: everything it needs is in this file. The sample is saved as a file on this device.",
-  taskKind: { sheet: "Sheet", workbook: "Workbook" },
-  task: (kind: string, id: string) => `${kind}: ${id}`,
-  instance: (kind: string, id: string, seed: string) => `${kind}: ${id}, seed ${seed}`,
+  task: (id: string) => `Sheet: ${id}`,
+  instance: (id: string, seed: string) => `Sheet: ${id}, seed ${seed}`,
   bank: (path: string) => `Bank ${path}`,
   module: (module: string) => `Module ${module}`,
   writer: "Who wrote:",
@@ -347,7 +330,6 @@ const EN_TEXTS: PageWords["texts"] = {
   noStrokes: "The sheet has no strokes: a sample of a blank sheet.",
   changed: "The sheet changed after the markup — mark it up again.",
   crop: "This is how the model will see the sheet:",
-  cropBox: (box: string) => `Box ${box}: how the model will see it`,
   parts: "The parts of the solution — in the order it is read.",
   part: (n: number, groups: readonly string[]) => `Part ${n}: groups ${groups.join(", ")}`,
   show: "Show on the sheet",
@@ -368,20 +350,12 @@ const EN_TEXTS: PageWords["texts"] = {
   answer: "The final answer, as written:",
   mirrored: "a digit of the answer is written mirrored",
   rewritten: "something in the answer is crossed out and written again",
-  box: (box: string) => `Box ${box}`,
-  empty: "empty",
-  read: "What is in it:",
-  readValue: "a value",
-  readIllegible: "illegible",
-  readAmbiguous: "can be read more than one way",
-  value: "The value, as written:",
   save: "Save the sample",
   saved: (id: string) => `Sample ${id} is saved to the downloads.`,
   lacks: "Still needed to save:",
   startLacks: "Still needed to begin:",
   leave: "What is written is not saved. Go to another task?",
   frame: (part: number, of: number) => `Part ${part} of ${of}`,
-  boxFrame: (box: string) => `Box ${box}`,
 };
 
 const EN: PageWords = {
@@ -415,8 +389,6 @@ const EN: PageWords = {
     mirroredOne:
       "A mirrored digit is marked only when there is one final answer and it is legible.",
     rewrittenBlank: "A blank sheet has nothing to mark as crossed out.",
-    emptyNote: (box: string) => `Box ${box} is empty: there is nothing in it to mark.`,
-    boxValue: (box: string) => `Write in the value of box ${box} as it is written.`,
   },
   startLacks: {
     purpose: "Choose what the sample is for.",
@@ -505,7 +477,6 @@ const EN: PageWords = {
     seed: "Seed of the instance",
     openView: "Digest of the open view",
     sheetCrops: "Sheet",
-    boxCrops: EN_TEXTS.box,
     cropHeight: (height: number) => `digit ${height} px`,
     slot: (place: string) => `Place ${place}`,
     value: (value: string) => `“${value}”`,
