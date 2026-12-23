@@ -229,10 +229,6 @@ Read 2026-10-25. The providers' pages have no date of revision:
   - "The token limit can also trigger a resize when neither side exceeds the edge limit";
 - OpenAI, [Images and vision](https://developers.openai.com/api/docs/guides/images-vision): "patch_count = ceil(width/32)×ceil(height/32)"; for `gpt-6-astra` at `high`, "up to 2,500 patches and a 65,535-pixel maximum dimension", for `gpt-5.6-sol`, `-terra` and `-luna`, "`high` fits within 2048 × 2048 pixels and 2,500 patches".
 
-### 9.8. The package's interface
-
-Read 2026-10-26: the package `@altnovatrail/canvas` had not come out — `altnovatrail/canvas` had no releases (`gh release list`), and `npm view @altnovatrail/canvas` answered "404 Not Found".
-
 ### 9.9. The sheet's own buttons
 
 Read 2026-10-26:
