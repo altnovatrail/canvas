@@ -18,8 +18,8 @@ bin := "node_modules/.bin"
 # The release of spec whose file of the legal texts, in tasks/spec-<tag>/, the samples page takes
 # its sets of texts from: the tag spec/ stands on, and LEGAL_FILE's in scripts/legal.ts, which
 # scripts/legal.test.ts holds this to. ci-licenses verifies the file.
-spec_tag := "v0.36.0"
-legal_file := "legal-3.tar.gz"
+spec_tag := "v0.37.0"
+legal_file := "legal-4.tar.gz"
 
 # The release of modules whose package of check-board, in tasks/modules-<tag>/, ci-licenses writes
 # synthetic samples of a module's eval set on: ci-licenses verifies the index, and holds the
