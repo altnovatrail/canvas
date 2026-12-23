@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.10, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.11, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // The workbook's lines, laid out on its page, stand on the template in place of the grid —
@@ -223,6 +223,7 @@ import {
   type PaperPart,
   type PartShape,
   partTapped,
+  tapTarget,
 } from "../core/widget.js";
 import {
   type Cutting,
@@ -2212,7 +2213,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.10: its ID, its statement, which the
+   * The open view of the task, of the module format 0.11: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows —, the widget of a task on a
    * widget, which the element checks and draws nothing of — `widget` hosts it —, and its
@@ -2252,7 +2253,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.10 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.11 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
    * on a workbook fill the lines' boxes with their values. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
@@ -2894,8 +2895,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * What a finished stroke taps, or `undefined` when it is a stroke: a tap is a press on the
    * tracing paper of a lesson's step that sets `tapMark`, its every point within `TAP_PX` on the
    * screen of where it came down, that lands on a part — of `tapOn` as the module format lands a
-   * tap, or, while it is undefined, one that holds the middle of no other part —, or that lies over
-   * a part of the widget and lands on none, a tap of nothing.
+   * tap, by the scale the paper has on the screen, or, while it is undefined, one that holds the
+   * middle of no other part —, or that lies over a part of the widget and lands on none, a tap of
+   * nothing.
    */
   #tapOf(stroke: Stroke): { readonly part: PaperPart | undefined } | undefined {
     if (this.#tapMark === undefined || this.#paper?.source !== "lesson") return undefined;
@@ -2904,7 +2906,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (first === undefined) return undefined;
     const parts = this.#host.parts;
     const on = this.#tapOn;
-    const part = on === undefined ? partTapped(parts, first) : landTap(parts, on, first);
+    const target = tapTarget(this.#pxOf("tracing"));
+    const part = on === undefined ? partTapped(parts, first) : landTap(parts, on, first, target);
     if (part !== undefined) return { part };
     return onAnyPart(parts, first) ? { part: undefined } : undefined;
   }
@@ -2914,10 +2917,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * where it came down.
    */
   #tapped(stroke: Stroke, layer: "tracing" | undefined): boolean {
-    const screen = this.#view();
+    const px = this.#pxOf(layer);
     const [first] = stroke.points;
-    if (screen === undefined || first === undefined) return false;
-    const reach = TAP_PX / (screen.k * this.#layerScale(layer));
+    if (px === 0 || first === undefined) return false;
+    const reach = TAP_PX / px;
     return stroke.points.every(({ x, y }) => Math.hypot(x - first.x, y - first.y) <= reach);
   }
 
@@ -3196,7 +3199,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.10", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.11", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
    * and the lines are in the element's own `lang`. The rest of it the element passes over, but for
@@ -4247,6 +4250,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** How large a unit of a layer is on the sheet: the tracing paper's scale, or 1. */
   #layerScale(layer: "tracing" | undefined): number {
     return layer === "tracing" && this.#tracing !== undefined ? scaleIn(this.#tracing) : 1;
+  }
+
+  /** How many CSS pixels a unit of a layer takes on the screen, or 0 while the sheet has no view. */
+  #pxOf(layer: "tracing" | undefined): number {
+    return (this.#view()?.k ?? 0) * this.#layerScale(layer);
   }
 
   /** Select's shape from the points its pointer went through: the lasso, or the rectangle. */

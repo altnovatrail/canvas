@@ -11,7 +11,7 @@ import {
   asWorkbook,
   type Json,
   PACKAGE as MODULE_PACKAGE,
-  movedToTen,
+  movedToEleven,
   repackaged,
   TAG,
   taskIn,
@@ -184,17 +184,17 @@ test("a module's workbook page is drawn as a page, and its digest is the one its
   expect(moduleDigests(pages, ["album"]).lines).toEqual([`album\t${sample.task?.openViewDigest}`]);
 });
 
-test("a package of module format 0.10 is drawn as before, its memo passed over and its task on a widget drawn none of", {
+test("a package of module format 0.11 is drawn as before, its memo passed over and its task on a widget drawn none of", {
   timeout: budget(661),
 }, () => {
-  const ten = packageOf(movedToTen());
+  const eleven = packageOf(movedToEleven());
   const folder = temporary("eval");
-  writeModuleSamples(ten, TAG, folder, ["album:701"]);
+  writeModuleSamples(eleven, TAG, folder, ["album:701"]);
   const sample = readSample(readFileSync(join(folder, "synthetic-701.json"), "utf8"));
   const [line] = moduleDigests(PACKAGE, ["album"]).lines;
   expect(`album\t${sample.task?.openViewDigest}`).toBe(line);
-  expect(moduleDigests(ten, ["album"]).lines).toEqual([line]);
-  expect(() => writeModuleSamples(ten, TAG, folder, ["on-a-widget:702"])).toThrow(
+  expect(moduleDigests(eleven, ["album"]).lines).toEqual([line]);
+  expect(() => writeModuleSamples(eleven, TAG, folder, ["on-a-widget:702"])).toThrow(
     "a task on a widget",
   );
 });

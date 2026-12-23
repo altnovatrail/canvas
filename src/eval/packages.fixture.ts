@@ -49,14 +49,14 @@ export function repackaged(change: (view: Json) => void, module?: string): [stri
   return [canonicalText(inventory), server];
 }
 
-/** The texts of inventory.json and server.json of the package moved to module format 0.10, as
- * module-kit of 0.10 would build it: its inventory and manifest name 0.10, and its canonical view
+/** The texts of inventory.json and server.json of the package moved to module format 0.11, as
+ * module-kit of 0.11 would build it: its inventory and manifest name 0.11, and its canonical view
  * gains a memo, a task on a widget beside the sheets, which the generator draws none of, and a
  * translation into Russian, which the samples pass over: they are drawn in the explanation
  * language. */
-export function movedToTen(): [string, string] {
+export function movedToEleven(): [string, string] {
   const [inventory, server] = repackaged((view) => {
-    (view.manifest as Json).module_format_version = "0.10";
+    (view.manifest as Json).module_format_version = "0.11";
     ((view.manifest as Json).languages as Json).translations = ["ru"];
     view.memo = { parts: [{ text: "Count the posts, not the gaps." }] };
     view.translations = {
@@ -89,5 +89,5 @@ export function movedToTen(): [string, string] {
       ],
     };
   });
-  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.10" }), server];
+  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.11" }), server];
 }

@@ -30,6 +30,7 @@ import {
   TAP_TARGET,
   takesLearnerMoves,
   takesTextLanguage,
+  tapTarget,
   viewable,
   type WidgetPart,
   WidgetSession,
@@ -574,13 +575,13 @@ describe("a tap on the parts", () => {
     const clue = part("clue", 300, 0, 100, 100);
     const parts = [group, a, b, ring, clue];
     // The step names the cards: a tap on a card lands on it, one between them on none.
-    expect(landTap(parts, ["A", "B"], { x: 50, y: 50 })?.id).toBe("A");
-    expect(landTap(parts, ["A", "B"], { x: 110, y: 50 })).toBeUndefined();
+    expect(landTap(parts, ["A", "B"], { x: 50, y: 50 }, TAP_TARGET)?.id).toBe("A");
+    expect(landTap(parts, ["A", "B"], { x: 110, y: 50 }, TAP_TARGET)).toBeUndefined();
     // The step names the group alone: a tap on a card lands on the group.
-    expect(landTap(parts, ["cards"], { x: 50, y: 50 })?.id).toBe("cards");
+    expect(landTap(parts, ["cards"], { x: 50, y: 50 }, TAP_TARGET)?.id).toBe("cards");
     // A part shown as a clue, not named, takes none; nor does a part named that the widget lacks.
-    expect(landTap(parts, ["A"], { x: 350, y: 50 })).toBeUndefined();
-    expect(landTap(parts, ["gone"], { x: 50, y: 50 })).toBeUndefined();
+    expect(landTap(parts, ["A"], { x: 350, y: 50 }, TAP_TARGET)).toBeUndefined();
+    expect(landTap(parts, ["gone"], { x: 50, y: 50 }, TAP_TARGET)).toBeUndefined();
     // A point over the widget that lands on none is still over a part: a tap of nothing.
     expect(onAnyPart(parts, { x: 110, y: 50 })).toBe(true);
     expect(onAnyPart(parts, { x: 500, y: 50 })).toBe(false);
@@ -589,14 +590,20 @@ describe("a tap on the parts", () => {
   test("a part smaller than a fingertip takes a tap within 24 by 24 about its middle", () => {
     const dot = part("dot", 100, 100, 6, 6);
     expect(TAP_TARGET).toBe(24);
-    expect(landTap([dot], ["dot"], { x: 103 + 11.9, y: 103 })?.id).toBe("dot");
-    expect(landTap([dot], ["dot"], { x: 103 + 12.1, y: 103 })).toBeUndefined();
+    expect([0.4, 0.5, 1, 2].map(tapTarget)).toEqual([60, 48, 24, 24]);
+    expect(landTap([dot], ["dot"], { x: 103 + 11.9, y: 103 }, TAP_TARGET)?.id).toBe("dot");
+    expect(landTap([dot], ["dot"], { x: 103 + 12.1, y: 103 }, TAP_TARGET)).toBeUndefined();
     // Of two parts whose targets hold the point, the nearer middle; as near, the first named.
     const left = part("left", 0, 0, 10, 10);
     const right = part("right", 20, 0, 10, 10);
-    expect(landTap([left, right], ["left", "right"], { x: 14, y: 5 })?.id).toBe("left");
-    expect(landTap([left, right], ["left", "right"], { x: 15, y: 5 })?.id).toBe("left");
-    expect(landTap([left, right], ["right", "left"], { x: 15, y: 5 })?.id).toBe("right");
+    expect(landTap([left, right], ["left", "right"], { x: 14, y: 5 }, TAP_TARGET)?.id).toBe("left");
+    expect(landTap([left, right], ["left", "right"], { x: 15, y: 5 }, TAP_TARGET)?.id).toBe("left");
+    expect(landTap([left, right], ["right", "left"], { x: 15, y: 5 }, TAP_TARGET)?.id).toBe(
+      "right",
+    );
+    // On a paper at half its size the target is 48 units, 24 px of the screen.
+    expect(landTap([dot], ["dot"], { x: 103 + 23.9, y: 103 }, tapTarget(0.5))?.id).toBe("dot");
+    expect(landTap([dot], ["dot"], { x: 103 + 24.1, y: 103 }, tapTarget(0.5))).toBeUndefined();
   });
 });
 
@@ -732,11 +739,11 @@ describe("a mark on a part's outline", () => {
     const parts = Object.values(CUBES);
     const ids = parts.map(({ id }) => id);
     // Within back-2-2's box, on the top of back-1-2: back-1-2 takes it.
-    expect(landTap(parts, ids, { x: 92, y: 12 })?.id).toBe("back-1-2");
-    expect(landTap(parts, ids, { x: 110, y: 30 })?.id).toBe("back-2-2");
+    expect(landTap(parts, ids, { x: 92, y: 12 }, TAP_TARGET)?.id).toBe("back-1-2");
+    expect(landTap(parts, ids, { x: 110, y: 30 }, TAP_TARGET)?.id).toBe("back-2-2");
     // The sliver back-2-1, 13 wide: a press 5 units left of it still lands on it.
-    expect(landTap(parts, ids, { x: 170, y: 54 })?.id).toBe("back-2-1");
-    expect(landTap(parts, ids, { x: 162, y: 54 })).toBeUndefined();
+    expect(landTap(parts, ids, { x: 170, y: 54 }, TAP_TARGET)?.id).toBe("back-2-1");
+    expect(landTap(parts, ids, { x: 162, y: 54 }, TAP_TARGET)).toBeUndefined();
   });
 });
 
@@ -859,7 +866,8 @@ describe("spec's vectors of taps", () => {
   test.each(names)("%s, and the same with a target 1 percent larger or smaller", (name) => {
     const vector = JSON.parse(readFileSync(join(TAPS, name), "utf8")) as TapVector;
     const parts = partsOf(vector);
-    for (const target of [TAP_TARGET, TAP_TARGET * 1.01, TAP_TARGET * 0.99]) {
+    const side = tapTarget(vector.scale ?? 1);
+    for (const target of [side, side * 1.01, side * 0.99]) {
       for (const { at, lands } of vector.taps) {
         const point = { x: at[0] as number, y: at[1] as number };
         expect(landTap(parts, vector.tap_on, point, target)?.id, `${at} at ${target}`).toBe(lands);

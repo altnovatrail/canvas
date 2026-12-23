@@ -525,10 +525,12 @@ describe("the taps of 0.8 on a row of beads", () => {
       return { x: 180 + (x + w / 2) * unit, y: 60 + 200 + (top + 15) * unit };
     };
     const pen = hand(made.canvas, made.view, { pointerType: "pen" });
-    const tap = (id: string) => {
+    /** A tap on a part's middle, or so many CSS pixels of the screen to the left of it. */
+    const tap = (id: string, left = 0) => {
       const { x, y } = middle(id);
-      pen.down(x, y);
-      pen.up(x, y);
+      const at = x - left / made.view().k;
+      pen.down(at, y);
+      pen.up(at, y);
     };
     return { ...made, tap };
   }
@@ -553,6 +555,21 @@ describe("the taps of 0.8 on a row of beads", () => {
     expect(() => {
       element.tapMark = "cross" as never;
     }).toThrow(TypeError);
+  });
+
+  test("on a paper drawn small a narrow gap takes a tap within 24 pixels of the screen, not of the paper", async () => {
+    const { element, view, tap } = await row();
+    // The paper lies at its own scale, so 24 of its units are fewer pixels than a fingertip takes.
+    expect(view().k * 24).toBeLessThan(18);
+    element.tapMark = "bar";
+    element.tapOn = ["g12", "g23"];
+    // Over the bead beside the gap, which the step does not name.
+    tap("g12", 14);
+    expect(element.history).toEqual([]);
+    tap("g12", 10);
+    expect(element.history).toEqual([
+      { kind: "mark", t: expect.any(Number), place: "g12", mark: "bar", on: true },
+    ]);
   });
 
   test("a single choice moves its one ring at each tap, two events in one change, and is judged at the tap", async () => {

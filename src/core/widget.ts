@@ -555,8 +555,18 @@ export function partTapped(parts: readonly PaperPart[], at: WidgetPoint): PaperP
   return found;
 }
 
-/** The least width and height of a part's target for a tap, in the paper's units: a fingertip's. */
+/**
+ * The least width and height of a part's target for a tap, in the paper's units and in CSS pixels
+ * of the screen: a fingertip's.
+ */
 export const TAP_TARGET = 24;
+
+/**
+ * The least side of a part's target, in the paper's units, where a unit of the paper takes `scale`
+ * CSS pixels on the screen: `TAP_TARGET` units or as many pixels, whichever is larger, so that on a
+ * phone, whose paper is small, a target is a fingertip's still.
+ */
+export const tapTarget = (scale: number): number => Math.max(TAP_TARGET, TAP_TARGET / scale);
 
 /** Twice the signed area of a polygon, and the sums its centroid divides. */
 function moments(polygon: readonly WidgetPoint[]): { area: number; x: number; y: number } {
@@ -767,13 +777,14 @@ function targetHolds(part: PaperPart, point: WidgetPoint, target: number): boole
  * the module format lands a tap: of the parts whose target holds the point, the one whose middle
  * lies nearest, of those as near the one of the smallest box, so that a thing in the middle of its
  * basket takes the tap, and of those the first in `on`; or none. A part named that the widget does
- * not report takes none. By + − × ÷ and comparisons alone, so every engine lands alike.
+ * not report takes none. `target` is the least side of a target, `tapTarget` of the paper's scale on
+ * the screen. By + − × ÷ and comparisons alone, so every engine lands alike.
  */
 export function landTap(
   parts: readonly PaperPart[],
   on: readonly string[],
   at: WidgetPoint,
-  target = TAP_TARGET,
+  target: number,
 ): PaperPart | undefined {
   const byId = new Map(parts.map((part) => [part.id, part]));
   let best: PaperPart | undefined;
