@@ -2,7 +2,7 @@
 
 > Status: the points of the component's card are decided and built, and how is below, under «How it is built». `canvas` builds no text canvas, so input on one, under «Input on the text canvas — as typed», is not decided. What else is open is rows of [run/DEBT.md](../run/DEBT.md).
 >
-> What the component does, what it does not do and what is still to decide about it. This is the detail of its card, the one in spec's `docs/architecture.md` whose heading names `canvas`. The card stays the summary: if the detail changes what it says, the card is edited in `spec`, by a row «В реестр spec» of [run/QUESTIONS.md](../run/QUESTIONS.md).
+> What the component does, what it does not do and what is still to decide about it. This is the detail of its card, the one in spec's `docs/architecture.md` whose heading names `canvas`. The card stays the summary: if the detail changes what it says, the card is edited in `spec`, by a row «For spec's registers» of [run/QUESTIONS.md](../run/QUESTIONS.md).
 >
 > Why it was decided so and not otherwise is in [decisions.md](decisions.md); the work plan is in [RUN.md](../RUN.md). The concepts are the glossary of spec's `docs/concepts.md`; `spec`'s documents are in `spec/docs/`.
 
@@ -48,7 +48,7 @@
 
 ## 2. To decide when detailed
 
-The points of the card's "To decide when detailed", in spec's `docs/architecture.md`, and those the work found beyond it — a subsection for each. A decided point says what was decided and names in «» the subsection of «How it is built» that builds it; why it was decided so, and what was rejected, is in [decisions.md](decisions.md). A point not decided keeps its options and recommendation here, what stays open of a decided one is a row of [run/DEBT.md](../run/DEBT.md), and a question beyond this repository goes into [run/QUESTIONS.md](../run/QUESTIONS.md) as a row «В реестр spec».
+The points of the card's "To decide when detailed", in spec's `docs/architecture.md`, and those the work found beyond it — a subsection for each. A decided point says what was decided and names in «» the subsection of «How it is built» that builds it; why it was decided so, and what was rejected, is in [decisions.md](decisions.md). A point not decided keeps its options and recommendation here, what stays open of a decided one is a row of [run/DEBT.md](../run/DEBT.md), and a question beyond this repository goes into [run/QUESTIONS.md](../run/QUESTIONS.md) as a row «For spec's registers».
 
 ### 2.1. The drawing engine
 
@@ -641,7 +641,7 @@ The standard of UI packages, which spec sets, is WCAG 2.2 level AA and, beyond i
 - VoiceOver and TalkBack on a sheet and an example: on tablets, the debt Д7;
 - WebKit's and Firefox's accessibility trees: the tests read Chromium's alone, through the DevTools protocol, and in the other two only the DOM and axe («The tests»).
 
-**A new nonconformance** that a task or a review finds goes here — with the criterion, what stands instead and the term — and as a row «в реестр spec» for `app`'s page. One that goes away leaves here the same way.
+**A new nonconformance** that a task or a review finds goes here — with the criterion, what stands instead and the term — and as a row «For spec's registers» for `app`'s page. One that goes away leaves here the same way.
 
 ### 3.14. Publication and release
 
@@ -743,7 +743,7 @@ Time is milliseconds from the first event of the sample, without a date, and coo
 
 **The writer code** is random, the page makes it, and it is linked to no one. The lines of one sheet are linked by their writer, and by the code `tutor`'s runner takes into account the link between the sheets of one writer. For a child, the adult writes the code down beside the consent, and by the code the samples are withdrawn and deleted when their period ends. The page does not remember the code: a person enters their code themselves.
 
-**The shared rules.** The rule of the groups and the rules of the crop are one for the device and the runner. Samples without a history carry the groups the device built, and the runner does not recompute them. Their test vectors are `spec`'s: files of `vectors/eval/v1/` of the npm package `@altnovatrail/contracts`, as messages of the protocol — the writing history to the groups, the geometry with groups to the stroke bundles and the crop's numbers, and a model's box to the strokes it takes. They hold no PNG pixels: two implementations may differ by a gray level. `canvas`'s tests check its code against them, and the rule changes only in `spec` — `canvas` brings an edit as a row «в реестр spec» of `run/QUESTIONS.md`.
+**The shared rules.** The rule of the groups and the rules of the crop are one for the device and the runner. Samples without a history carry the groups the device built, and the runner does not recompute them. Their test vectors are `spec`'s: files of `vectors/eval/v1/` of the npm package `@altnovatrail/contracts`, as messages of the protocol — the writing history to the groups, the geometry with groups to the stroke bundles and the crop's numbers, and a model's box to the strokes it takes. They hold no PNG pixels: two implementations may differ by a gray level. `canvas`'s tests check its code against them, and the rule changes only in `spec` — `canvas` brings an edit as a row «For spec's registers» of `run/QUESTIONS.md`.
 
 **The crops** are drawn by `canvas` at saving — by the same DOM-free code as the crop for checking, at every digit height the protocol names. The working one is the module's digit height: at it `app` sends the crop. `tutor`'s runner compares the heights on one render. The states — after a line and a pause within a line — are drawn by the runner, from the writing history, by the same rules. So only measurement samples from adults have them.
 

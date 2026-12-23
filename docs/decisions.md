@@ -43,7 +43,7 @@
 ## The container
 
 **R03. The devcontainer is the one `spec`'s recipe builds for `canvas` at the submodule's tag, taken whole; canvas's own in it are its names and the versions raised ahead of the template.**
-- `.devcontainer/` is written by `just new-repo-draft canvas typescript 3.2 <tag>` in a temporary clone of `spec`, not edited by hand. What stays of canvas's own over a move are the names of the container and of the network and the base image Dependabot raises; what `just -f spec/justfile devcontainer-outdated` names — the extensions of VS Code and Claude Code — is raised after it. A raise of Playwright ahead of the template waits for `spec` as a row «в реестр spec» (В89).
+- `.devcontainer/` is written by `just new-repo-draft canvas typescript 3.2 <tag>` in a temporary clone of `spec`, not edited by hand. What stays of canvas's own over a move are the names of the container and of the network and the base image Dependabot raises; what `just -f spec/justfile devcontainer-outdated` names — the extensions of VS Code and Claude Code — is raised after it. A raise of Playwright ahead of the template waits for `spec` as a row «For spec's registers» (В89).
 - An archive the Dockerfile downloads is checked against its sha256 — an `ARG` for each architecture beside the version — before it is unpacked.
 - Claude Code is installed without the packages' scripts, and its `install.cjs` is run by name: without it `claude` is a stub that says the native binary is not installed.
 
@@ -337,7 +337,7 @@ How it is built — the sample file in [architecture.md](architecture.md).
 
 — *Revisit:*
 - if `spec`'s rule of checking adds the history, the states or the group boxes (Т-31) to the check: eval-set samples are then recorded anew, they cannot be supplemented;
-- when the eval protocol changes `Sample`: the file follows it, and `canvas` proposes its own change as a row «в реестр spec»;
+- when the eval protocol changes `Sample`: the file follows it, and `canvas` proposes its own change as a row «For spec's registers»;
 - the groups — by the measurement's findings: eval-set samples keep the groups of their own version of `canvas`.
 
 — *Consequence:*
@@ -362,7 +362,7 @@ How it is built — the sample file in [architecture.md](architecture.md).
 - deciding the protocol or the withdrawal here;
 - an element that asks the index itself: the canvas would have a network of its own and data of its own.
 
-— *Consequence:* `src/core/widget.ts`, `src/element/widget.ts`; `scripts/modules.ts` and `page/texts.ts`; `run/QUESTIONS.md`, whose rows «в реестр spec» carry such a question out; [architecture.md](architecture.md) — the widget host, publication and release.
+— *Consequence:* `src/core/widget.ts`, `src/element/widget.ts`; `scripts/modules.ts` and `page/texts.ts`; `run/QUESTIONS.md`, whose rows «For spec's registers» carry such a question out; [architecture.md](architecture.md) — the widget host, publication and release.
 
 ## The samples page and its purposes
 
@@ -510,7 +510,7 @@ The design — [architecture.md](architecture.md).
 - **Integrity** — by the rules: the image is pinned by tag and digest, as the hard rule of exact versions asks, and Playwright publishes no sums of its downloads, as `.github`'s TypeScript wrapper records for its browser.
 - **How it is raised.**
   - The image's tag is the version of the package `playwright` in the lock file, and each revision is the one `browsers.json` of that version names. Otherwise Playwright finds no browser, and `ci-test` fails: "Executable doesn't exist at /ms-playwright/chromium_headless_shell-<revision>/…"; a missing WebKit or Firefox fails `ci-engines` too, though the Dockerfile's comment names `ci-test` alone.
-  - Dependabot reads only the `FROM` lines in the Dockerfile, and the image stands in `COPY --from`. So the tag, the digest and the three revisions are raised by hand, together. `spec` raises them in the template, and `canvas` gets them by its move to the tag; if a new `playwright` is needed sooner, all are raised here first, in the Dependabot pull request that raises the package, and a row «в реестр spec» asks the template for the same: so stands the version now (В89).
+  - Dependabot reads only the `FROM` lines in the Dockerfile, and the image stands in `COPY --from`. So the tag, the digest and the three revisions are raised by hand, together. `spec` raises them in the template, and `canvas` gets them by its move to the tag; if a new `playwright` is needed sooner, all are raised here first, in the Dependabot pull request that raises the package, and a row «For spec's registers» asks the template for the same: so stands the version now (В89).
   - The same edit raises the snapshot. It is also raised if the build fails after a new digest of the base image.
 - **The browsers' terms.**
   - `ABOUT` in the folder of Chrome Headless Shell: "Google Chrome … Copyright 2026 Google LLC. All rights reserved … See the Terms of Service at chrome://terms". At revision 1248 the binary called itself "Google Chrome for Testing 156.0.8078.4" (measurements 4.2).
@@ -584,7 +584,7 @@ The design — [architecture.md](architecture.md).
 
 ## The questions to `spec`
 
-**R16. A row «в реестр spec» leaves the table of questions once `spec` has recorded the answer: the documents of `canvas` then say what was decided, in their own words, and nothing here waits on the row's number.**
+**R16. A row «For spec's registers» leaves the table of questions once `spec` has recorded the answer: the documents of `canvas` then say what was decided, in their own words, and nothing here waits on the row's number.**
 - The answer comes to `canvas` with a tag of `spec`, and the move to the tag deletes the row. Its number is not given again.
 - What the answer changes goes where it holds: into the entry of this log it settles, into [architecture.md](architecture.md), into the code. A task that waited for it is no longer blocked.
 - An answer that settles only what `canvas` had already decided changes no entry here.
@@ -942,7 +942,7 @@ The design — [architecture.md](architecture.md).
   - a drawing holds together while its neighboring parts are written without a pause for thought;
   - a tutor's mark with a group label holds on to the strokes of its group's row of the table of its submission;
   - the clock after an assigned history runs from its last event plus 2001 ms, so the first stroke of a new session is no neighbor of the strokes of the past one. `exportWork()` takes the groups from `groupsOf`.
-- **The eval protocol** holds this rule as it is written here, and assigns an erased stroke to the groups of the visible strokes that would have been its neighbors: without visible neighbors — to none, with neighbors in two groups — to both. Its test vectors are `vectors/eval/v1/groups.json` of the package `@altnovatrail/contracts`. The rule changes only in `spec`, and `canvas` brings a change as a row «в реестр spec».
+- **The eval protocol** holds this rule as it is written here, and assigns an erased stroke to the groups of the visible strokes that would have been its neighbors: without visible neighbors — to none, with neighbors in two groups — to both. Its test vectors are `vectors/eval/v1/groups.json` of the package `@altnovatrail/contracts`. The rule changes only in `spec`, and `canvas` brings a change as a row «For spec's registers».
 - **Code** — `groups.ts` in the DOM-free part, with tests in Node:
   - the rule `GROUP_RULE`;
   - the groups `groupsOf`;
@@ -986,7 +986,7 @@ The design — [architecture.md](architecture.md).
 - `src/element/` — the clock after an assigned history and `exportWork()`;
 - `demo/` — the groups under the sheet and the rule's fields;
 - [architecture.md](architecture.md) — the work on the sheet and its history, the sheet's logical coordinates;
-- a change of the rule is a row «в реестр spec», `run/QUESTIONS.md`: it changes only in the eval protocol.
+- a change of the rule is a row «For spec's registers», `run/QUESTIONS.md`: it changes only in the eval protocol.
 
 **R25. The crop for checking is by stroke bundles: the scale is such that the lower median of the bundles' heights, but no higher than 100 units, becomes the digit height D. The crop fits into Claude's standard level — no longer than 1568 px and no more than 1568 tokens —, and a side smaller than 200 px gets a wider margin. The line of a stroke with no style is D / 12, of one with a style its width at the crop's scale, and the group boxes are by the ink, outward. The crop's numbers are computed in integers, and the raster and the PNG are code of its own, the same in any JavaScript engine.**
 - **The input:**
@@ -1231,7 +1231,7 @@ The design — [architecture.md](architecture.md).
 - **the exact time of a record and growing IDs**: several touches at once would break them;
 - **a digit height for each task**, in the task's own field: it is the module canvas's setting;
 - **`core` with the rules**: the eval protocol holds them; **`core` with `SHEET` only**: a consumer without the DOM could not read the history;
-- **`core`'s own copies of the data types, with a check for identity**: the declarations would stay without the DOM, but the seam would again rest on copies, which the task's types from `spec` left behind; **a row «в реестр spec» about a DOM-free subpath at once**: a question to `spec` with no consumer;
+- **`core`'s own copies of the data types, with a check for identity**: the declarations would stay without the DOM, but the seam would again rest on copies, which the task's types from `spec` left behind; **a row «For spec's registers» about a DOM-free subpath at once**: a question to `spec` with no consumer;
 - **SHA-256**: in the browser it is asynchronous; **one CRC-32**: it alone would be enough, and Adler-32 is a second sum for free, from the same PNG code;
 - **an event on an assignment of `history`**: the assignment is the consumer's own action.
 
@@ -1239,7 +1239,7 @@ The design — [architecture.md](architecture.md).
 - the composition of the event and of the context, with `spec`'s contract of the element and the eval protocol;
 - the check of the history, if other code starts to give one: the stack rules are then a format;
 - the warning about the beginning of a history, if a consumer rolls the sheet back that way on purpose;
-- the data types of `core`, when a consumer of it without the DOM and without `skipLibCheck` appears: then a row «в реестр spec» about a subpath of `@altnovatrail/spec/canvas` with data types without the DOM.
+- the data types of `core`, when a consumer of it without the DOM and without `skipLibCheck` appears: then a row «For spec's registers» about a subpath of `@altnovatrail/spec/canvas` with data types without the DOM.
 
 — *Consequence:*
 - `src/core/` — the check and comparison of the history, the restoring of the work, the digest, the work for checking, the clock, the recorder, and the exports of `index.ts` with `entry.check.ts`;
@@ -1732,14 +1732,14 @@ The design — [architecture.md](architecture.md).
 
 — *Rejected:* the commands in the contract — an obligation to a consumer that does not call them; `media` as a type of the package's own — `app` would hold a copy that could part from it.
 
-— *Revisit:* when `app` calls one of the commands: it then goes into the contract, by a row «в реестр spec».
+— *Revisit:* when `app` calls one of the commands: it then goes into the contract, by a row «For spec's registers».
 
 — *Consequence:* `src/element/index.ts`, `src/element/pictures.ts`, `src/element/interface.check.ts`, `src/element/consumer.test.ts`; [architecture.md](architecture.md) — docking with the app: the methods, the events and the types.
 
 ## The icons of the element's buttons
 
 **R46. Each button of the element shows an icon of the set Material Symbols, style Rounded, by `spec`'s table of which icon each button's value shows. The script `scripts/icons.ts` writes them into the module `src/element/icons.ts` from the set's package `@iconify-json/material-symbols`, with `@iconify/utils` — both in `devDependencies` —, and writes `NOTICE`, which goes into the package's archive; `ci-lint` fails if either is not what the script writes. An icon is an SVG with no name for a screen reader, in the colour of its button's text; the icon of the tool in use, of the task shown and of a paper made opaque is filled, and those of «Отменить», «Повторить», «Дальше» and a hidden «Показ» are mirrored right to left.**
-- **The values** are `TABLE` of `scripts/icons.ts`, by their buttons' keys: which icon a value shows, whether it has a fill and whether it is mirrored. A button whose icon tells a state shows another value: the grid's button the grid it shows, Select its shape, the lasso or the rectangle, «Показ» an arrow down while the demo is shown and along the row while it is hidden — the state is still told by `aria-expanded`. A value without a fill takes the outline in both states. A button that `canvas` brings in and `spec`'s table lacks gets its icon by a row «в реестр spec», and stands in `TABLE` meanwhile.
+- **The values** are `TABLE` of `scripts/icons.ts`, by their buttons' keys: which icon a value shows, whether it has a fill and whether it is mirrored. A button whose icon tells a state shows another value: the grid's button the grid it shows, Select its shape, the lasso or the rectangle, «Показ» an arrow down while the demo is shown and along the row while it is hidden — the state is still told by `aria-expanded`. A value without a fill takes the outline in both states. A button that `canvas` brings in and `spec`'s table lacks gets its icon by a row «For spec's registers», and stands in `TABLE` meanwhile.
 - **How an icon gets into the build:**
   - the script takes from the set the outline `<base>-outline-rounded`, and, where there is a fill, `<base>-rounded` too. A name the set does not have, or an icon made of anything but filled `path` contours, stops it. For the line icons, such as «Отменить», the outline in the set is an alias of the fill, as `spec`'s decision on the icons says;
   - the module is data: each icon its name, `viewBox` and contours `d`, and each value of `ROW` its two icons and its mirroring. The element builds the SVG through `createElementNS`, without `innerHTML`, so a page's Trusted Types policy does not touch it, and the SVG has its own size of one letter, should the element's style not come. The script formats the module by the Biome `ci-lint` checks with, run by this Node from `node_modules`, not from `PATH`, and its header names the set, its version and its license. `.sonarcloud.properties` excludes the module from the search for duplicates, `sonar.cpd.exclusions`: SonarCloud reads records of one shape as copies of each other, past its threshold of 3 % of the new lines;
@@ -1814,7 +1814,7 @@ How it is built: [architecture.md](architecture.md), the sample file.
 - **thinning without inserting points** — the sparse places of a fast stroke would stay sparse.
 
 — *Revisit:*
-- when a measurement finds that the snapping on the device should count otherwise — the share by the length of the stroke is then proposed by a row «в реестр spec» of its own, as the eval protocol says;
+- when a measurement finds that the snapping on the device should count otherwise — the share by the length of the stroke is then proposed by a row «For spec's registers» of its own, as the eval protocol says;
 - if the size of the eval set's files becomes a concern of `modules` — the step and the form of the record: a sheet's geometry takes about half a megabyte.
 
 — *Consequence:*
@@ -2442,7 +2442,7 @@ How it is built — docking with the app, what the app does, in [architecture.md
 - **Declared by `app`, not by `canvas`:** an answer in handwriting — 2.1.1, 2.5.1 and 2.5.7, until a second way of answering (О-25); a task from paper solved in handwriting — 2.1.1, with no term; submission on Check — 3.3.4, `app`'s button, since `exportWork()` submits nothing.
 - **Limits, not nonconformances:** the handwriting of the samples page is the sample itself, the exception of 2.1.1 for a path, and the page is no screen of `app` (sources 9.20).
 - **Not checked:** the keyboard in the region in Safari; VoiceOver and TalkBack, Д7; the accessibility trees of WebKit and Firefox, which the tests read only through the DOM and axe.
-- **A new nonconformance** that a task or a review finds goes into [architecture.md](architecture.md), on accessibility, and into a row «в реестр spec» for `app`'s page, and one that is gone leaves both the same way.
+- **A new nonconformance** that a task or a review finds goes into [architecture.md](architecture.md), on accessibility, and into a row «For spec's registers» for `app`'s page, and one that is gone leaves both the same way.
 
 — *Why:*
 - `spec`'s standard of UI packages bids a package declare by itself, and `app` gather what is declared;
