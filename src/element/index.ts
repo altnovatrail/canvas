@@ -3106,6 +3106,25 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
+   * The page's zoom, one for every sheet of the page: 1 is the fit, from 0.5 to 2, as Zoom in, Zoom
+   * out and a pinch set it; the point of the sheet in the middle of what is in sight stays where it
+   * was. The consumer sets one for as long as something of its own lies over a part of the sheet,
+   * and gives the learner's back after it, unless it reads another here than it set: the learner has
+   * zoomed since. Nothing moves under a pointer that writes or erases: a zoom given then is not
+   * taken, and reading tells. A number past the bounds is kept within them; no number is a TypeError.
+   */
+  get zoom(): number {
+    return PAGE_ZOOM.value;
+  }
+
+  set zoom(value: number) {
+    if (typeof value !== "number" || Number.isNaN(value)) {
+      throw new TypeError(`<${TAG}> takes a zoom that is a number`);
+    }
+    if (!PEN_MODE.writing) PAGE_ZOOM.set(value);
+  }
+
+  /**
    * The reading of the task from paper's statement in clean print: `undefined` offers no
    * "Recognise"; `"ready"` offers it, and its press sends a `tracingread`; `"busy"` waits; `"done"`
    * holds the statements, which take the crop's place for the learner who asked, till "Original".
@@ -3396,7 +3415,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * The element's `lang` came, changed or went: its buttons are labelled in it, or in English for a language their labels are not in, and for none. Or
    * `tools-hidden` did: while the element has it, the bar is out of sight and of the accessibility
-   * tree, as `app` hides it on a phone under its tutor's sheet. An attribute the
+   * tree, as `app` hides it under its tutor's window from below. An attribute the
    * element had before it was defined comes here just after the constructor, which reads no
    * attribute. Or `unstyled` did: while the element has it, a stroke takes no style, 3 units wide
    * in the theme's ink, no popover opens, and the eraser takes whole strokes as near as it
@@ -5927,8 +5946,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   } {
     const { shown } = screen;
     const page = document.documentElement;
-    const tools = this.#tools.rail.hidden ? undefined : this.#tools.element.getBoundingClientRect();
-    const bar = tools === undefined || tools.width === 0 ? 0 : tools.right;
+    // The bar's room is kept while `tools-hidden` has it out of sight: it comes back over the paper.
+    const { rail, element } = this.#tools;
+    const { hidden } = rail;
+    rail.hidden = false;
+    const tools = element.getBoundingClientRect();
+    rail.hidden = hidden;
+    const bar = tools.width === 0 ? 0 : tools.right;
     return {
       left: Math.max(shown.left, 0, bar) + START_GAP,
       right: Math.min(shown.right, page.clientWidth) - START_GAP,

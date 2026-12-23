@@ -253,3 +253,33 @@ test("two fingers drawn apart on a sheet zoom nothing while a pen writes on anot
   for (const id of [1, 2]) send("pointerup", id, 100);
   await settle();
 });
+
+test("the consumer reads the zoom and sets one within its bounds, which the learner's press goes on from, and none while a stroke is written", async () => {
+  const { element, canvas, view } = await placed(made, 400, 300);
+  expect(element.zoom).toBe(1);
+  element.zoom = 0.86;
+  await settle();
+  expect(view().k).toBeCloseTo(0.4 * 0.86, 4);
+  buttonOf(element, "Zoom in").click();
+  expect(element.zoom).toBe(1);
+  element.zoom = 9;
+  expect(element.zoom).toBe(ZOOM_MAX);
+  element.zoom = 1;
+  await settle();
+  const { left, top } = canvas.getBoundingClientRect();
+  const at = { pointerId: 7, pointerType: "pen", isPrimary: true, bubbles: true, composed: true };
+  const point = { clientX: left + 100, clientY: top + 100 };
+  canvas.dispatchEvent(
+    new PointerEvent("pointerdown", { ...at, ...point, buttons: 1, pressure: 0.5 }),
+  );
+  element.zoom = 0.5;
+  expect(element.zoom).toBe(1);
+  canvas.dispatchEvent(new PointerEvent("pointerup", { ...at, ...point }));
+  element.zoom = 0.5;
+  expect(element.zoom).toBe(0.5);
+  for (const wrong of [Number.NaN, "1", undefined]) {
+    expect(() => {
+      element.zoom = wrong as number;
+    }).toThrow(TypeError);
+  }
+});

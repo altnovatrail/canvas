@@ -183,6 +183,31 @@ test("lays a task's paper on a phone as wide as the room right of the bar, large
   expect((paper.width / scale) * (scale + 0.01)).toBeGreaterThan(room.right - room.left);
 });
 
+test("keeps the bar's room beside a paper laid while tools-hidden has the bar out of sight", async () => {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = "390px";
+  element.style.height = "844px";
+  element.toggleAttribute("tools-hidden", true);
+  document.body.append(element);
+  made.push(element);
+  element.paper = { statement: await paperCrop(798, 1150) };
+  const root = element.shadowRoot;
+  const grip = root?.querySelector<HTMLButtonElement>("button.grip");
+  await expect.poll(() => grip?.hidden, { timeout: GRIP_MS }).toBe(false);
+  await settle();
+  await settle();
+  const edge = () => root?.querySelector(".tracing .edge")?.getBoundingClientRect().left ?? 0;
+  const laid = edge();
+  expect(root?.querySelector<HTMLElement>(".rail")?.hidden).toBe(true);
+  element.removeAttribute("tools-hidden");
+  await settle();
+  await settle();
+  const bar = root?.querySelector(".tools:not(.row)")?.getBoundingClientRect().right ?? 0;
+  expect(bar).toBeGreaterThan(40);
+  expect(edge()).toBe(laid);
+  expect(laid).toBeGreaterThanOrEqual(bar + 15);
+});
+
 test("lays a paper too wide for the sheet in sight smaller, between the bar and the right edge", async () => {
   const { element, edge, room } = await started(400, 600, await paperCrop());
   const paper = edge.getBoundingClientRect();
