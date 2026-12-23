@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { CROP } from "../core/crop.js";
-import { pageOf } from "../core/page.js";
-import { SHORT } from "../core/pages.fixture.js";
 import { toScreen, type View } from "../core/screen.js";
 import { SHEET } from "../core/sheet.js";
 import { workForCheck } from "../core/submission.js";
-import { workbookTask, workedExample } from "../core/tasks.fixture.js";
+import { workedExample } from "../core/tasks.fixture.js";
 import { axeOf, KINDS, type Pair } from "./axe.fixture.js";
 import "./index.js";
 import {
@@ -28,8 +26,7 @@ import { probe } from "./probe.js";
 import { Overlay } from "./rings.js";
 
 // The sheet with forced colours, in a browser context that is in the mode from the start:
-// the system's colours stand in for the consumer's theme on the screen, the tutor's frames and a
-// workbook's print too, and the crop for checking is as it always is; a picture keeps its own
+// the system's colours stand in for the consumer's theme on the screen, the tutor's frames too, and the crop for checking is as it always is; a picture keeps its own
 // colours. vitest.config.ts runs this file alone, in a project of its own.
 
 const made: HTMLElement[] = [];
@@ -258,55 +255,6 @@ test("with forced colours the ring of the sheet's container in focus is the syst
     "2px",
   ]);
   expect(style.outlineColor).toBe(system("Highlight"));
-});
-
-test("with forced colours a workbook's text and the frames of its boxes are the system's text colour, whatever the consumer's ink, and a filled box's frame and a mark's on it the highlight", async () => {
-  const theme = document.createElement("div");
-  theme.style.setProperty("--novatrail-canvas-ink", "rgb(0, 0, 255)");
-  document.body.append(theme);
-  made.push(theme);
-  const element = document.createElement("novatrail-canvas");
-  element.style.width = "400px";
-  element.task = workbookTask(SHORT);
-  theme.append(element);
-  await settle();
-  const text = element.shadowRoot?.querySelector(".print text");
-  const box = element.shadowRoot?.querySelector(".print rect");
-  if (!text || !box) throw new Error("the workbook has no print");
-  // Explicit: SVG keeps its parent's colour in the mode, and the theme's ink would stay.
-  expect(getComputedStyle(text).fill).toBe(system("CanvasText"));
-  expect(getComputedStyle(box).stroke).toBe(system("CanvasText"));
-  // A stroke across the first box fills it.
-  const first = pageOf(SHORT).items[0]?.boxes[0];
-  if (first === undefined) throw new Error("the page has no box");
-  const y = first.top + first.height / 2;
-  element.history = [
-    {
-      kind: "write",
-      t: 100,
-      stroke: {
-        id: 1,
-        kind: "pen",
-        points: [
-          { x: first.left + 30, y, t: 0, p: 0.5 },
-          { x: first.left + 70, y, t: 60, p: 0.5 },
-        ],
-      },
-    },
-  ];
-  expect(box.classList.contains("filled")).toBe(true);
-  expect(getComputedStyle(box).stroke).toBe(system("Highlight"));
-  // The tutor's mark on that box, as on a sheet.
-  const work = await element.exportWork();
-  if (work === null || !("cells" in work)) throw new Error("the workbook gave no work of boxes");
-  element.marks = {
-    submission: work.submission,
-    marks: [{ kind: "frame", at: { cell: { item: 1, slot: 1 } }, name: "This box" }],
-  };
-  await settle();
-  const mark = element.shadowRoot?.querySelector(".marks rect");
-  if (!mark) throw new Error("no frame drawn");
-  expect(getComputedStyle(mark).stroke).toBe(system("Highlight"));
 });
 
 test("with forced colours a worked example's row is of the same glass, its line before the consumer's button the text's, Demo draws its icon in the colour of button text, Next unavailable is the grey of disabled text, and a picture's frame in the list of parts the system's text colour", async () => {

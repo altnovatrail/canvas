@@ -5,11 +5,9 @@ import {
   SampleSchema,
   type TaskReferenceSchema,
 } from "@altnovatrail/contracts/novatrail/eval/v1/sample_pb.js";
-import { Unreadable } from "@altnovatrail/contracts/novatrail/observation/v1/observation_pb.js";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { clone, create, equals } from "@bufbuild/protobuf";
 import { describe, expect, test } from "vitest";
-import { tableOf } from "../core/boxes.js";
 import { budget } from "../core/budget.fixture.js";
 import { Clock } from "../core/clock.js";
 import { cropOf } from "../core/crop.js";
@@ -20,7 +18,6 @@ import { type HistoryEvent, replay } from "../core/history.js";
 import type { Stroke } from "../core/ink.js";
 import { ladder, staircase, undone } from "../core/sheets.fixture.js";
 import { nextIdOf, resumeOf, Work } from "../core/work.js";
-import { draft, numbers } from "../core/workbooks.fixture.js";
 import {
   Purpose,
   personId,
@@ -34,8 +31,8 @@ import {
   writerCode,
 } from "./sample.js";
 
-// The sheets and the pages of these tests are the synthetic ones of the tests of the groups, the
-// crop and the boxes, drawn by code: no hand wrote them. The files they write into
+// The sheets of these tests are the synthetic ones of the tests of the groups and the crop, drawn
+// by code: no hand wrote them. The files they write into
 // examples/ are synthetic samples, one of each composition, which spec's sample-check holds to the
 // protocol in ci-licenses.
 
@@ -52,21 +49,6 @@ const SHEET_TASK: MessageInitShape<typeof TaskReferenceSchema> = {
   },
   task: "equation-1",
   openViewDigest: "sha256:96d317ad771f0a9478406ae88992f4495c8e1d7665d088f6d54a4b86b3ede0b8",
-};
-
-/** The task of a workbook the examples answer, from the same file. */
-const WORKBOOK_TASK: MessageInitShape<typeof TaskReferenceSchema> = {
-  source: {
-    case: "tutor",
-    value: {
-      tag: "v0.1.1",
-      fileDigest: "sha256:8e6857777c3ebb6e628096c3089a67dcb60718356a166e52120c9c6c538087f1",
-      bank: "eval/workbook.json",
-      bankDigest: "sha256:fbc262aca2f1bd7e8e2293bca0a42bfee6b79f484a3b512c2131150e8730d26f",
-    },
-  },
-  task: "workbook-01",
-  openViewDigest: "sha256:62c09c1e098e33c8eb8f2598ec187b19b72facebb61c2a6064b4d2a89e1e43da",
 };
 
 /** The staircase sheet's markup: what its strokes say, by the IDs its history gave them. */
@@ -101,29 +83,6 @@ function staircaseMarkup(): MessageInitShape<typeof MarkupSchema> {
   };
 }
 
-/** The answers the workbook «numbers» writes, item by item. */
-const NUMBERS = ["14", "21", "28", "35", "42", "49", "56", "63", "70", "7"];
-
-/** A workbook's markup: the truth of every box of its page, a value or blank. */
-function workbookMarkup(
-  cells: readonly { item: number; slot: number }[],
-  values: (item: number) => string | undefined,
-) {
-  return {
-    truth: {
-      answerSlots: cells.map(({ item, slot }) => {
-        const value = values(item);
-        return value === undefined
-          ? {
-              answerSlot: { item, slot },
-              read: { case: "unreadable" as const, value: Unreadable.BLANK },
-            }
-          : { answerSlot: { item, slot }, read: { case: "value" as const, value } };
-      }),
-    },
-  };
-}
-
 /** A sheet's sample of the staircase, synthetic, in the composition given. */
 function sheetSample(purpose: Purpose, writer: Writer, seed: string): SampleInput {
   return {
@@ -133,23 +92,8 @@ function sheetSample(purpose: Purpose, writer: Writer, seed: string): SampleInpu
     origin: { synthetic: { seed } },
     ...(purpose === Purpose.EVAL_SET ? {} : { writerCode: "S7NTH3T1C" }),
     task: SHEET_TASK,
-    surface: { sheet: { history: staircase().work.history, digit: 24 } },
+    sheet: { history: staircase().work.history, digit: 24 },
     markup: staircaseMarkup(),
-  };
-}
-
-/** A workbook's sample of the page «numbers», synthetic, in the composition given. */
-function workbookSample(purpose: Purpose, writer: Writer, seed: string): SampleInput {
-  const book = numbers();
-  return {
-    id: syntheticId(seed),
-    purpose,
-    writer,
-    origin: { synthetic: { seed } },
-    ...(purpose === Purpose.EVAL_SET ? {} : { writerCode: "S7NTH3T1C" }),
-    task: WORKBOOK_TASK,
-    surface: { workbook: { history: book.work.history, cells: book.cells, digit: 24 } },
-    markup: workbookMarkup(book.cells, (item) => NUMBERS[item - 1]),
   };
 }
 
@@ -157,8 +101,7 @@ function workbookSample(purpose: Purpose, writer: Writer, seed: string): SampleI
 const EXAMPLES: readonly (readonly [string, () => SampleInput])[] = [
   ["sheet-measurement", () => sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1")],
   ["sheet-eval-set", () => sheetSample(Purpose.EVAL_SET, Writer.ADULT_AS_CHILD, "2")],
-  ["workbook-child", () => workbookSample(Purpose.MEASUREMENT, Writer.CHILD, "3")],
-  ["workbook-measurement", () => workbookSample(Purpose.MEASUREMENT, Writer.ADULT, "4")],
+  ["sheet-child", () => sheetSample(Purpose.MEASUREMENT, Writer.CHILD, "3")],
 ];
 
 /** The strokes a sample holds, as the sheet's rules take them: a geometry's have no time. */
@@ -210,7 +153,7 @@ describe("what a sample holds, by its purpose and its writer", () => {
   });
 
   test("a child's keeps the final geometry and the writer's code", { timeout: budget(324) }, () => {
-    const sample = sampleOf(workbookSample(Purpose.MEASUREMENT, Writer.CHILD, "3"));
+    const sample = sampleOf(sheetSample(Purpose.MEASUREMENT, Writer.CHILD, "3"));
     expect(sample.ink.case).toBe("geometry");
     expect(sample.writerCode).toBe("S7NTH3T1C");
     expect(sample.license).toBeUndefined();
@@ -231,47 +174,32 @@ describe("what a sample holds, by its purpose and its writer", () => {
 
   test("a history with an act of the tutor is a TypeError: its strokes are no one's writing", () => {
     const sheet = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
-    if (!("sheet" in sheet.surface)) throw new Error("no sheet");
-    const { history } = sheet.surface.sheet;
+    const { history } = sheet.sheet;
     const t = (history.at(-1)?.t ?? 0) + 10;
     const acted: HistoryEvent = { kind: "tutor", t, strokes: [], ids: [1] };
-    const surface = { sheet: { ...sheet.surface.sheet, history: [...history, acted] } };
-    expect(() => sampleOf({ ...sheet, surface })).toThrow(/tutor/);
+    const strokes = { ...sheet.sheet, history: [...history, acted] };
+    expect(() => sampleOf({ ...sheet, sheet: strokes })).toThrow(/tutor/);
   });
 
   test("a history with a step of a lesson moved on is a TypeError: a lesson's strokes leave no device", () => {
     const sheet = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
-    if (!("sheet" in sheet.surface)) throw new Error("no sheet");
-    const { history } = sheet.surface.sheet;
+    const { history } = sheet.sheet;
     const t = (history.at(-1)?.t ?? 0) + 10;
     const kept: HistoryEvent = { kind: "keep", t, ids: [], words: ["horns"] };
-    const surface = { sheet: { ...sheet.surface.sheet, history: [...history, kept] } };
-    expect(() => sampleOf({ ...sheet, surface })).toThrow(/lesson/);
+    const moved = { ...sheet.sheet, history: [...history, kept] };
+    expect(() => sampleOf({ ...sheet, sheet: moved })).toThrow(/lesson/);
     // Nor does a mark the program put on a lesson's part.
     const mark: HistoryEvent = { kind: "mark", t, place: "C", mark: "cross_out", on: true };
-    const marked = { sheet: { ...sheet.surface.sheet, history: [...history, mark] } };
-    expect(() => sampleOf({ ...sheet, surface: marked })).toThrow(/lesson/);
+    const marked = { ...sheet.sheet, history: [...history, mark] };
+    expect(() => sampleOf({ ...sheet, sheet: marked })).toThrow(/lesson/);
     // Whatever the sample keeps of the history: an eval set's and a child's keep the geometry.
-    const evalSet = sheetSample(Purpose.EVAL_SET, Writer.ADULT_AS_CHILD, "2");
-    if (!("sheet" in evalSet.surface)) throw new Error("no sheet");
-    const evalSheet = evalSet.surface.sheet;
-    const evalMarked = {
-      sheet: {
-        ...evalSheet,
-        history: [...evalSheet.history, { ...mark, t: (evalSheet.history.at(-1)?.t ?? 0) + 10 }],
-      },
-    };
-    expect(() => sampleOf({ ...evalSet, surface: evalMarked })).toThrow(/lesson/);
-    const child = workbookSample(Purpose.MEASUREMENT, Writer.CHILD, "3");
-    if (!("workbook" in child.surface)) throw new Error("no workbook");
-    const book = child.surface.workbook;
-    const childMarked = {
-      workbook: {
-        ...book,
-        history: [...book.history, { ...mark, t: (book.history.at(-1)?.t ?? 0) + 10 }],
-      },
-    };
-    expect(() => sampleOf({ ...child, surface: childMarked })).toThrow(/lesson/);
+    for (const input of [
+      sheetSample(Purpose.EVAL_SET, Writer.ADULT_AS_CHILD, "2"),
+      sheetSample(Purpose.MEASUREMENT, Writer.CHILD, "3"),
+    ]) {
+      const after = { ...input.sheet, history: [...input.sheet.history, mark] };
+      expect(() => sampleOf({ ...input, sheet: after })).toThrow(/lesson/);
+    }
   });
 
   test("a person's sample names the page's texts and version; a synthetic one 'none' and 0.0.0, and its seed", () => {
@@ -333,7 +261,7 @@ describe("the history of writing", () => {
 test("a history with an undo keeps it, the strokes it took off and put back", () => {
   const { history } = undone().work;
   const input = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
-  const sample = sampleOf({ ...input, surface: { sheet: { history, digit: 24 } }, markup: {} });
+  const sample = sampleOf({ ...input, sheet: { history, digit: 24 }, markup: {} });
   if (sample.ink.case !== "history") throw new Error("no history");
   const undos = history.filter((event) => event.kind === "undo");
   expect(undos.length).toBeGreaterThan(0);
@@ -358,7 +286,7 @@ test("Select's move and scale are spelt as an erasing and the writes of the stro
   expect(work.scale([next], { factor: 0.5, at: [x, y] }, next + 2, 1600)).toBe(true);
   const { history } = work;
   const input = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
-  const sample = sampleOf({ ...input, surface: { sheet: { history, digit: 24 } }, markup: {} });
+  const sample = sampleOf({ ...input, sheet: { history, digit: 24 }, markup: {} });
   if (sample.ink.case !== "history") throw new Error("no history");
   const tail = sample.ink.value.events.slice(-6).map(({ event }) => event);
   expect(tail.map(({ case: kind }) => kind)).toEqual([
@@ -420,45 +348,6 @@ describe("the final geometry", () => {
       lists.map(({ strokeIds }) => strokeIds.join(",")).sort();
     expect(sets(geometry.markup.writing.value.parts)).toEqual(sets(geometry.surface.value.groups));
   });
-
-  test("of a workbook holds its boxes' strokes alone, and its table on the new numbers", () => {
-    const book = draft();
-    const input = workbookSample(Purpose.MEASUREMENT, Writer.CHILD, "5");
-    const sample = sampleOf({
-      ...input,
-      surface: { workbook: { history: book.work.history, cells: book.cells, digit: 24 } },
-      markup: workbookMarkup(book.cells, () => undefined),
-    });
-    if (sample.ink.case !== "geometry" || sample.surface.case !== "workbook")
-      throw new Error("no page");
-    const table = tableOf(book.work.strokes, book.cells);
-    const held = table.flatMap(({ ids }) => ids);
-    expect(book.work.strokes.length).toBeGreaterThan(held.length);
-    expect(sample.ink.value.strokes.length).toBe(held.length);
-    const filled = sample.surface.value.filledBoxes;
-    expect(
-      filled.map(({ answerSlot, strokeIds }) => [
-        answerSlot?.item,
-        answerSlot?.slot,
-        strokeIds.length,
-      ]),
-    ).toEqual(table.map(({ item, slot, ids }) => [item, slot, ids.length]));
-    expect(filled.flatMap(({ strokeIds }) => strokeIds).sort((a, b) => a - b)).toEqual(
-      sample.ink.value.strokes.map(({ id }) => id),
-    );
-    for (const box of filled)
-      for (const crop of box.crops?.crops ?? []) expect(crop.frames).toEqual([]);
-  });
-});
-
-test("a page's box that is not in whole units is a RangeError", () => {
-  const book = numbers();
-  const [first, ...rest] = book.cells;
-  if (first === undefined) throw new Error("a page with no box");
-  const moved = [{ ...first, box: { ...first.box, left: first.box.left + 0.5 } }, ...rest];
-  const input = workbookSample(Purpose.MEASUREMENT, Writer.CHILD, "3");
-  const surface = { workbook: { history: book.work.history, cells: moved, digit: 24 } };
-  expect(() => sampleOf({ ...input, surface })).toThrow(RangeError);
 });
 
 test("a markup that names a stroke the sample does not hold is a TypeError, and the caller's markup is left as it was", () => {
@@ -481,7 +370,7 @@ describe("the crops", () => {
     const at32 = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
     const sample = sampleOf({
       ...at32,
-      surface: { sheet: { history: staircase().work.history, digit: 20 } },
+      sheet: { history: staircase().work.history, digit: 20 },
     });
     if (sample.surface.case !== "sheet") throw new Error("no sheet");
     const { crops } = sample.surface.value;
@@ -490,7 +379,7 @@ describe("the crops", () => {
     const tall = ladder().work;
     const high = sampleOf({
       ...at32,
-      surface: { sheet: { history: tall.history, digit: 24 } },
+      sheet: { history: tall.history, digit: 24 },
       markup: {},
     });
     const crop = cropOf(tall.strokes, groupsOf(tall.strokes), 24);
@@ -510,7 +399,7 @@ describe("the crops", () => {
     const input = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
     const sample = sampleOf({
       ...input,
-      surface: { sheet: { history: [], digit: 24 } },
+      sheet: { history: [], digit: 24 },
       markup: {},
     });
     expect(sample.surface.case === "sheet" && sample.surface.value.crops).toBeUndefined();
@@ -518,7 +407,7 @@ describe("the crops", () => {
 });
 
 describe("the file", () => {
-  test("reads back to the same sample and writes the same text again; a field it does not know and another protocol are TypeErrors", {
+  test("reads back to the same sample and writes the same text again; a field it does not know, another protocol and a surface other than a sheet are TypeErrors", {
     timeout: budget(1_098),
   }, () => {
     for (const [, make] of EXAMPLES) {
@@ -534,6 +423,11 @@ describe("the file", () => {
       TypeError,
     );
     expect(() => readSample("[]")).toThrow(TypeError);
+    const { sheet: _, ...bare } = JSON.parse(text) as Record<string, unknown>;
+    expect(() => readSample(JSON.stringify({ ...bare, workbook: {} }))).toThrow(
+      /a sample on a sheet, not on workbook/,
+    );
+    expect(() => readSample(JSON.stringify(bare))).toThrow(/a sample on a sheet, not on nothing/);
   });
 
   test("of one seed is the same file, byte for byte, and holds no key, solution or trap", {
@@ -625,7 +519,7 @@ describe("strokes in a style and a cut", () => {
   test("keeps each stroke's style and the cut with its pieces in the history, and each style in the geometry", () => {
     const history = styled();
     const input = sheetSample(Purpose.MEASUREMENT, Writer.ADULT, "1");
-    const sample = sampleOf({ ...input, surface: { sheet: { history, digit: 24 } }, markup: {} });
+    const sample = sampleOf({ ...input, sheet: { history, digit: 24 }, markup: {} });
     if (sample.ink.case !== "history") throw new Error("no history");
     const [one, , three, cut] = sample.ink.value.events;
     expect(one?.event.case === "write" && one.event.value.style).toMatchObject({
@@ -651,7 +545,7 @@ describe("strokes in a style and a cut", () => {
 
     const final = sampleOf({
       ...sheetSample(Purpose.EVAL_SET, Writer.ADULT, "2"),
-      surface: { sheet: { history, digit: 24 } },
+      sheet: { history, digit: 24 },
       markup: {},
     });
     if (final.ink.case !== "geometry" || final.surface.case !== "sheet")

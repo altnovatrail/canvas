@@ -114,8 +114,8 @@ Read 2026-10-22. These are findings of the planning of the probe of the build op
 - **storage on `file:`**: MDN writes "each `file:` URL seems to have its own unique local-storage area" ([Window: localStorage](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage)), and Chromium does otherwise: all its pages from `file:` share one storage (measurements 1.1);
 - **iPadOS and Safari**:
   - "Released September 14, 2026 — 27.0 … Safari 27 is available for iOS 27, iPadOS 27" ([Safari 27 Release Notes](https://developer.apple.com/documentation/safari-release-notes/safari-27-release-notes));
-  - the Files app: "If you haven’t installed the app that created a file, a preview of the file opens in Quick Look" ([iPad User Guide](https://support.apple.com/guide/ipad/ipadb3b759ed/26/ipados/26)). The guide here and below is for iPadOS 26, and for iPadOS 27 it has not been read;
-  - Safari's downloads: "iCloud Drive: Select this option to save downloads to the Downloads folder in iCloud Drive" or "On My iPad" ([Customize your Safari settings](https://support.apple.com/guide/ipad/customize-your-safari-settings-ipad54f3cde6/26/ipados/26)), and which is the default is not said;
+  - the Files app: "If you haven’t installed the app that created a file, a preview of the file opens in Quick Look" ([iPad User Guide](https://support.apple.com/guide/ipad/ipadb3b759ed/26/ipados/26)). The guide of this page is for iPadOS 26, and for iPadOS 27 it has not been read;
+  - Safari's downloads: "iCloud Drive: Select this option to save downloads to the Downloads folder in iCloud Drive" or "On My iPad: Select this option to save downloads to the Downloads folder on your iPad", at "Go to the Settings app on your iPad. Tap Apps, then tap Safari. Tap Downloads" ([Customize your Safari settings](https://support.apple.com/guide/ipad/customize-your-safari-settings-ipad54f3cde6/27/ipados/27), the guide for iPadOS 27, read 2026-12-23), and which is the default is not said;
   - whether Quick Look runs the scripts of HTML and whether Safari opens `file:`, Apple's documentation does not say. Only forums say "no": thread 710001 (2022, above) and [Apple Discussions, thread 256102223](https://discussions.apple.com/thread/256102223), July 2025, — "Quick Look is as close as you can get and it will not run JavaScript";
   - `getCoalescedEvents` since Safari 18.2: "New PointerEvent methods getPredictedEvents() and getCoalescedEvents() are now supported" ([WebKit Features in Safari 18.2](https://webkit.org/blog/16301/webkit-features-in-safari-18-2/)). Pointer Events with Apple Pencil since Safari 13: "Added support for the Pointer Events API enabling consistent access to mouse, trackpad, touch, and Apple Pencil events" ([Safari 13 Release Notes](https://developer.apple.com/documentation/safari-release-notes/safari-13-release-notes));
 - **Android**: a direct `file://` to the downloads Chrome will most likely refuse: on `READ_EXTERNAL_STORAGE` — "Starting in API level 33, this permission has no effect" ([Manifest.permission](https://developer.android.com/reference/android/Manifest.permission)); on Samsung Internet there are no primary sources;
@@ -228,10 +228,6 @@ Read 2026-10-25. The providers' pages have no date of revision:
   - "Claude finds the largest aspect-preserving size that satisfies both of the model's image limits": a side no longer than 1,568 px at the standard level and 2,576 at the high one, and no more than 1,568 and 4,784 tokens;
   - "The token limit can also trigger a resize when neither side exceeds the edge limit";
 - OpenAI, [Images and vision](https://developers.openai.com/api/docs/guides/images-vision): "patch_count = ceil(width/32)×ceil(height/32)"; for `gpt-6-astra` at `high`, "up to 2,500 patches and a 65,535-pixel maximum dimension", for `gpt-5.6-sol`, `-terra` and `-luna`, "`high` fits within 2048 × 2048 pixels and 2,500 patches".
-
-### 9.8. The package's interface
-
-Read 2026-10-26: the package `@altnovatrail/canvas` had not come out — `altnovatrail/canvas` had no releases (`gh release list`), and `npm view @altnovatrail/canvas` answered "404 Not Found".
 
 ### 9.9. The sheet's own buttons
 

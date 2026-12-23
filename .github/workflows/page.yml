@@ -3,8 +3,8 @@
 # job builds the page itself, so that none waits for another; Chrome in an Android emulator
 # downloads it and opens it from the download, and Safari in the iPad Simulator opens it from the
 # runner — a page opened from a file does not run on an iPad. In each the driver goes through the
-# page's start, draws a stroke, marks it up through the page's form, saves the sheet's and the
-# workbook's samples, and sees that the page asked for nothing and broke no rule of its policy; the
+# page's start, draws a stroke, marks it up through the page's form, saves the samples of two
+# tasks, and sees that the page asked for nothing and broke no rule of its policy; the
 # saved files are then read as sample files and held to the protocol by spec's sample-check. The
 # strokes are the code's: no handwriting goes into a run. The pen, the palm and iCloud need real
 # tablets.
@@ -28,6 +28,10 @@ on:
       - "scripts/page.ts"
       - "scripts/legal.ts"
       - "scripts/csp.ts"
+      - "scripts/open-views.ts"
+      - "scripts/notices.ts"
+      - "LICENSE"
+      - "NOTICE"
       - "tasks/**"
       - "package.json"
       - "package-lock.json"
@@ -46,9 +50,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What goes into the page — the package's code, the page's own, its builder, the tasks, the
-  # packages and the toolchain stage — and what checks it: the drivers, spec/ — whose sample-check
-  # reads the saved files and whose toolchain.sh builds the stage — and this file.
+  # What goes into the page — the package's code, the page's own, its builder with the scripts it
+  # imports, the license and the notice it carries, the tasks, the packages and the toolchain stage —
+  # and what checks it: the drivers, spec/ — whose sample-check reads the saved files and whose
+  # toolchain.sh builds the stage — and this file.
   # The same list is on.push's paths above: a path added here goes there too.
   changes:
     name: Changes
@@ -74,7 +79,8 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-only "$BASE...$HEAD" -- src page scripts/page.ts scripts/legal.ts \
-              scripts/csp.ts tasks package.json package-lock.json .devcontainer/Dockerfile emulators spec \
+              scripts/csp.ts scripts/open-views.ts scripts/notices.ts LICENSE NOTICE tasks package.json \
+              package-lock.json .devcontainer/Dockerfile emulators spec \
               .github/workflows/page.yml)
           echo "$changed"
           echo "page=$([[ -n "$changed" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"

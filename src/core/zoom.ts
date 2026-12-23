@@ -15,13 +15,23 @@ export function clampZoom(value: number): number {
 }
 
 /**
- * The next quarter from `value`, larger or smaller, within the bounds. A zoom within a hair of a
- * quarter counts as that quarter, so that the arithmetic of a pinch never makes a press a no-op.
+ * How near a quarter, in quarters, a zoom counts as that quarter, so that the arithmetic of a pinch
+ * never makes a press a no-op.
  */
+const HAIR = 1e-6;
+
+/** The quarter `value` stands at or past, within a hair. */
+export function quarterBelow(value: number): number {
+  return Math.floor(value / ZOOM_STEP + HAIR) * ZOOM_STEP;
+}
+
+/** The next quarter from `value`, larger or smaller, within the bounds. */
 export function stepZoom(value: number, larger: boolean): number {
-  const quarters = value / ZOOM_STEP;
-  const next = larger ? Math.floor(quarters + 1e-6) + 1 : Math.ceil(quarters - 1e-6) - 1;
-  return clampZoom(next * ZOOM_STEP);
+  return clampZoom(
+    larger
+      ? quarterBelow(value) + ZOOM_STEP
+      : (Math.ceil(value / ZOOM_STEP - HAIR) - 1) * ZOOM_STEP,
+  );
 }
 
 /**

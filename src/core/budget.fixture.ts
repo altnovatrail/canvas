@@ -16,3 +16,9 @@
 export function budget(runner: number): number {
   return Math.ceil((runner * 20) / 10_000) * 10_000;
 }
+
+/** The timeout of a test that goes over every example or vector of a format of spec in one body: a
+ * minute, whatever it takes now, for its time grows with each vector spec adds, in a repository
+ * where nobody touched the test. scripts/vector-limits.test.ts holds every such test to a timeout
+ * of its own. */
+export const EVERY_VECTOR = budget(3_000);

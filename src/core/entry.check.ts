@@ -1,7 +1,6 @@
 // Type-checked by ci-lint and never built: what the entry point @altnovatrail/canvas/core gives.
 // The types of the data and the fold of a history are there; the rules of the groups, the
-// crop, the snapping and the boxes are not, though the eval protocol has taken them,
-// nor is the workbook's layout. Were the entry to give one of them, the directive over it would go
+// crop and the snapping are not, though the eval protocol has taken them. Were the entry to give one of them, the directive over it would go
 // unused, and that would be the error. The data's types of the contract are spec's, the same types,
 // and the tutor's marks are among them.
 
@@ -14,13 +13,11 @@ export type Given = [
   types.Anchor,
   types.Box,
   types.Canvas,
-  types.CellPlace,
   types.Crop,
   types.CropNumbers,
   types.CropStroke,
   types.DemoState,
   types.EraserMode,
-  types.Filling,
   types.Frame,
   types.GridKind,
   types.Group,
@@ -41,7 +38,6 @@ export type Given = [
   types.TracingState,
   types.TutorAct,
   types.WorkedExample,
-  types.WorkbookSubmission,
 ];
 
 /** Whether two types are one: each takes what the other does, readonly and optional fields too. */
@@ -53,12 +49,10 @@ export type Data = All<
   [
     Same<types.Anchor, spec.Anchor>,
     Same<types.Box, spec.Box>,
-    Same<types.CellPlace, spec.CellPlace>,
     Same<types.CropNumbers, spec.CropNumbers>,
     Same<types.CropStroke, spec.CropStroke>,
     Same<types.DemoState, spec.DemoState>,
     Same<types.EraserMode, spec.EraserMode>,
-    Same<types.Filling, spec.Filling>,
     Same<types.Frame, spec.Frame>,
     Same<types.Group, spec.Group>,
     Same<types.HistoryEvent, spec.HistoryEvent>,
@@ -76,7 +70,6 @@ export type Data = All<
     Same<types.Submission, spec.Submission>,
     Same<types.TracingState, spec.TracingState>,
     Same<types.TutorAct, spec.TutorAct>,
-    Same<types.WorkbookSubmission, spec.WorkbookSubmission>,
     Same<types.WorkedExample, open.WorkedExample>,
   ]
 >;
@@ -104,9 +97,5 @@ export const example = core.exampleOf;
 export const demoState = core.demoStateOf;
 // @ts-expect-error Nor its reading of a manifest.
 export const settings = core.settingsOf;
-// @ts-expect-error Nor the layout of a workbook's page, which spec's page and its vectors pin.
-export const page = core.pageOf;
-// @ts-expect-error Nor the rule of its boxes, which spec's test vectors pin.
-export const box = core.cellOf;
 // @ts-expect-error Nor the element's own shape of a task it checked: a task is of spec's type.
-export type Checked = types.SheetTask;
+export type Checked = types.CheckedTask;

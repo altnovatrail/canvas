@@ -291,16 +291,13 @@ test("new strokes inside a frame do not move it, and marks given after clear() s
   expectNear(probe(element).marks[0]?.frame, before);
 });
 
-test("a box over empty paper, and an answer cell on a sheet, which takes no zones, have no frame", async () => {
+test("a box over empty paper has no frame", async () => {
   const { element, canvas, layer, view } = await sheet(500);
   twoGroups(canvas, view);
   await settle();
   element.marks = {
     submission: await sentOf(element),
-    marks: [
-      frameOf("Nothing here", { box: [0, 0, 1, 1] }),
-      frameOf("The answer", { cell: { item: 1, slot: 1 } }),
-    ],
+    marks: [frameOf("Nothing here", { box: [0, 0, 1, 1] })],
   };
   await settle();
   expect(probe(element).marks).toEqual([]);

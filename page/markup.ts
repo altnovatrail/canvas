@@ -6,8 +6,7 @@
 // On a sheet the parts of the solution are the device's groups of strokes, each part one or
 // more neighbouring groups that the writer joins: every stroke the sheet shows is in one part. The
 // truth of the task's one answer slot, bound `anywhere`, follows from the parts that hold the
-// final answer. On a workbook the truth is every box of the page, by its place: an empty one is
-// blank.
+// final answer.
 
 import { PartKind } from "@altnovatrail/contracts/novatrail/eval/v1/sample_pb.js";
 import { Unreadable } from "@altnovatrail/contracts/novatrail/observation/v1/observation_pb.js";
@@ -43,18 +42,6 @@ export interface SheetForm {
   /** A digit of the final answer written mirrored: then the answer reads more than one way. */
   readonly mirrored: boolean;
   /** Something crossed out and written again in the answer. */
-  readonly rewritten: boolean;
-}
-
-/** What the writer marks on a box of a workbook. */
-export interface BoxForm {
-  readonly item: number;
-  readonly slot: number;
-  /** Whether the box holds a stroke: an empty one is blank, whatever else is said. */
-  readonly filled: boolean;
-  readonly read: "value" | "illegible" | "ambiguous";
-  readonly value: string;
-  readonly mirrored: boolean;
   readonly rewritten: boolean;
 }
 
@@ -207,46 +194,6 @@ export function sheetMarkup(groups: readonly Group[], form: SheetForm): Made {
   };
 }
 
-/** An answer slot's place as the page names a box, `item.slot`. */
+/** An answer slot's place as the page names it, `item.slot`. */
 export const placeOf = ({ item, slot }: { readonly item: number; readonly slot: number }) =>
   `${item}.${slot}`;
-
-/** What a workbook's form lacks, or its markup: every box of the page in the task's order, an
- * empty one blank, and the notes of those set apart. */
-export function workbookMarkup(boxes: readonly BoxForm[]): Made {
-  const lacks: string[] = [];
-  for (const box of boxes) {
-    const place = placeOf(box);
-    if (!box.filled && (box.mirrored || box.rewritten)) lacks.push(LACKS.emptyNote(place));
-    if (box.filled && box.read === "value" && !box.mirrored && blank(box.value)) {
-      lacks.push(LACKS.boxValue(place));
-    }
-  }
-  if (lacks.length > 0) return { lacks };
-  const readOf = (box: BoxForm) => {
-    if (!box.filled) return { case: "unreadable", value: Unreadable.BLANK } as const;
-    if (box.mirrored || box.read === "ambiguous") {
-      return { case: "unreadable", value: Unreadable.AMBIGUOUS } as const;
-    }
-    if (box.read === "illegible")
-      return { case: "unreadable", value: Unreadable.ILLEGIBLE } as const;
-    return { case: "value", value: box.value.trim() } as const;
-  };
-  return {
-    markup: {
-      truth: {
-        answerSlots: boxes.map((box) => ({
-          answerSlot: { item: box.item, slot: box.slot },
-          read: readOf(box),
-        })),
-      },
-      notes: boxes
-        .filter((box) => box.filled && (box.mirrored || box.rewritten))
-        .map((box) => ({
-          answerSlot: { item: box.item, slot: box.slot },
-          mirrored: box.mirrored,
-          crossedOut: box.rewritten,
-        })),
-    },
-  };
-}

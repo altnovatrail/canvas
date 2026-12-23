@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { clampZoom, PageZoom, stepZoom, ZOOM_MAX, ZOOM_MIN } from "./zoom.js";
+import { clampZoom, PageZoom, quarterBelow, stepZoom, ZOOM_MAX, ZOOM_MIN } from "./zoom.js";
 
 test("the buttons go from half the fit to twice it by quarters, and stop at both ends", () => {
   const zoom = new PageZoom();
@@ -23,6 +23,14 @@ test("a press after a pinch goes to the next quarter, and a hair off one counts 
   expect(stepZoom(1.25 - 1e-9, false)).toBe(1);
   expect(stepZoom(1.9, true)).toBe(ZOOM_MAX);
   expect(stepZoom(0.6, false)).toBe(ZOOM_MIN);
+});
+
+test("the quarter below a zoom is the one a press down leaves for the next, a hair off one its own", () => {
+  expect([0.5, 0.74, 0.75, 1.1, 2].map(quarterBelow)).toEqual([0.5, 0.5, 0.75, 1, 2]);
+  expect(quarterBelow(0.75 - 1e-9)).toBe(0.75);
+  for (const value of [0.6, 0.75 - 1e-9, 0.9, 1.3]) {
+    expect(stepZoom(value, true)).toBe(quarterBelow(value) + 0.25);
+  }
 });
 
 test("a pinch sets any zoom within the bounds, and nothing that is not a number", () => {

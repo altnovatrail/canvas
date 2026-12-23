@@ -1,18 +1,14 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cellsOf } from "../core/boxes.js";
 import type { HistoryEvent } from "../core/history.js";
 import type { InkPoint, Stroke } from "../core/ink.js";
-import { pageOf } from "../core/page.js";
-import { shortLines } from "../core/pages.fixture.js";
 import { SHEET } from "../core/sheet.js";
-import { workbookTask, workedExample } from "../core/tasks.fixture.js";
+import { workedExample } from "../core/tasks.fixture.js";
 import type { NovatrailCanvas } from "./index.js";
 import { placed, settle } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
 
-// The picture of the work: the PNG of the strokes the surface shows, with no condition — a
-// sheet's, or a workbook's whole page with its draft — before the work is sent and after, and the
-// same drawing as the surface's own canvas.
+// The picture of the work: the PNG of the strokes the surface shows, with no condition, before the
+// work is sent and after, and the same drawing as the surface's own canvas.
 
 const made: HTMLElement[] = [];
 afterEach(() => {
@@ -98,29 +94,6 @@ test("a sheet's picture is a PNG of the whole sheet, white with no strokes, and 
   const undone = await pictureOf(element);
   expect(undone.gray(800, 1300)).toBe(255);
   expect(undone.gray(200, 100)).toBeLessThan(64);
-});
-
-test("a workbook's picture is its whole page in one picture, its draft too, whether a box is filled or not", async () => {
-  const items = shortLines(4);
-  const { element } = await placed(made, 400, undefined, { task: workbookTask(items) });
-  const [first] = cellsOf(pageOf(items));
-  if (first === undefined) throw new Error("the page has no box");
-  const { left, top, width, height } = first.box;
-  const draft = line(1, 1300, 100, 400);
-  element.history = written([draft]);
-  // Draft alone: nothing to check, and yet the picture shows it.
-  expect(await element.exportWork()).toBeNull();
-  const drafted = await pictureOf(element);
-  expect(whole(drafted)).toBe(true);
-  expect(drafted.gray(250, 1300)).toBeLessThan(64);
-  const middle = top + height / 2;
-  const inBox = pen(2, 3000, [left + 20, middle, 0.5], [left + width - 20, middle, 0.5]);
-  element.history = written([draft, inBox]);
-  const work = await element.exportWork();
-  expect(work !== null && "cells" in work ? work.cells.length : 0).toBe(1);
-  const sent = await pictureOf(element);
-  expect(sent.gray(Math.round(left + width / 2), Math.round(middle))).toBeLessThan(64);
-  expect(sent.gray(250, 1300)).toBeLessThan(64);
 });
 
 test("a worked example's picture is a white sheet: the learner writes nothing on it", async () => {

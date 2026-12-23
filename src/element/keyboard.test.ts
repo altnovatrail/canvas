@@ -1,8 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { budget } from "../core/budget.fixture.js";
-import { SHORT } from "../core/pages.fixture.js";
-import { sheetTask, workbookTask, workedExample } from "../core/tasks.fixture.js";
+import { sheetTask, workedExample } from "../core/tasks.fixture.js";
 import { contrast } from "./axe.fixture.js";
 import type { NovatrailCanvas } from "./index.js";
 import { labelsFor } from "./labels.js";
@@ -56,15 +55,6 @@ const KINDS = [
     },
     region: "Sheet",
     row: "Sheet buttons",
-    between: [],
-  },
-  {
-    kind: "a workbook",
-    give: (element: NovatrailCanvas) => {
-      element.task = workbookTask(SHORT);
-    },
-    region: "Workbook",
-    row: "Workbook buttons",
     between: [],
   },
   {
@@ -243,9 +233,6 @@ test("the region and the row are named in the element's language, by the kind it
   element.setAttribute("lang", "ru");
   expect(names()).toEqual([russian.sheet, russian.sheetButtons]);
   expect([russian.sheet, russian.sheetButtons]).toEqual(["Лист", "Кнопки листа"]);
-  element.task = workbookTask(SHORT);
-  await settle();
-  expect(names()).toEqual(["Тетрадь", "Кнопки тетради"]);
   element.task = undefined;
   element.workedExample = workedExample();
   await settle();
@@ -256,7 +243,7 @@ test("the region and the row are named in the element's language, by the kind it
   expect(viewport.matches(":lang(en)")).toBe(true);
 });
 
-test("for a lang the labels are not in, the container is in theirs and the column, the statement, a workbook's lines and a demo's parts in the element's, of every kind and through every change; a lang they are in gives both the element's, and none neither a lang of its own", async () => {
+test("for a lang the labels are not in, the container is in theirs and the column, the statement and a demo's parts in the element's, of every kind and through every change; a lang they are in gives both the element's, and none neither a lang of its own", async () => {
   const { element, root, viewport } = await put((each) => {
     each.task = sheetTask();
   }, 300);
@@ -280,10 +267,6 @@ test("for a lang the labels are not in, the container is in theirs and the colum
   element.setAttribute("lang", "de-CH");
   apart("de-CH", "Sheet");
   expect([german(".statement"), german(".sheet")]).toEqual([true, true]);
-  element.task = workbookTask(SHORT);
-  await settle();
-  apart("de-CH", "Workbook");
-  expect(german(".print [role='list']")).toBe(true);
   element.task = undefined;
   element.workedExample = workedExample();
   await settle();

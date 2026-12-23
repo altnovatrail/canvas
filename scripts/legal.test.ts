@@ -82,6 +82,7 @@ describe("the release file", () => {
       "legal.in-force-unchanged",
       "legal.markdown",
       "legal.operator",
+      "legal.renewal",
       "legal.set-texts",
       "legal.versions",
       "schema",
@@ -153,7 +154,7 @@ describe("the release file", () => {
       expect(sets.measurement?.version).toBe("measure-3");
       expect(sets.evalSet?.version).toBe("eval-set-2");
     });
-    // It reads all twenty-five files twice.
+    // It reads every file twice.
   });
 });
 
@@ -186,8 +187,8 @@ describe("the part for tests", () => {
     writeFileSync(join(dir, "VERSION"), "01\n");
     expect(() => partIn(dir)).toThrow("is no integer from 1 and a newline");
     // A part of another version than its passport's format.
-    writeFileSync(join(dir, "VERSION"), "4\n");
-    expect(() => partIn(dir)).toThrow("is of format 3, and VERSION says 4");
+    writeFileSync(join(dir, "VERSION"), "5\n");
+    expect(() => partIn(dir)).toThrow("is of format 4, and VERSION says 5");
   });
 
   test('without its privacy policy\'s section "Who we are", is refused by legal.operator', () => {

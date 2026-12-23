@@ -52,7 +52,7 @@ import {
   strokeIn,
   TEST_BUILD,
   TITLE,
-  TO_WORKBOOK,
+  TO_SECOND,
   VIEWED,
   WATCH,
 } from "./watch.ts";
@@ -354,8 +354,8 @@ class Chrome implements Device {
     return Number(await this.evaluate("window.__canvasWatch?.blobs.length ?? 0"));
   }
 
-  async toWorkbook(): Promise<void> {
-    await this.evaluate(TO_WORKBOOK);
+  async toSecond(): Promise<void> {
+    await this.evaluate(TO_SECOND);
     await sleep(2000);
   }
 

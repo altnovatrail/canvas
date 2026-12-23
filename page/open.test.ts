@@ -1,6 +1,6 @@
 // What the samples page shows of a sample file it opens, on the synthetic examples of every
-// composition in examples/: the strokes the file holds and those a history erased, a
-// workbook's boxes, the crops and the markup in words.
+// composition in examples/: the strokes the file holds and those a history erased, the crops and
+// the markup in words.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,47 +25,40 @@ const example = (name: string): Sample =>
 function held(sample: Sample): { strokes: number; crops: number } {
   const { ink, surface } = sample;
   const strokes = ink.case === "geometry" ? ink.value.strokes.length : 0;
-  if (surface.case === "sheet") {
-    return { strokes, crops: surface.value.crops?.crops.length ?? 0 };
-  }
-  const boxes = surface.case === "workbook" ? surface.value.filledBoxes : [];
-  return { strokes, crops: boxes.reduce((sum, box) => sum + (box.crops?.crops.length ?? 0), 0) };
+  const crops = surface.case === "sheet" ? (surface.value.crops?.crops.length ?? 0) : 0;
+  return { strokes, crops };
 }
 
 describe("a sample file of every composition", () => {
-  test.each([
-    "sheet-eval-set",
-    "module-sheet-eval-set",
-    "module-workbook-eval-set",
-    "workbook-child",
-  ])("%s, of the final geometry, shows its every stroke and crop, and erased none", (name) => {
-    const sample = example(name);
-    const view = viewOf(sample);
-    const { strokes, crops } = held(sample);
-    expect(view.shown).toHaveLength(strokes);
-    expect(view.hidden).toEqual([]);
-    expect(view.crops.flatMap((set) => set.crops)).toHaveLength(crops);
-    expect(view.width).toBe(1000);
-    expect(view.height).toBe(1400);
-  });
+  test.each(["sheet-eval-set", "module-sheet-eval-set", "sheet-child"])(
+    "%s, of the final geometry, shows its every stroke and crop, and erased none",
+    (name) => {
+      const sample = example(name);
+      const view = viewOf(sample);
+      const { strokes, crops } = held(sample);
+      expect(view.shown).toHaveLength(strokes);
+      expect(view.hidden).toEqual([]);
+      expect(view.crops.flatMap((set) => set.crops)).toHaveLength(crops);
+      expect(view.width).toBe(1000);
+      expect(view.height).toBe(1400);
+    },
+  );
 
-  test.each([
-    "sheet-measurement",
-    "page-sheet-measurement",
-    "workbook-measurement",
-    "page-workbook-measurement",
-  ])("%s, of a history, shows what the sheet showed at the end, and the erased apart", (name) => {
-    const sample = example(name);
-    const view = viewOf(sample);
-    const events = sample.ink.case === "history" ? sample.ink.value.events : [];
-    const written = events.filter(({ event }) => event.case === "write").length;
-    const erased = new Set(
-      events.flatMap(({ event }) => (event.case === "erase" ? event.value.ids : [])),
-    );
-    expect(view.shown.length + view.hidden.length).toBe(written);
-    expect(view.hidden.map(({ id }) => id).sort()).toEqual([...erased].sort());
-    expect(view.crops.flatMap((set) => set.crops)).toHaveLength(held(sample).crops);
-  });
+  test.each(["sheet-measurement", "page-sheet-measurement"])(
+    "%s, of a history, shows what the sheet showed at the end, and the erased apart",
+    (name) => {
+      const sample = example(name);
+      const view = viewOf(sample);
+      const events = sample.ink.case === "history" ? sample.ink.value.events : [];
+      const written = events.filter(({ event }) => event.case === "write").length;
+      const erased = new Set(
+        events.flatMap(({ event }) => (event.case === "erase" ? event.value.ids : [])),
+      );
+      expect(view.shown.length + view.hidden.length).toBe(written);
+      expect(view.hidden.map(({ id }) => id).sort()).toEqual([...erased].sort());
+      expect(view.crops.flatMap((set) => set.crops)).toHaveLength(held(sample).crops);
+    },
+  );
 
   test("a sheet of an eval set says its purpose, writer, license and module, with no code", () => {
     const view = viewOf(example("module-sheet-eval-set"));
@@ -78,6 +71,12 @@ describe("a sample file of every composition", () => {
     expect(task[OPEN.source]).toBe(OPEN.fromModules);
   });
 
+  test("a child's sheet says so, with its writer's code", () => {
+    const { about } = viewOf(example("sheet-child"));
+    expect(about.find(({ name }) => name === OPEN.writer)?.value).toBe(OPEN.writerChild);
+    expect(about.find(({ name }) => name === OPEN.code)?.value).toBe("S7NTH3T1C");
+  });
+
   test("a sheet's markup gives its parts' texts as written, its flags and its first error", () => {
     const sample = example("sheet-measurement");
     const markup = sample.markup;
@@ -86,17 +85,6 @@ describe("a sample file of every composition", () => {
     expect(shown?.parts.map(({ text }) => text)).toEqual(parts.map(({ text }) => text));
     expect(shown?.parts.some(({ flags }) => flags.includes(OPEN.finalAnswer))).toBe(true);
     expect(shown?.truth).toHaveLength(markup?.truth?.answerSlots.length ?? -1);
-  });
-
-  test("a workbook names its every box by its place, and the crops by their box", () => {
-    const sample = example("workbook-child");
-    const view = viewOf(sample);
-    const boxes = sample.surface.case === "workbook" ? sample.surface.value.boxes : [];
-    expect(view.boxes.map(({ place }) => place)).toEqual(
-      boxes.map(({ answerSlot }) => `${answerSlot?.item}.${answerSlot?.slot}`),
-    );
-    expect(view.boxes.map(({ place }) => OPEN.boxCrops(place))).toContain(view.crops[0]?.title);
-    expect(view.about.find(({ name }) => name === OPEN.writer)?.value).toBe(OPEN.writerChild);
   });
 });
 
@@ -221,7 +209,6 @@ describe("what the page's words do not name", () => {
     expect(view.about.find(({ name }) => name === OPEN.writer)?.value).toBe("UNSPECIFIED");
     expect(view.markup?.truth.map(({ value }) => value)).toEqual(["9", "UNSPECIFIED"]);
     expect(view.shown).toEqual([]);
-    expect(view.boxes).toEqual([]);
     expect(view.crops).toEqual([]);
     expect(view.task).toEqual([{ name: OPEN.source, value: OPEN.none }]);
   });

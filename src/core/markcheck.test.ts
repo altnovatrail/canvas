@@ -290,7 +290,7 @@ describe("a step of a tap", () => {
 const require = createRequire(import.meta.url);
 /** The folder of the vectors of checks in the package. */
 const CHECKS = join(
-  dirname(require.resolve("@altnovatrail/spec/format/page.json")),
+  dirname(require.resolve("@altnovatrail/spec/format/areas.json")),
   "vectors",
   "checks",
 );

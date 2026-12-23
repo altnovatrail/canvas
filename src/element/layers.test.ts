@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { CROP } from "../core/crop.js";
 import { gridPath } from "../core/grid.js";
-import { shortLines } from "../core/pages.fixture.js";
 import type { View } from "../core/screen.js";
 import { extentOf as reachOf, SHEET } from "../core/sheet.js";
 import { workForCheck } from "../core/submission.js";
@@ -509,20 +508,13 @@ test("the consumer's custom properties colour the paper, the grid, the ink and t
   expect(new Uint8Array(await work.png.arrayBuffer())).toEqual(own.png);
 });
 
-test("a workbook that does not fit is a TypeError at its item, and so is an answer slot in a zone in this version, and the sheet stays as it was", async () => {
+test("a task on another canvas is a TypeError at its kind, and so is an answer slot in a zone in this version, and the sheet stays as it was", async () => {
   const { element, root, grid } = await sheet(400);
   const dots = sheetTask({ grid: "dots", statement: [{ text: "Count the dots." }] });
   element.task = dots;
-  // A workbook whose lines do not fit is refused at its item.
-  const crowded = {
-    id: "tables-1",
-    statement: [{ text: "Write the missing numbers." }],
-    canvas: { kind: "workbook" },
-    items: shortLines(21),
-  } as const;
   expect(() => {
-    element.task = crowded;
-  }).toThrow(/^task\.items\[20\]: no room for item 21 on the workbook's page/);
+    Reflect.set(element, "task", { ...sheetTask(), canvas: { kind: "workbook" } });
+  }).toThrow(/^task\.canvas\.kind: "handwriting_sheet", not "workbook"$/);
   const zone = { left: 100, top: 1000, width: 400, height: 200 };
   const zoned = sheetTask({ items: [{ answer_slots: [{ binding: "zone", zone }] }] });
   expect(() => {

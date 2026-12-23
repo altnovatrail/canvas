@@ -1,8 +1,8 @@
 /**
  * The task's page on the handwriting sheet in logical units: 1000 wide and 1400 tall, at the
  * sheet's top left corner, the origin, with y pointing down, one scale on both axes. Every
- * layer of the sheet counts in these units, whatever the device's screen; the task's zones, the
- * workbook's lines and the areas of a worked example lie on the page.
+ * layer of the sheet counts in these units, whatever the device's screen; the task's zones and
+ * the areas of a worked example lie on the page.
  */
 export const SHEET = Object.freeze({ width: 1000, height: 1400 } as const);
 

@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
+import { EVERY_VECTOR } from "./budget.fixture.js";
 import { type Manifest, NO_MANIFEST, settingsOf } from "./manifest.js";
 import { moduleManifest, pathOf, refusal, under } from "./tasks.fixture.js";
 
-// Copies of the manifest examples of the module format at spec's line 0.36, its version 0.10
+// Copies of the manifest examples of the module format at spec's line 0.37, its version 0.11
 // (spec/format/examples/manifest/), and of its vectors of a manifest — the open view
 // (spec/format/vectors/open-view/manifest/) and the rule manifest.format-version
 // (spec/format/vectors/rules/manifest.format-version/): code and tests read nothing of spec/, so a
@@ -14,7 +15,7 @@ const READ = ["#/module_format_version", "#/languages/explanation", "#/canvas"];
 
 /** What most examples share: the module of number puzzles. */
 const PUZZLES = {
-  module_format_version: "0.10",
+  module_format_version: "0.11",
   id: "example/number-puzzles",
   version: "0.1.0",
   title: "Number puzzles",
@@ -42,7 +43,7 @@ const BAND_3 = { id: "grade-3", title: "Grade 3", grades: [3] };
 
 /** A third party's module of physics for grade 8, in Russian. */
 const OPTICS = {
-  module_format_version: "0.10",
+  module_format_version: "0.11",
   id: "acme/optics-8",
   version: "1.2.0",
   title: "Оптика, 8 класс",
@@ -55,7 +56,7 @@ const OPTICS = {
 
 /** What the vectors share: the module of a test vector. */
 const VECTOR = {
-  module_format_version: "0.10",
+  module_format_version: "0.11",
   id: "example/vector",
   version: "0.1.0",
   title: "A test vector",
@@ -138,8 +139,8 @@ const VALID: readonly (readonly [string, Manifest, { digit: number; lang: string
  * format never had.
  */
 const VERSIONS: readonly (readonly [string, Manifest])[] = [
-  ["next-minor", { ...VECTOR, module_format_version: "0.11" }],
-  ["previous-minor", { ...VECTOR, module_format_version: "0.9" }],
+  ["next-minor", { ...VECTOR, module_format_version: "0.12" }],
+  ["previous-minor", { ...VECTOR, module_format_version: "0.10" }],
   ["unknown-version", { ...VECTOR, module_format_version: "0.0" }],
 ];
 
@@ -239,7 +240,9 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   ["unknown-subject", "#/subject", { ...PUZZLES, subject: "chemistry" }],
 ];
 
-test("a valid example of the format gives the height of a digit, 24 unless given, and the explanation language", () => {
+test("a valid example of the format gives the height of a digit, 24 unless given, and the explanation language", {
+  timeout: EVERY_VECTOR,
+}, () => {
   for (const [name, manifest, settings] of VALID) {
     expect(settingsOf(manifest), name).toEqual(settings);
   }
@@ -249,7 +252,9 @@ test("a valid example of the format gives the height of a digit, 24 unless given
   });
 });
 
-test("an invalid example is a TypeError at its place when the element reads it, and passes when it does not", () => {
+test("an invalid example is a TypeError at its place when the element reads it, and passes when it does not", {
+  timeout: EVERY_VECTOR,
+}, () => {
   let refused = 0;
   for (const [name, place, manifest] of INVALID) {
     if (!READ.some((read) => place.startsWith(read))) {
@@ -279,8 +284,8 @@ test("a manifest of a format version the element does not read is a TypeError, a
       `"${manifest.module_format_version}"`,
     ]),
     ["1.0", { ...PUZZLES, module_format_version: "1.0" }, '"1.0"'],
-    ["0.10.0", { ...PUZZLES, module_format_version: "0.10.0" }, '"0.10.0"'],
-    ["the number 0.10", { ...PUZZLES, module_format_version: 0.1 }, "0.1"],
+    ["0.11.0", { ...PUZZLES, module_format_version: "0.11.0" }, '"0.11.0"'],
+    ["the number 0.1", { ...PUZZLES, module_format_version: 0.1 }, "0.1"],
     ["no version", { ...PUZZLES, module_format_version: undefined }, "undefined"],
   ];
   for (const [name, manifest, said] of cases) {
@@ -288,7 +293,7 @@ test("a manifest of a format version the element does not read is a TypeError, a
       refusal(() => settingsOf(manifest)),
       name,
     ).toBe(
-      `manifest.module_format_version: "0.10", the version of the module format the element reads, not ${said}`,
+      `manifest.module_format_version: "0.11", the version of the module format the element reads, not ${said}`,
     );
   }
 });

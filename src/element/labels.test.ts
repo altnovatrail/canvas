@@ -4,7 +4,7 @@
 // element's table has not is English, under its own tag.
 
 import { expect, test } from "vitest";
-import { knows, LANGUAGES, labelsFor, placesOf, say, sayAround } from "./labels.js";
+import { knows, LANGUAGES, labelsFor, placesOf, say } from "./labels.js";
 
 const english = labelsFor("en").labels;
 
@@ -33,50 +33,15 @@ test("a label is filled by name: one string, its places in its own order", () =>
   const russian = labelsFor("ru").labels;
   expect(say(russian.part, { n: 2, total: 4 })).toBe("Часть 2 из 4.");
   expect(say(english.part, { total: 4, n: 2 })).toBe("Part 2 of 4.");
-  expect(say(russian.filled, { name: say(russian.boxAt, { slot: 2 }) })).toBe(
-    "Окошко 2, заполнено",
-  );
-  expect(say(english.valued, { name: say(english.boxIn, { line: 1, slot: 2 }), value: "5" })).toBe(
-    "Box 1.2: 5",
-  );
   // A language that puts the number first takes it from the same values.
   expect(say("{total} 中的第 {n} 部分", { n: 2, total: 4 })).toBe("4 中的第 2 部分");
   // A value is put in as it is: braces in it are no places.
-  expect(say(english.valued, { name: "Box", value: "{n}" })).toBe("Box: {n}");
+  expect(say("{name}: {value}", { name: "Box", value: "{n}" })).toBe("Box: {n}");
 });
 
 test("a place with no value is a TypeError, never a brace on the screen", () => {
   expect(() => say(english.part, { n: 2 })).toThrow(/no value for \{total\}/);
   expect(() => say("{constructor}", {})).toThrow(TypeError);
-});
-
-test("a label cut at the place of a value fills the rest, in every language, which names the value once", () => {
-  for (const tag of LANGUAGES) {
-    const { labels } = labelsFor(tag);
-    expect(
-      placesOf(labels.valued).filter((place) => place === "value"),
-      tag,
-    ).toHaveLength(1);
-    const name = say(labels.boxIn, { line: 1, slot: 1 });
-    const [before, after] = sayAround(labels.valued, "value", { name });
-    expect(`${before}5${after}`).toBe(say(labels.valued, { name, value: "5" }));
-  }
-  expect(sayAround(labelsFor("ru").labels.valued, "value", { name: "Окошко 1.1" })).toEqual([
-    "Окошко 1.1: ",
-    "",
-  ]);
-  // A language that puts the value first has it at the start.
-  expect(sayAround("{value} в {name}", "value", { name: "окошке" })).toEqual(["", " в окошке"]);
-  // Braces in a value given for another place are no places.
-  expect(sayAround(english.valued, "value", { name: "{value}" })).toEqual(["{value}: ", ""]);
-});
-
-test("a label that names the place to cut at not once, or a place with no value, is a TypeError", () => {
-  expect(() => sayAround(english.boxIn, "value", { line: 1, slot: 1 })).toThrow(/not once/);
-  expect(() => sayAround("{value} {value}", "value", {})).toThrow(/not once/);
-  expect(() => sayAround(english.valued, "value", {})).toThrow(
-    'the label "{name}: {value}" has no value for {name}',
-  );
 });
 
 test("the buttons say the words of spec's table of the bar's buttons", () => {
@@ -143,8 +108,8 @@ test("no label speaks in the first person: a learner reads no AI's «I» or «we
   ];
   const first = new RegExp(`(?<![\\p{L}'])(?:${words.join("|")})(?![\\p{L}'])`, "iu");
   expect("Let's try").toMatch(first);
-  expect("Моё окошко").toMatch(first);
-  expect("Окошко 2, заполнено").not.toMatch(first);
+  expect("Моё решение").toMatch(first);
+  expect("Часть 2 из 4").not.toMatch(first);
   for (const tag of LANGUAGES) {
     for (const label of Object.values(labelsFor(tag).labels)) expect(label).not.toMatch(first);
   }

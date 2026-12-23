@@ -37,7 +37,7 @@ import {
   served,
   strokeBy,
   strokeIn,
-  TO_WORKBOOK,
+  TO_SECOND,
 } from "./watch.ts";
 import { command } from "./webdriver.ts";
 
@@ -203,8 +203,8 @@ class Safari implements Device {
     }
   }
 
-  async toWorkbook(): Promise<void> {
-    await this.evaluate(`(${TO_WORKBOOK}, 0)`);
+  async toSecond(): Promise<void> {
+    await this.evaluate(`(${TO_SECOND}, 0)`);
     // The page asks before strokes not saved are lost; the driver says yes, as a person would.
     await until(
       3,

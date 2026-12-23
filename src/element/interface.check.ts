@@ -14,11 +14,9 @@ import type {
   DemoChangeEvent,
   DemoState,
   EraserMode,
-  ExportedCell,
   ExportedPaper,
   ExportedSheet,
   ExportedWork,
-  ExportedWorkbook,
   Filled,
   GridChange,
   GridChangeEvent,
@@ -64,7 +62,6 @@ import type {
   WidgetStateEvent,
   WidgetStatus,
   WidgetView,
-  WorkbookSubmission,
   WorkedExample,
 } from "./index.js";
 
@@ -80,11 +77,9 @@ export type Contract = All<
     Same<CropStroke, spec.CropStroke>,
     Same<DemoChangeEvent, spec.DemoChangeEvent>,
     Same<EraserMode, spec.EraserMode>,
-    Same<ExportedCell, spec.ExportedCell>,
     Same<ExportedPaper, spec.ExportedPaper>,
     Same<ExportedSheet, spec.ExportedSheet>,
     Same<ExportedWork, spec.ExportedWork>,
-    Same<ExportedWorkbook, spec.ExportedWorkbook>,
     Same<GridChange, spec.GridChange>,
     Same<GridChangeEvent, spec.GridChangeEvent>,
     Same<HistoryChange, spec.HistoryChange>,
@@ -144,12 +139,11 @@ export const contract: Contract = true;
 declare const sheet: NovatrailCanvas;
 declare const crop: SheetSubmission["crop"];
 declare const done: ExportedWork;
-declare const boxes: WorkbookSubmission;
 declare const manifest: Manifest;
 declare const given: open.Task;
 declare const lesson: open.WorkedExample;
 
-/** A task's open view on a handwriting sheet, as the module format 0.10 has it. */
+/** A task's open view on a handwriting sheet, as the module format 0.11 has it. */
 const posts = {
   id: "posts-1",
   statement: [{ text: "How many posts are there?" }],
@@ -187,12 +181,8 @@ sheet.task = {
   items: [{ answer_slots: [{ binding: "widget" }] }],
 };
 sheet.task = { ...posts, canvas: { kind: "handwriting_sheet", grid: "dots", grid_step: 40 } };
-sheet.task = {
-  id: "tables-1",
-  statement: posts.statement,
-  canvas: { kind: "workbook" },
-  items: [{ line: [{ text: "7 ×" }, { binding: "box" }, { text: "= 56" }] }],
-};
+// @ts-expect-error A handwriting sheet is the one kind of canvas.
+sheet.task = { ...posts, canvas: { kind: "workbook" } };
 sheet.manifest = manifest;
 sheet.manifest = undefined;
 /** app's task, of spec's type, goes in as it is, the chips of what it gives too. */
@@ -200,11 +190,8 @@ sheet.task = given;
 sheet.task = { ...posts, givens: ["A post every 4 m."], unknown: "How many posts there are." };
 
 export const work: Promise<ExportedWork | null> = sheet.exportWork();
-/** The work's key tells its kind: the crop of a sheet, or the crops of a workbook's boxes. */
-export const sent: Blob | readonly Blob[] =
-  "png" in done ? done.png : done.cells.map(({ png }) => png);
-export const place: readonly [number, number] | undefined =
-  "cells" in done ? [done.cells[0]?.item ?? 1, done.cells[0]?.slot ?? 1] : undefined;
+/** Every work has the crop of its sheet. */
+export const sent: Blob = done.png;
 export const history: readonly HistoryEvent[] = sheet.history;
 /**
  * The picture of the work, a PNG of the whole surface with no condition, for a stored work's
@@ -219,14 +206,9 @@ sheet.paintFlash = true;
 sheet.paintStats = stats;
 // @ts-expect-error The flash is on or off, nothing else.
 sheet.paintFlash = "on";
-/** A workbook's marks stand on answer cells, by their item and slot. */
-sheet.marks = {
-  submission: boxes,
-  marks: [{ kind: "frame", at: { cell: { item: 1, slot: 2 } }, name: "This box" }],
-};
 /**
- * Which answer slots the strokes fill, per item, per slot: a workbook's boxes, or a sheet's one
- * answer anywhere; null for a sheet of choices or with no task.
+ * Which answer slots the strokes fill, per item, per slot: a sheet's one answer anywhere; null
+ * for a sheet of choices or with no task.
  */
 export const filled: Filled | null = sheet.filled;
 export const first: boolean | undefined = sheet.filled?.[0]?.[0];
@@ -262,6 +244,7 @@ document.addEventListener("gridchange", (event) => {
  * beside the crop.
  */
 sheet.paper = { statement, source: "module", options: ["7", "8", "9"] };
+sheet.paper = { statement, source: "module", options: ["7", "8", "9"], optionsOpen: true };
 sheet.chosen = 1;
 sheet.chosen = undefined;
 export const picked: number | undefined = sheet.chosen;
@@ -484,18 +467,15 @@ document.addEventListener("toolchange", (event) => {
   // @ts-expect-error The tool told is the learner's choice, to read.
   event.detail.tool = "pen";
 });
-// @ts-expect-error The filled boxes are the element's to tell, not the consumer's to set.
+// @ts-expect-error The filled slots are the element's to tell, not the consumer's to set.
 sheet.filled = null;
 // @ts-expect-error Nor to change in place.
 sheet.filled?.[0]?.push(true);
-// @ts-expect-error A workbook's work has no PNG of a sheet: its key tells which it is.
-export const png: Blob = done.png;
-if ("cells" in done) {
-  // @ts-expect-error The crops are the element's to give, not the consumer's to change.
-  done.cells.push({ item: 1, slot: 1, png: new Blob() });
-}
-// @ts-expect-error An answer cell has no ID: its place names it.
-sheet.marks = { submission: boxes, marks: [{ kind: "frame", at: { cell: "a" }, name: "This" }] };
+sheet.marks = {
+  submission: fromPaper.submission,
+  // @ts-expect-error A mark stands on a group or a box of the crop: an answer slot is no place.
+  marks: [{ kind: "frame", at: { cell: { item: 1, slot: 1 } }, name: "This" }],
+};
 // @ts-expect-error null is no manifest: undefined, and undefined alone, is none.
 sheet.manifest = null;
 // @ts-expect-error null is no worked example: undefined, and undefined alone, is none.

@@ -435,11 +435,11 @@ describe("the work of a task from paper for checking", () => {
       }),
     );
     expect("tracing" in marks.submission).toBe(true);
-    const places = placesOf(marks, strokes, null, undefined, paper);
+    const places = placesOf(marks, strokes, undefined, paper);
     expect(places[0]?.ids.length).toBeGreaterThan(0);
     expect(() => placesOf(marks, strokes)).toThrow(/a task from paper's context/);
     expect(() =>
-      placesOf(marks, strokes, null, undefined, {
+      placesOf(marks, strokes, undefined, {
         at: [0, 0],
         scale: 1,
         onTracing: paper.onTracing,
@@ -448,7 +448,7 @@ describe("the work of a task from paper for checking", () => {
     // A sheet's context is no task from paper's, which a sheet's marks never go back to.
     const { tracing: _, ...sheet } = work.submission;
     const sheets = marksOf(stored({ submission: sheet, marks: [] }));
-    expect(() => placesOf(sheets, strokes, null, undefined, paper)).toThrow(
+    expect(() => placesOf(sheets, strokes, undefined, paper)).toThrow(
       /a sheet's context, and this is a task from paper/,
     );
   });
@@ -484,7 +484,7 @@ describe("the work of a task from paper for checking", () => {
         ],
       }),
     );
-    const places = placesOf(marks, strokes, null, undefined, paper);
+    const places = placesOf(marks, strokes, undefined, paper);
     expect(places).toEqual([
       { ids: [], box: { minX: 220, minY: 120, maxX: 220, maxY: 170 }, correct: true },
       { ids: [], box: { minX: 300, minY: 400, maxX: 300, maxY: 460 }, correct: false },
@@ -544,7 +544,7 @@ describe("the work of a task from paper for checking", () => {
       stored({ submission: work.submission, marks: [marker([0, 0, 1000, 1000]), marker(far)] }),
     );
     expect(marks.marks[0]).toEqual(marker([0, 0, 1000, 1000]));
-    const [taken, none] = placesOf(marks, strokes, null, undefined, paper);
+    const [taken, none] = placesOf(marks, strokes, undefined, paper);
     if (!taken || !none) throw new Error("no place");
     expect(taken.ids.length).toBeGreaterThan(0);
     expect(taken.line).toBe(true);

@@ -1,5 +1,5 @@
-// The package's entry point @altnovatrail/canvas: the canvas as a custom element, one for every
-// canvas kind, with its markup in an open shadow root. Importing it registers the element,
+// The package's entry point @altnovatrail/canvas: the canvas as a custom element, with its
+// markup in an open shadow root. Importing it registers the element,
 // once: a page has one element of this name. The types of its contract with app are spec's, of
 // @altnovatrail/spec/canvas: the element implements its CanvasElement, and the package puts the
 // element and its events in the DOM's maps.
@@ -15,14 +15,8 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.10, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.11, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
-//
-// The workbook's lines, laid out on its page, stand on the template in place of the grid —
-// numbers, text and boxes, which a screen reader reads in the task's order. Each stroke
-// is in one box or in none, by a rule of whole numbers, and `filled` tells which boxes hold one: a
-// filled box's frame is thicker, and its name says so. A workbook's work for checking is the
-// crop of each filled box, with the table of the boxes' strokes for its context.
 //
 // A lesson's worked example it shows on a sheet the learner does not write on: its statement above
 // the sheet, its grid, and no bar, while a finger or a pen scrolls the sheet as the browser scrolls
@@ -32,8 +26,7 @@
 // pictures of the statement and of the demo come from the consumer's media, one file for each
 // reference, all of them as the task or the example comes: a part opened shows its picture at
 // once. A picture on an area of the sheet stands on the layer of the author's demo, over its area,
-// and the sheet scrolls to the area as the part opens. A worked example on a workbook lays
-// its lines out as a task's, and a part of its demo that fills a box writes the box's value in it.
+// and the sheet scrolls to the area as the part opens.
 //
 // The keyboard goes into the sheet and out: a container that scrolls is a region named by the
 // canvas kind, with a stop of Tab of its own and a ring when the keyboard brings the focus there;
@@ -85,7 +78,6 @@ import type {
 } from "@altnovatrail/spec/canvas";
 import type { ExpectedMarks } from "@altnovatrail/spec/formatv0/open";
 import type { Vec2 } from "perfect-freehand";
-import { type Cell, cellOf, cellsOf, type Filled, filledOf, sheetFilledOf } from "../core/boxes.js";
 import { Clock } from "../core/clock.js";
 import { boxWithin } from "../core/crop.js";
 import { Cut, cutOf } from "../core/cut.js";
@@ -98,12 +90,11 @@ import {
   type ExamplePart,
   exampleOf,
   exampleTemplate,
-  filledBy,
-  fillValue,
   sameExample,
   type WorkedExample,
 } from "../core/example.js";
 import { sameItems } from "../core/fields.js";
+import { type Filled, sheetFilledOf } from "../core/filled.js";
 import { type Box, boxOf } from "../core/geometry.js";
 import { dotsTiling, gridBand, gridPath, thinned } from "../core/grid.js";
 import { type Contact, Hands } from "../core/hands.js";
@@ -120,15 +111,6 @@ import {
   shownOf,
 } from "../core/marks.js";
 import { outline } from "../core/outline.js";
-import {
-  isBox,
-  LAYOUT,
-  type Page,
-  type PageBox,
-  type PageItem,
-  type PageText,
-  pieceWidth,
-} from "../core/page.js";
 import { onStatement, type PlaceBox, readMarks, THRESHOLDS, type Word } from "../core/places.js";
 import { encodePNG } from "../core/png.js";
 import { type PointerSample, Recorder } from "../core/recorder.js";
@@ -150,16 +132,10 @@ import {
   penSettingsOf,
   reachOf,
 } from "../core/style.js";
-import {
-  cellsForCheck,
-  drawingSubmissionOf,
-  paperWorkForCheck,
-  workForCheck,
-} from "../core/submission.js";
+import { drawingSubmissionOf, paperWorkForCheck, workForCheck } from "../core/submission.js";
 import {
   HAND,
   isTool,
-  isWorkbook,
   NO_TASK,
   SELECT,
   sameLayer,
@@ -182,6 +158,7 @@ import {
   onSheet,
   onTracing,
   optionsOf,
+  optionsOpenOf,
   optionTriesOf,
   PAPER_GRIDS,
   readingOf,
@@ -223,6 +200,7 @@ import {
   type PaperPart,
   type PartShape,
   partTapped,
+  tapTarget,
 } from "../core/widget.js";
 import {
   type Cutting,
@@ -232,10 +210,10 @@ import {
   type TapMark,
   Work,
 } from "../core/work.js";
-import { ZOOM_MIN, ZOOM_STEP } from "../core/zoom.js";
-import { placeOver, SVG, write } from "./attributes.js";
+import { quarterBelow, ZOOM_MIN } from "../core/zoom.js";
+import { SVG, write } from "./attributes.js";
 import { Flash } from "./flash.js";
-import { knows, labelsFor, say, sayAround } from "./labels.js";
+import { knows, labelsFor, say } from "./labels.js";
 import { Parts } from "./parts.js";
 import { pensStyle, samePens, screenColourOf } from "./pens.js";
 import { Pictures } from "./pictures.js";
@@ -272,11 +250,9 @@ export type {
   DemoChangeEvent,
   DrawingCover,
   EraserMode,
-  ExportedCell,
   ExportedPaper,
   ExportedSheet,
   ExportedWork,
-  ExportedWorkbook,
   GridChange,
   GridChangeEvent,
   HistoryChange,
@@ -315,9 +291,9 @@ export type {
   WidgetStatus,
   WidgetView,
 } from "@altnovatrail/spec/canvas";
-export type { Filled, Filling } from "../core/boxes.js";
 export type { Crop, Frame } from "../core/crop.js";
 export type { DemoState, WorkedExample } from "../core/example.js";
+export type { Filled } from "../core/filled.js";
 export type { GridKind } from "../core/grid.js";
 export type { Group } from "../core/groups.js";
 export type { HistoryEvent, Piece } from "../core/history.js";
@@ -325,14 +301,12 @@ export type { InkPoint, Stroke } from "../core/ink.js";
 export type { Manifest } from "../core/manifest.js";
 export type {
   Anchor,
-  CellPlace,
   CropNumbers,
   Mark,
   Marks,
   PaperSubmission,
   SheetSubmission,
   Submission,
-  WorkbookSubmission,
 } from "../core/marks.js";
 export type { Canvas, Task, Tool } from "../core/task.js";
 
@@ -492,13 +466,9 @@ const ERASER_RADIUS_PX = 10;
 // forced colours the system's colours stand in for them. The element is horizontal whatever writing
 // mode the page is in: a sheet has no other.
 //
-// A workbook's lines are printed in the ink's colour and the consumer's font, and nothing else the
-// element inherits — spacing, weight, transforms, the direction — moves them: `all: initial` takes
-// it off, and what the print needs comes back. A box's frame is one CSS pixel at any scale,
-// on whole device pixels: an antialiased line of one pixel would lose its contrast. A filled box's
-// is three, in the same ink, and the system's highlight with forced colours. A dot of the grid
-// is three pixels across at the fit and above it — two on a sheet narrower than a tablet's, a
-// phone's —, and smaller by the zoom below it, so that a sheet zoomed out is no field of dots.
+// A dot of the grid is three pixels across at the fit and above it — two on a sheet narrower than a
+// tablet's, a phone's —, and smaller by the zoom below it, so that a sheet zoomed out is no field of
+// dots.
 const STYLE = `
 :host {
   display: flex; flex-direction: column; isolation: isolate; writing-mode: horizontal-tb;
@@ -653,18 +623,6 @@ const STYLE = `
   vector-effect: non-scaling-stroke;
 }
 .grid.dots { stroke-width: calc(var(--dot, 3px) * min(1, var(--zoom, 1))); stroke-linecap: round; }
-.print {
-  all: initial; font-family: inherit; visibility: inherit; pointer-events: none; direction: ltr;
-  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  font-variant-numeric: tabular-nums; font-size: ${LAYOUT.size}px;
-  color: var(--novatrail-canvas-ink, ${INK});
-}
-.print text { fill: currentColor; }
-.print rect {
-  fill: none; stroke: currentColor; stroke-width: 1px; vector-effect: non-scaling-stroke;
-  shape-rendering: crispEdges;
-}
-.print rect.filled { stroke-width: 3px; }
 canvas {
   display: block; color: var(--novatrail-canvas-ink, ${INK}); transition: color 1ms step-end;
   touch-action: none;
@@ -1006,9 +964,6 @@ canvas {
 @media (forced-colors: active) {
   .sheet { outline: 1px solid CanvasText; }
   .grid { stroke: GrayText; }
-  .print text { fill: CanvasText; }
-  .print rect { stroke: CanvasText; }
-  .print rect.filled { stroke: Highlight; }
   canvas { color: CanvasText; }
   .marks rect { stroke: Highlight; }
   .marks .halo { fill: Canvas; stroke: CanvasText; }
@@ -1536,7 +1491,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   readonly #sheet = document.createElement("div");
   /** The sheet's visible part, where its layers stand, bottom to top. */
   readonly #stage = document.createElement("div");
-  /** The author's template: a sheet's grid, or a workbook's lines, a list of its items. */
+  /** The author's template: the sheet's grid. */
   readonly #template = svgLayer("template");
   readonly #grid = document.createElementNS(SVG, "path");
   /**
@@ -1554,8 +1509,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * length the consumer gives into pixels here, as it does the column's padding.
    */
   readonly #cardRoom = document.createElement("div");
-  readonly #print = document.createElementNS(SVG, "g");
-  readonly #lines = document.createElementNS(SVG, "g");
   /** The module's widget, from stage 4: empty till then. */
   readonly #widget = htmlLayer("widget");
   /** The author's demo: a worked example's pictures on areas of the sheet. */
@@ -1743,6 +1696,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * it or the work, or the options open.
    */
   #placing = false;
+  /** The picture whose paper the element has laid at the start: none before a view to lay it in. */
+  #laidBy: Blob | undefined;
   /** The options of a task of a module, as checked, the one the consumer chose, and the verdicts. */
   #options: readonly string[] | undefined;
   #chosen: number | undefined;
@@ -1755,6 +1710,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** The layer the stroke under way is written on, and the erasing under way erases. */
   #writeOn: "tracing" | undefined;
   #eraseOn: "tracing" | "sheet" | undefined;
+  /**
+   * The steps moved on before their pictures were read, on this work, whose strokes are still to
+   * leave, for the learner's next acts came first: the next step moved on takes them off.
+   */
+  #late: { readonly work: Work; readonly steps: readonly Moved[] } | undefined;
   /** Each stroke of the tracing paper where it lies on the sheet, for the place it was moved to. */
   #placed = new WeakMap<
     Stroke,
@@ -1889,19 +1849,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /** How far the learner has gone through the example's demo, frozen, or undefined without one. */
   #demoState: DemoState | undefined;
   #shownTemplate: Template = NO_TASK;
-  /**
-   * A workbook's page, its boxes in the task's order and their frames, and the box each stroke is
-   * in, worked out once: a stroke never changes, and a new page starts the map anew.
-   */
-  #laid: Page | undefined;
-  #cells: readonly Cell[] = [];
-  #rects: readonly SVGRectElement[] = [];
-  /**
-   * The texts of the values a worked example's demo has written in its boxes, one for each frame
-   * that has had one.
-   */
-  #values: (SVGTextElement | undefined)[] = [];
-  #taken = new WeakMap<Stroke, number>();
   /** Which answer slots are filled, the same array until one changes, or null. */
   #filled: Filled | null = null;
   /** Whether the task's one answer is anywhere on the sheet. */
@@ -2011,19 +1958,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       band.append(document.createElementNS(SVG, "path"));
       band.firstElementChild?.setAttribute("class", "grid");
     }
-    this.#print.setAttribute("class", "print");
     this.#hover.className = "hover";
     this.#hover.setAttribute("aria-hidden", "true");
     this.#hover.hidden = true;
-    // The constructor reads no attribute: the labels of a demo's boxes are English till `lang`
-    // comes.
-    this.#nameBoxes(null);
+    // The constructor reads no attribute: the grip's label is English till `lang` comes.
     this.#nameGrip(null);
-    this.#lines.setAttribute("role", "list");
-    this.#print.append(this.#lines);
     const defs = document.createElementNS(SVG, "defs");
     defs.append(this.#dotTile);
-    this.#template.append(this.#grid, defs, this.#dots, this.#print);
+    this.#template.append(this.#grid, defs, this.#dots);
     this.#show.append(this.#parts.layer);
     this.#widget.append(this.#host.panel);
     this.#stage.append(
@@ -2066,7 +2008,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     // The styles keep every text of the element from a selection; a selection that a script or an
     // engine starts anyway does not start here.
     root.addEventListener("selectstart", (event) => event.preventDefault());
-    this.#lay(NO_TASK);
+    this.#drawGrid();
     this.#refresh();
 
     this.#canvas.addEventListener("pointerdown", (event) => this.#down(event));
@@ -2163,7 +2105,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The settings of the pen and the eraser, frozen: canvas's as the element comes — a pen, black
-   * and three units wide, a blue liner, a yellow marker, and an eraser of strokes whole, 16 units
+   * and 4.5 units wide, a blue liner, a yellow marker, and an eraser of strokes whole, 16 units
    * across. The learner changes them in the popovers of the pen and the eraser, which a `penchange`
    * tells; the consumer keeps them and gives them back to the next element, which tells nothing.
    * The next stroke takes the style of the kind in use, and the eraser its mode and its size: a
@@ -2212,18 +2154,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.10: its ID, its statement, which the
+   * The open view of the task, of the module format 0.11: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows —, the widget of a task on a
    * widget, which the element checks and draws nothing of — `widget` hosts it —, and its
-   * items. A workbook's items are its lines, which the template shows, laid out on the page. The
-   * type is spec's, with the element's own tools. A task the schema
-   * refuses is a TypeError that names the field, a field the open view has not among it, and so are
-   * a workbook whose lines do not fit, at the first item that does not, and an answer slot in
-   * a zone; the sheet passes over a choice and an item's text, which app shows, and an answer
+   * items. The type is spec's, with the element's own tools. A task the schema
+   * refuses is a TypeError that names the field, a field the open view has not among it, and so is
+   * an answer slot in a zone; the sheet passes over a choice and an item's text, which app shows, and an answer
    * slot of the widget's state, which the widget reports. Another task of the
-   * same layer, tools and statement changes nothing, and any other changes the template alone, of
-   * either kind: the work stays, for the next task is a new element. A task without the
+   * same layer, tools and statement changes nothing, and any other changes the template alone:
+   * the work stays, for the next task is a new element. A task without the
    * eraser puts the pen back, with no event. While a worked example is shown a task is a TypeError,
    * and `undefined` changes nothing: the element shows one or the other.
    */
@@ -2252,9 +2192,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.10 — its statement, which the element shows above the sheet as a task's,
-   * the grid of its sheet or the lines of its workbook, and the parts of the author's demo, which
-   * on a workbook fill the lines' boxes with their values. The type is spec's.
+   * module format 0.11 — its statement, which the element shows above the sheet as a task's,
+   * the grid of its sheet, and the parts of the author's demo. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
    * the sheet has a history of writing, or while a stroke or an erasing is under way, is a
    * TypeError, and so is one the schema refuses, at its field. `undefined` takes the example off,
@@ -2288,7 +2227,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#sheet.classList.remove("example");
       this.#demoState = undefined;
       this.#parts.clear();
-      this.#showFills(new Map());
       this.#present(NO_TASK);
     } else if (shown === undefined || !sameExample(checked, shown)) {
       // No mark stands on its sheet: its history is empty, and every submission has strokes. What
@@ -2298,8 +2236,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#sheet.classList.add("example");
       this.#demoState = DEMO_START;
       this.#parts.clear();
-      // The last example's values leave its boxes: another may keep the same page.
-      this.#showFills(new Map());
       this.#present(exampleTemplate(checked));
     }
   }
@@ -2317,8 +2253,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * picture is read as it comes; till then the paper has its largest size. A task of a module, its
    * `source` "module", has an opaque paper and may have `options`: behind one button on the paper
    * under its picture, which shows them in its place, none chosen (`chosen`) and none judged
-   * (`optionVerdicts`) as they come; another crop shuts them behind the button again. Options on
-   * another task, fewer than two or a text of white space alone are a TypeError. Its `goal`, the
+   * (`optionVerdicts`) as they come; another crop shuts them behind the button again. With
+   * `optionsOpen` they stand open as the paper comes, with no button. Options on another task, fewer
+   * than two or a text of white space alone are a TypeError, and so is `optionsOpen` without them. Its `goal`, the
    * item of the goal the engine chose it toward, follows the sign's words; the same crop with
    * another goal changes the sign alone. A goal on another task, or blank, is a TypeError. A step
    * of a lesson, its `source` "lesson", has an opaque paper with no sign and its statement's
@@ -2376,6 +2313,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       throw new TypeError(`paper.source: "photo", "module" or "lesson", not ${String(source)}`);
     }
     const options = optionsOf(paper.options, source);
+    const open = optionsOpenOf(paper.optionsOpen, options);
     const goal = goalOf(paper.goal, source);
     const words = wordsOf(paper.words, source) ?? [];
     // A widget stands on the paper of a module or of a lesson alone.
@@ -2393,6 +2331,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#lightWords();
       this.#drawProgram();
       this.#offer(options);
+      this.#tracingPaper.optionsOpen = open;
       this.#request();
       return;
     }
@@ -2415,10 +2354,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     // a module's or a lesson's paper is opaque whatever its state says.
     this.#tracing = tracingState(TRACING_START.at, TRACING_START.hidden, 1, source === "photo");
     this.#placing = true;
+    this.#laidBy = undefined;
     this.#reading = undefined;
     this.#tracingPaper.reading = undefined;
     this.#tracingPaper.show(statement, () => this.#sized());
     this.#offer(options);
+    this.#tracingPaper.optionsOpen = open;
     this.#whole = true;
     this.#present(PAPER_TEMPLATE);
     this.#request();
@@ -2670,28 +2611,53 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       );
     }
     const work = this.#work;
-    let off: number[] = [];
-    let kept: string[] = [];
-    // While the picture is still read no word is known: the marks of the program are fixed alone.
-    if (this.#tracingPaper.pictured && this.#words.length > 0) {
-      const places = this.#wordPlaces();
-      const traced = work.strokes
-        .filter(({ id }) => work.onTracing(id))
-        .map(({ id, points }) => ({ id, points: points.map(({ x, y }) => [x, y] as const) }));
-      const marked = new Set(
-        readMarks(
-          places,
-          traced.map(({ points }) => points),
-        ),
-      );
-      off = traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id);
-      kept = words.filter((word) => marked.has(word));
-    }
-    if (!work.keep(off, kept, performance.now(), this.#ownRuns())) return false;
+    const late = this.#late?.work === work ? this.#late.steps : [];
+    this.#late = undefined;
+    // While the picture is still read no word's place is known: the marks of the program are fixed
+    // alone, and the strokes leave once it is read.
+    const known = this.#tracingPaper.pictured;
+    const leaving = late.map((step) => leavingOf(work, step));
+    if (known) leaving.push(leavingOf(work, { words, places: this.#wordPlaces() }));
+    const done = this.#moveOn(leaving, this.#ownRuns());
+    if (!known && this.#words.length > 0) this.#keepOnceRead([...words]);
+    return done;
+  }
+
+  /** A step moves on: strokes leave, words stay lit, and the program's marks are fixed. */
+  #moveOn(leaving: readonly Leaving[], joined: readonly (readonly string[])[] = []): boolean {
+    const off = leaving.flatMap((each) => each.off);
+    const kept = leaving.flatMap((each) => each.kept);
+    if (!this.#work.keep(off, kept, performance.now(), joined)) return false;
     this.#rightNow = false;
     this.#endDrawing();
     this.#changed();
     return true;
+  }
+
+  /**
+   * The rest of `keepStep` of a step whose picture is still read, once it is: its strokes on its
+   * statement leave, by its own words though the paper has moved on to another step's. It lands
+   * only while the learner did nothing after the step: it would take the undo of their next act
+   * away, and fix a mark the next step may still take off. After one, the next step moved on does
+   * it, by the strokes as they are by then.
+   */
+  #keepOnceRead(words: readonly string[]): void {
+    const work = this.#work;
+    const statement = this.#words;
+    const strokes = new Set(work.strokes.map(({ id }) => id));
+    const acts = actsOf(work);
+    void this.#tracingPaper.read.then(({ unit }) => {
+      if (this.#work !== work || !this.isConnected || this.#paper?.source !== "lesson") return;
+      const step = { words, places: wordsAt(statement, unit), strokes };
+      if (actsOf(work) === acts && this.#writer() === undefined) {
+        this.#moveOn([leavingOf(work, step)]);
+      } else {
+        this.#late = {
+          work,
+          steps: [...(this.#late?.work === work ? this.#late.steps : []), step],
+        };
+      }
+    });
   }
 
   /** Sends a step's hint and outlines the parts it shows: see the contract. */
@@ -2717,11 +2683,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /** The statement's words in the paper's units, from its picture's pixels. */
   #wordPlaces(): Word[] {
-    const unit = this.#tracingPaper.unit;
-    return this.#words.map(({ id, box }) => ({
-      id,
-      box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
-    }));
+    return wordsAt(this.#words, this.#tracingPaper.unit);
   }
 
   /**
@@ -2894,8 +2856,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * What a finished stroke taps, or `undefined` when it is a stroke: a tap is a press on the
    * tracing paper of a lesson's step that sets `tapMark`, its every point within `TAP_PX` on the
    * screen of where it came down, that lands on a part — of `tapOn` as the module format lands a
-   * tap, or, while it is undefined, one that holds the middle of no other part —, or that lies over
-   * a part of the widget and lands on none, a tap of nothing.
+   * tap, by the scale the paper has on the screen, or, while it is undefined, one that holds the
+   * middle of no other part —, or that lies over a part of the widget and lands on none, a tap of
+   * nothing.
    */
   #tapOf(stroke: Stroke): { readonly part: PaperPart | undefined } | undefined {
     if (this.#tapMark === undefined || this.#paper?.source !== "lesson") return undefined;
@@ -2904,7 +2867,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (first === undefined) return undefined;
     const parts = this.#host.parts;
     const on = this.#tapOn;
-    const part = on === undefined ? partTapped(parts, first) : landTap(parts, on, first);
+    const target = tapTarget(this.#pxOf("tracing"));
+    const part = on === undefined ? partTapped(parts, first) : landTap(parts, on, first, target);
     if (part !== undefined) return { part };
     return onAnyPart(parts, first) ? { part: undefined } : undefined;
   }
@@ -2914,10 +2878,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * where it came down.
    */
   #tapped(stroke: Stroke, layer: "tracing" | undefined): boolean {
-    const screen = this.#view();
+    const px = this.#pxOf(layer);
     const [first] = stroke.points;
-    if (screen === undefined || first === undefined) return false;
-    const reach = TAP_PX / (screen.k * this.#layerScale(layer));
+    if (px === 0 || first === undefined) return false;
+    const reach = TAP_PX / px;
     return stroke.points.every(({ x, y }) => Math.hypot(x - first.x, y - first.y) <= reach);
   }
 
@@ -3142,6 +3106,25 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
+   * The page's zoom, one for every sheet of the page: 1 is the fit, from 0.5 to 2, as Zoom in, Zoom
+   * out and a pinch set it; the point of the sheet in the middle of what is in sight stays where it
+   * was. The consumer sets one for as long as something of its own lies over a part of the sheet,
+   * and gives the learner's back after it, unless it reads another here than it set: the learner has
+   * zoomed since. Nothing moves under a pointer that writes or erases: a zoom given then is not
+   * taken, and reading tells. A number past the bounds is kept within them; no number is a TypeError.
+   */
+  get zoom(): number {
+    return PAGE_ZOOM.value;
+  }
+
+  set zoom(value: number) {
+    if (typeof value !== "number" || Number.isNaN(value)) {
+      throw new TypeError(`<${TAG}> takes a zoom that is a number`);
+    }
+    if (!PEN_MODE.writing) PAGE_ZOOM.set(value);
+  }
+
+  /**
    * The reading of the task from paper's statement in clean print: `undefined` offers no
    * "Recognise"; `"ready"` offers it, and its press sends a `tracingread`; `"busy"` waits; `"done"`
    * holds the statements, which take the crop's place for the learner who asked, till "Original".
@@ -3196,10 +3179,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.10", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.11", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
-   * statement's and a workbook's lines'. Without a manifest the digits are 24 px, and the statement
-   * and the lines are in the element's own `lang`. The rest of it the element passes over, but for
+   * statement's. Without a manifest the digits are 24 px, and the statement is in the element's own
+   * `lang`. The rest of it the element passes over, but for
    * the canvas settings, which are its own: one it does not know is a TypeError. A manifest it
    * cannot read is a TypeError that names the field, and the element stays as it was; the same
    * object given again is read again, for the consumer may have changed it. The task and the
@@ -3217,7 +3200,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (settings.lang !== this.#settings.lang) {
       this.#statement.lang = settings.lang;
       this.#parts.lang = settings.lang;
-      write(this.#lines, "lang", settings.lang ?? null);
     }
     this.#settings = settings;
     this.#host.settle(this.#widgetSettings());
@@ -3354,9 +3336,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * Which answer slots the learner's strokes fill, per item, per slot, in the task's order, by the
    * strokes `exportWork()` would take — not the stroke under way, but those under an eraser not
-   * yet lifted. A workbook's boxes, each whether it holds one: a stroke is in one box
-   * or in none, by the boxes' rule, and what is in none is the draft. A sheet's one answer anywhere
-   * on it, whether the sheet holds one. `null` for a sheet of choices,
+   * yet lifted. A sheet's one answer anywhere on it, whether the sheet holds one. `null` for a sheet of choices,
    * whose options app marks, for one of the widget's state, which the widget reports, for a sheet
    * with no task, and for a worked example. Frozen, and the
    * same array until a slot changes. An action on the sheet changes it before its
@@ -3368,17 +3348,14 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The tutor's marks of one submission, with the context the element gave with its work: each a
-   * frame where a group of strokes is, or a box on the crop the model saw, and on a workbook where
-   * an answer cell is, by its item and its slot. A mark holds on to the strokes the model saw there
-   * and is drawn around those of them the sheet shows, as they are now — a cell's around its box
-   * too: new strokes do not move it, and when all of them are erased it is gone, till undo brings
-   * them back. A box of a workbook that was empty is framed alone. A box that comes near no stroke,
-   * and a cell on a sheet, which takes no zones, have no frame: the question is asked without one.
-   * The type is spec's. A submission goes back to a sheet whose history holds its strokes, as its
-   * digest tells, and a workbook's to a page of its boxes: one of other strokes or other boxes is a
-   * TypeError, and so are marks given before the task and the history they hold on to, and marks
-   * that are not marks. A new history, and a new page, put the marks back on their strokes, or take
-   * them off. `undefined` takes the marks off. Every value is checked as it comes, and marks equal
+   * frame where a group of strokes is, or a box on the crop the model saw. A mark holds on to the
+   * strokes the model saw there and is drawn around those of them the sheet shows, as they are now:
+   * new strokes do not move it, and when all of them are erased it is gone, till undo brings them
+   * back. A box that comes near no stroke has no frame: the question is asked without one. The type
+   * is spec's. A submission goes back to a sheet whose history holds its strokes, as its digest
+   * tells: one of other strokes is a TypeError, and so are marks given before the task and the
+   * history they hold on to, and marks that are not marks. A new history puts the marks back on
+   * their strokes, or takes them off. `undefined` takes the marks off. Every value is checked as it comes, and marks equal
    * to those shown write nothing. A worked example's sheet has nothing to mark: marks are a
    * TypeError there.
    */
@@ -3436,10 +3413,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The element's `lang` came, changed or went: its buttons and a workbook's boxes are labelled in
-   * it, or in English for a language their labels are not in, and for none. Or
+   * The element's `lang` came, changed or went: its buttons are labelled in it, or in English for a language their labels are not in, and for none. Or
    * `tools-hidden` did: while the element has it, the bar is out of sight and of the accessibility
-   * tree, as `app` hides it on a phone under its tutor's sheet. An attribute the
+   * tree, as `app` hides it under its tutor's window from below. An attribute the
    * element had before it was defined comes here just after the constructor, which reads no
    * attribute. Or `unstyled` did: while the element has it, a stroke takes no style, 3 units wide
    * in the theme's ink, no popover opens, and the eraser takes whole strokes as near as it
@@ -3462,24 +3438,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#selection.label(this.getAttribute("lang"));
     this.#nameGrip();
     this.#nameRegion();
-    this.#nameBoxes();
-    this.#markBoxes();
-  }
-
-  /**
-   * The demo's list says a box it fills in the labels' language, around its value, which is a node
-   * of its own in the parts' language: "Box 1.2: " and "5"; its open items too, anew.
-   * Without `lang` the labels are English, as the element's own.
-   */
-  #nameBoxes(tag: string | null = this.getAttribute("lang")): void {
-    const { lang, labels } = labelsFor(tag);
-    this.#parts.fillWords = (part) => {
-      const name = say(labels.boxIn, { line: part.fill.line, slot: part.fill.box });
-      const value = this.#example === undefined ? "" : fillValue(this.#example, part);
-      if (value === "") return { before: name, value, after: "", lang };
-      const [before, after] = sayAround(labels.valued, "value", { name });
-      return { before, value, after, lang };
-    };
   }
 
   /** The tracing paper's grip is named in the labels' language, and its tooltip says it. */
@@ -3590,16 +3548,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * The work for checking, when the consumer asks for it, at Check, at the height of a
    * digit the manifest asks for. On a sheet it is the crop of the strokes the sheet
    * shows, its PNG, and the context of the submission — the crop's numbers, the groups and their
-   * digest. On a workbook it is the crop of each filled box, by its strokes alone, with
-   * its item and its slot, and the context — the table «box → stroke IDs» and its digest; the
-   * draft goes nowhere. On a task from paper it is the crop with the paper's picture, the task's
+   * digest. On a task from paper it is the crop with the paper's picture, the task's
    * crop and the context; on a task of a module, beside them, the crop of the strokes alone that
    * the screen shows, made as a sheet's is, for a check by the module's key, and where it lies on
    * the crop with the picture. The consumer keeps the context, sends only the PNGs and their places to be checked, and gives the context back
    * with the tutor's marks. It is the sheet as it is when this is called: a stroke under way is not on it yet, while the strokes
-   * under an eraser not yet lifted still are, as `filled` has them. A sheet without strokes, and a
-   * workbook with no box filled, have no work to check, and the promise gives null (H3); so has a
-   * worked example, whose sheet the learner does not write on.
+   * under an eraser not yet lifted still are, as `filled` has them. A sheet without strokes has no
+   * work to check, and the promise gives null (H3); so has a worked example, whose sheet the learner does not write on.
    */
   async exportWork(): Promise<ExportedWork | null> {
     if (this.#example !== undefined) return null;
@@ -3647,14 +3602,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
               ),
             }),
       });
-    }
-    if (isWorkbook(this.#shownTemplate)) {
-      const work = cellsForCheck(this.#work.strokes, this.#cells, digit);
-      if (work === null) return null;
-      const cells = work.cells.map(({ item, slot, png }) =>
-        Object.freeze({ item, slot, png: blobOf(png) }),
-      );
-      return Object.freeze({ cells: Object.freeze(cells), submission: work.submission });
     }
     const work = workForCheck(this.#work.strokes, digit);
     if (work === null) return null;
@@ -4249,6 +4196,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     return layer === "tracing" && this.#tracing !== undefined ? scaleIn(this.#tracing) : 1;
   }
 
+  /** How many CSS pixels a unit of a layer takes on the screen, or 0 while the sheet has no view. */
+  #pxOf(layer: "tracing" | undefined): number {
+    return (this.#view()?.k ?? 0) * this.#layerScale(layer);
+  }
+
   /** Select's shape from the points its pointer went through: the lasso, or the rectangle. */
   #shapeOf(points: readonly Point[]): Point[] {
     if (this.#pens.select === "lasso") return [...points];
@@ -4562,8 +4514,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * The picture of the work, for the `picture` of a stored work that app puts on the server, a
    * method of the agreement with app: the PNG of the strokes the surface shows,
-   * with no condition — the sheet's page, or the workbook's whole page with its draft, and the ink
-   * past the page, right and down, with the tracing paper where it lies —, whatever is filled and
+   * with no condition — the sheet's page, and the ink past the page, right and down, with the tracing paper where it lies —, whatever is filled and
    * whether the work was sent to be checked or not; an empty surface, and a worked example's, is
    * white. The strokes are those `exportWork()` takes, as the history has them: not the stroke
    * under way, but those under an eraser not yet lifted. Each is the outline the screen fills, on
@@ -4736,7 +4687,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A task's template, or a worked example's, in place of the last. The layer and the
-   * statement apart: a new grid or new lines leave the statement and its pictures as they are, and
+   * statement apart: a new grid leaves the statement and its pictures as they are, and
    * the other way round. A tool not allowed puts the pen back, with no event, and the row shows
    * what it is of, by its name, and the tools allowed: only what has changed is written. Then the
    * element names the pictures of the task or the example, its statement's and its demo's: a file
@@ -4747,14 +4698,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const shown = this.#shownTemplate;
     this.#shownTemplate = template;
     if (!sameLayer(template, shown) || !sameStatement(template, shown)) this.#tools.pens.close();
-    if (!sameLayer(template, shown)) {
-      this.#lay(template);
-      // A page of other boxes, or of the other kind, puts the marks back or takes them off.
-      this.#replace();
-    } else if (this.#laid === undefined) {
-      // The same grid may ask another answer: the sheet's strokes, or choices that app marks.
-      this.#fill();
-    }
+    if (!sameLayer(template, shown)) this.#drawGrid();
+    // The same grid may ask another answer: the sheet's strokes, or choices that app marks.
+    this.#fill();
     if (!sameStatement(template, shown)) this.#statement.show(template.statement);
     const parts = [...template.statement, ...(this.#example?.demo ?? [])];
     this.#pictures.name(parts.flatMap((part) => ("picture" in part ? [part.picture] : [])));
@@ -4798,85 +4744,17 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The template's layer: a sheet's grid, which says nothing to a screen reader, or a
-   * workbook's lines, which it reads — a list of the items in the task's order, each its number,
-   * its text and its boxes, where the layout puts them.
+   * Which answer slots the strokes fill, the same array until that changes: a sheet's one answer
+   * anywhere on it by any stroke the work for checking would take, or nothing for a sheet of
+   * choices, whose options app marks, or with no task.
    */
-  #lay(template: Template): void {
-    const workbook = isWorkbook(template);
-    this.#drawGrid();
-    write(this.#template, "aria-hidden", workbook ? null : "true");
-    write(this.#template, "role", workbook ? "none" : null);
-    this.#lines.replaceChildren(...(workbook ? template.page.items.map(itemOf) : []));
-    // A canvas of the other kind fills its answer slots anew: a workbook's are its own arrays, and
-    // a sheet's those all sheets share.
-    if (workbook !== (this.#laid !== undefined)) this.#filled = null;
-    this.#laid = workbook ? template.page : undefined;
-    this.#cells = workbook ? cellsOf(template.page) : [];
-    // The frames in the order of the lines, the task's: item by item, slot by slot.
-    this.#rects = [...this.#lines.querySelectorAll("rect")];
-    this.#values = [];
-    this.#taken = new WeakMap();
-    // New frames: marked by the filling if it changed, or else here.
-    if (!this.#fill()) this.#markBoxes();
+  #fill(): void {
+    this.#filled = this.#whole ? sheetFilledOf(this.#work.strokes.length > 0) : null;
   }
 
   /**
-   * Which answer slots the strokes fill, and whether that changed. A workbook's boxes by the boxes'
-   * rule, each stroke's box worked out once: a new array, and the frames marked anew, only if a
-   * box changed. A sheet's one answer anywhere on it by any stroke on it, or
-   * nothing for a sheet of choices or with no task.
-   */
-  #fill(): boolean {
-    const page = this.#laid;
-    if (page === undefined) {
-      // A sheet: its one answer anywhere on it is filled by any stroke the work for checking would
-      // take; a sheet of choices, whose options app marks, has nothing to say.
-      const filled = this.#whole ? sheetFilledOf(this.#work.strokes.length > 0) : null;
-      const changed = filled !== this.#filled;
-      this.#filled = filled;
-      return changed;
-    }
-    const taken = this.#work.strokes.map((stroke) => {
-      let found = this.#taken.get(stroke);
-      if (found === undefined) {
-        found = cellOf(stroke, this.#cells);
-        this.#taken.set(stroke, found);
-      }
-      return found;
-    });
-    const filled = filledOf(page, this.#cells, taken);
-    const shown = this.#filled;
-    if (shown !== null && sameItems(filled, shown, (a, b) => sameItems(a, b))) return false;
-    this.#filled = filled;
-    this.#markBoxes();
-    return true;
-  }
-
-  /**
-   * Each box of the lines as it now is: its frame, thicker when it is filled, and its
-   * name in the labels' language, by the element's `lang` — "Box" alone in its line, numbered by
-   * its slot among several, and "filled" when it is. A value a worked example's demo wrote in it is
-   * no part of its name: its text after the frame says it, in the lines' language. Only
-   * what has changed is written.
-   */
-  #markBoxes(): void {
-    const { lang, labels } = labelsFor(this.getAttribute("lang"));
-    for (const [c, rect] of this.#rects.entries()) {
-      const cell = this.#cells[c];
-      if (cell === undefined) continue;
-      const several = (this.#laid?.items[cell.item - 1]?.boxes.length ?? 0) > 1;
-      const filled = this.#filled?.[cell.item - 1]?.[cell.slot - 1] === true;
-      const name = several ? say(labels.boxAt, { slot: cell.slot }) : labels.box;
-      rect.classList.toggle("filled", filled);
-      write(rect, "aria-label", filled ? say(labels.filled, { name }) : name);
-      write(rect, "lang", lang);
-    }
-  }
-
-  /**
-   * The marks as they were checked when given, back on their strokes after a new history or a new
-   * page, if those have their strokes and boxes, or else off, with no event.
+   * The marks as they were checked when given, back on their strokes after a new history, if it has
+   * their strokes, or else off, with no event.
    */
   #replace(): void {
     if (this.#given === undefined) return;
@@ -4909,7 +4787,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * with its name: a TypeError for a submission that is not this sheet's.
    */
   #places(given: Marks): Placing[] {
-    const cells = isWorkbook(this.#shownTemplate) ? this.#cells : null;
     const tracing = this.#tracing;
     const work = this.#work;
     const paper =
@@ -4920,7 +4797,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
             scale: scaleIn(tracing),
             onTracing: (id: number) => work.onTracing(id),
           };
-    const places = placesOf(given, this.#known(), cells, undefined, paper);
+    const places = placesOf(given, this.#known(), undefined, paper);
     return given.marks.flatMap(({ name }, index) => {
       const placed = places[index];
       return placed ? [{ index, name, placed }] : [];
@@ -4941,7 +4818,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
           shown.index === index &&
           shown.name === name &&
           sameItems(shown.placed.ids, placed.ids) &&
-          sameBox(shown.placed.cell ?? null, placed.cell ?? null) &&
           shown.placed.correct === placed.correct &&
           shown.placed.line === placed.line &&
           (placed.correct === undefined || sameBox(shown.placed.box, placed.box)) &&
@@ -5573,7 +5449,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    */
   #reach(): Size {
     if (this.#example !== undefined) return SHEET;
-    const quarter = Math.max(ZOOM_MIN, Math.floor(this.#zoom / ZOOM_STEP + 1e-6) * ZOOM_STEP);
+    const quarter = Math.max(ZOOM_MIN, quarterBelow(this.#zoom));
     const k = fitScale(innerWidth) * Math.min(1, quarter);
     return extentOf(this.#inkReach(), { width: innerWidth / k, height: (2 * innerHeight) / k });
   }
@@ -5632,9 +5508,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (!PEN_MODE.writing) PAGE_ZOOM.step(larger);
   }
 
-  /** Two fingers pinched by `ratio` about `x` and `y` on the screen: the page's zoom goes by it. */
+  /**
+   * Two fingers pinched by `ratio` about `x` and `y` on the screen: the page's zoom goes by it, but
+   * not while a pointer writes or erases on another sheet of the page, as with the buttons.
+   */
   #pinch(ratio: number, x: number, y: number): void {
-    if (this.#example !== undefined) return;
+    if (this.#example !== undefined || PEN_MODE.writing) return;
     this.#anchor = { x, y };
     try {
       PAGE_ZOOM.set(PAGE_ZOOM.value * ratio);
@@ -5680,16 +5559,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The template's grid over the whole sheet, as far as it goes: the task's, or a task from
-   * paper's that the learner turns, none on a blank one; a workbook has its lines instead. A task
+   * paper's that the learner turns, none on a blank one. A task
    * from paper's dots and squares thin out on a small screen: the learner's grid is an aid, and a
    * task's own step may count.
    */
   #drawGrid(): void {
     const template = this.#shownTemplate;
     const paperGrid = rulingsOf(this.#paperGrid);
-    const grid = isWorkbook(template)
-      ? undefined
-      : this.#paper === undefined
+    const grid =
+      this.#paper === undefined
         ? template.grid
         : paperGrid === undefined
           ? undefined
@@ -5970,11 +5848,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#drawProgram();
     if (this.#placing && this.#tracingPaper.opened) this.#placing = false;
     if (this.#placing) {
-      this.#placeAtStart();
+      this.#layAtStart();
       this.#request();
       return;
     }
-    if (this.#tracingPaper.takeOpening() && this.#fitOpened()) {
+    const opening = this.#tracingPaper.takeOpening();
+    if (opening !== undefined && this.#fitOpened(opening === "pressed")) {
       this.#request();
       return;
     }
@@ -5993,13 +5872,21 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#request();
   }
 
+  /** The paper at the start's place, or in sight as it lies under the eyes that read on down it. */
+  #layAtStart(): void {
+    if (this.#scrolledInto()) this.#keepInSight();
+    else this.#placeAtStart();
+  }
+
   /**
    * A new task's tracing paper where the element puts it: at the top right of the sheet in sight —
    * in the element's container and in the window both —, below the consumer's band over the top, so
    * that its grip and sign stand clear of it, right of the bar of tools and above the consumer's bars
    * at the bottom; at its own size on the screen, a CSS pixel a unit — past scale 1 where the sheet
    * is shown smaller than its units, so that a phone's paper reads as a tablet's, and under it where
-   * the sheet is zoomed in —, or as much smaller as fits it whole there, down to the least scale.
+   * the sheet is zoomed in —, or as much smaller as fits it whole there, down to the least scale,
+   * but with its statement's words no smaller than a child reads: a paper too tall for that runs on
+   * below the room, and the learner scrolls to its rest.
    * With no view yet it keeps the rule's place. Whoever listens hears of it: the place hangs on the
    * window, and a task opened again on another must lie where its sheet's strokes were written
    * beside it.
@@ -6008,12 +5895,16 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const state = this.#tracing;
     const screen = this.#view();
     if (state === undefined || screen === undefined) return;
+    this.#laidBy = this.#paper?.statement;
     const { k } = screen;
     const { width, height } = this.#tracingPaper.size;
     const { left, right, top, bottom } = this.#room(screen);
     const fits = Math.min(1 / k, (right - left) / (width * k), (bottom - top) / (height * k));
     // Down to the hundredth a scale is kept in, so that the paper fits rather than overflows by one.
-    const scale = tracingScaleOf(Math.floor(fits * 100) / 100);
+    const scale = Math.max(
+      tracingScaleOf(Math.floor(fits * 100) / 100),
+      this.#leastScale(k, right - left),
+    );
     const size = scaled(this.#tracingPaper.size, scale);
     const at = keptOn(
       [screen.vx + (right - screen.left) / k - size.width, screen.vy + (top - screen.top) / k],
@@ -6026,6 +5917,17 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#replace();
     this.#regrow();
     this.#tellTracing();
+  }
+
+  /**
+   * The least scale the element lays the tracing paper at, `k` CSS pixels a unit of the sheet, in a
+   * room `across` CSS pixels wide: its statement's words large enough to read, yet the paper no
+   * wider than the room, for a line that runs past the screen reads worse than small letters.
+   */
+  #leastScale(k: number, across: number): number {
+    const words = Math.ceil(this.#tracingPaper.readable(k) * 100) / 100;
+    const wide = Math.floor((across / (this.#tracingPaper.size.width * k)) * 100) / 100;
+    return tracingScaleOf(Math.min(words, wide));
   }
 
   /**
@@ -6044,8 +5946,13 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   } {
     const { shown } = screen;
     const page = document.documentElement;
-    const tools = this.#tools.rail.hidden ? undefined : this.#tools.element.getBoundingClientRect();
-    const bar = tools === undefined || tools.width === 0 ? 0 : tools.right;
+    // The bar's room is kept while `tools-hidden` has it out of sight: it comes back over the paper.
+    const { rail, element } = this.#tools;
+    const { hidden } = rail;
+    rail.hidden = false;
+    const tools = element.getBoundingClientRect();
+    rail.hidden = hidden;
+    const bar = tools.width === 0 ? 0 : tools.right;
     return {
       left: Math.max(shown.left, 0, bar) + START_GAP,
       right: Math.min(shown.right, page.clientWidth) - START_GAP,
@@ -6070,21 +5977,31 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   /**
    * The options just opened grew the tracing paper down past the room's bottom: it scales down
    * about its top right corner, as much as brings its bottom back into the room, down to the least
-   * scale, so that the options the learner asked for are in sight above the consumer's bars. A
-   * paper whose top is already out of the room stays. Whoever listens hears of it. Whether it
-   * moved.
+   * scale and to words that read. A paper whose top is already out of the room stays. Options the
+   * learner asked for that lie below the room still, `pressed`, come into sight above the
+   * consumer's bars by a scroll; those that open as the paper comes leave the statement's first
+   * words in sight. Whoever listens hears of it. Whether the paper moved.
    */
-  #fitOpened(): boolean {
+  #fitOpened(pressed: boolean): boolean {
+    const smaller = this.#shrinkOpened();
+    if (pressed) this.#scrollToOptions();
+    return smaller;
+  }
+
+  #shrinkOpened(): boolean {
     const state = this.#tracing;
     const screen = this.#view();
     if (state === undefined || state.hidden || screen === undefined) return false;
     const { k } = screen;
-    const { top, bottom } = this.#room(screen);
+    const { left, right, top, bottom } = this.#room(screen);
     const scale = scaleIn(state);
     const { width, height } = this.#tracingPaper.size;
     const from = screen.top + (state.at[1] - screen.vy) * k;
     if (from < top - 1 || from >= bottom || from + height * scale * k <= bottom) return false;
-    const smaller = tracingScaleOf(Math.floor(((bottom - from) / (height * k)) * 100) / 100);
+    const smaller = Math.max(
+      tracingScaleOf(Math.floor(((bottom - from) / (height * k)) * 100) / 100),
+      this.#leastScale(k, right - left),
+    );
     if (smaller >= scale) return false;
     const at: [number, number] = [state.at[0] + width * (scale - smaller), state.at[1]];
     const next = tracingState(at, state.hidden, smaller, state.opaque === true);
@@ -6093,6 +6010,38 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#regrow();
     this.#tellTracing();
     return true;
+  }
+
+  /**
+   * What scrolls the sheet — its own container, or the page or what else holds an element as tall
+   * as its sheet — scrolls down till the options at the tracing paper's bottom are in the room, or
+   * as much of them from their top as it holds; not under a pointer that writes.
+   */
+  #scrollToOptions(): void {
+    if (PEN_MODE.writing) return;
+    // One that comes to its end hands the rest on to the next.
+    for (let over = this.#optionsBelow(); over >= 1; ) {
+      this.#scroll(0, -over, true);
+      this.#flush();
+      this.#scrolled();
+      const left = this.#optionsBelow();
+      if (left >= over) break;
+      over = left;
+    }
+    this.#latch = undefined;
+  }
+
+  /** How far the tracing paper's options lie below the room, CSS px of the screen: 0 in it. */
+  #optionsBelow(): number {
+    const state = this.#tracing;
+    const screen = this.#view();
+    if (state === undefined || state.hidden || screen === undefined) return 0;
+    const { k } = screen;
+    const room = this.#room(screen);
+    const by = scaleIn(state) * k;
+    const foot = screen.top + (state.at[1] - screen.vy) * k + this.#tracingPaper.size.height * by;
+    const head = foot - this.#tracingPaper.offered * by;
+    return Math.max(0, Math.min(foot - room.bottom, head - room.top));
   }
 
   /**
@@ -6120,9 +6069,25 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (!this.#behind || state === undefined || state.hidden) return;
     if (!this.#tracingPaper.ready || this.#touched()) return;
     this.#behind = false;
-    if (this.#placing) this.#placeAtStart();
+    if (this.#placing) this.#layAtStart();
     else this.#keepInSight();
     this.#request();
+  }
+
+  /**
+   * Whether the learner scrolled down a tracing paper taller than its room: laid at the start's
+   * place again, it would leap back to its first words from under the eyes that read on. One not
+   * laid there yet by the picture it shows, as a new step's, comes with its first words.
+   */
+  #scrolledInto(): boolean {
+    const state = this.#tracing;
+    const screen = this.#view();
+    if (state === undefined || screen === undefined) return false;
+    if (this.#laidBy === undefined || this.#laidBy !== this.#paper?.statement) return false;
+    const { top, bottom } = this.#room(screen);
+    const from = screen.top + (state.at[1] - screen.vy) * screen.k;
+    const tall = this.#tracingPaper.size.height * scaleIn(state) * screen.k;
+    return from < top - 1 && tall > bottom - top;
   }
 
   /** Whether a pointer holds the tracing paper, or moves, scales, writes or erases on it now. */
@@ -6137,9 +6102,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The tracing paper past its room comes back in by the least move, at its scale; smaller about
-   * its top right corner only if it does not fit so, as much as fits, down to the least scale; and
-   * one larger than the room even then lies at the room's top and left, where its grip and its
-   * statement's first words are. A paper wholly in the room stays, and so does one wholly above or
+   * its top right corner only if it does not fit so, as much as fits, down to the least scale and
+   * to words that read; and one larger than the room even then lies at the room's left, and at its
+   * top, where its grip and its statement's first words are, or as far up as the learner scrolled
+   * it, while it fills the room. A paper wholly in the room stays, and so does one wholly above or
    * below the sheet in sight: the learner scrolled away from it, to write, and it would come over
    * the strokes there. Whoever listens hears of it, as of any place the element gives the paper.
    */
@@ -6168,12 +6134,22 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       (room.right - room.left) / (width * k),
       (room.bottom - room.top) / (height * k),
     );
-    const smaller = Math.min(scale, tracingScaleOf(Math.floor(fits * 100) / 100));
+    const smaller = Math.min(
+      scale,
+      Math.max(
+        tracingScaleOf(Math.floor(fits * 100) / 100),
+        this.#leastScale(k, room.right - room.left),
+      ),
+    );
     const across = width * smaller * k;
     const down = height * smaller * k;
     const right = left + width * scale * k;
     const x = Math.max(room.left, Math.min(right - across, room.right - across));
-    const y = Math.max(room.top, Math.min(top, room.bottom - down));
+    const y =
+      down > room.bottom - room.top
+        ? Math.max(room.bottom - down, Math.min(top, room.top))
+        : Math.max(room.top, Math.min(top, room.bottom - down));
+    if (smaller === scale && Math.abs(x - left) <= 1 && Math.abs(y - top) <= 1) return;
     const at = keptOn(
       [screen.vx + (x - screen.left) / k, screen.vy + (y - screen.top) / k],
       scaled(this.#tracingPaper.size, smaller),
@@ -6263,53 +6239,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #showDemo(example: CheckedExample, state: DemoState): void {
     this.#demoState = state;
     this.#parts.show(example.demo, state);
-    this.#showFills(filledBy(example, state));
     this.#layout();
     this.#refresh();
-  }
-
-  /**
-   * The values a worked example's demo has written in the boxes of its workbook: each in
-   * the middle of its box, on the line's baseline, at the width the layout gives its text, as the
-   * lines' texts are; none while the demo is hidden. A value is a text of its own just after its
-   * box's frame, which a screen reader reads after the box, in the lines' language, as the lines'
-   * texts are (WCAG 3.1.2). Only what changed is written.
-   */
-  #showFills(fills: ReadonlyMap<string, string>): void {
-    const page = this.#laid;
-    if (page === undefined) return;
-    for (const [c, cell] of this.#cells.entries()) {
-      const value = fills.get(`${cell.item}.${cell.slot}`);
-      let text = this.#values[c];
-      if (value === (text?.textContent ?? undefined)) continue;
-      if (value === undefined) {
-        text?.remove();
-        this.#values[c] = undefined;
-        continue;
-      }
-      const item = page.items[cell.item - 1];
-      const box = item?.boxes[cell.slot - 1];
-      const rect = this.#rects[c];
-      if (item === undefined || box === undefined || rect === undefined) continue;
-      if (text === undefined) {
-        text = document.createElementNS(SVG, "text");
-        text.setAttribute("class", "value");
-        text.setAttribute("lengthAdjust", "spacingAndGlyphs");
-        rect.after(text);
-        this.#values[c] = text;
-      }
-      // In the item's `<svg>`, from its origin, as its box's frame is.
-      const width = pieceWidth(value);
-      const { x, y } = fromItem(
-        item,
-        box.left + Math.floor((box.width - width) / 2),
-        box.top + Math.floor(box.height / 2) + Math.floor(LAYOUT.size / 3),
-      );
-      text.setAttribute("x", String(x));
-      text.setAttribute("y", String(y));
-      text.setAttribute("textLength", String(width));
-      text.textContent = value;
-    }
   }
 
   /** Whoever listens hears of the demo's new state, which the learner chose. */
@@ -6403,7 +6334,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The region's name: the canvas kind's, or a worked example's, in the labels' language, which
+   * The region's name: a sheet's, a task from paper's or a worked example's, in the labels' language, which
    * the row's buttons are named in. For a `lang` the labels are not in, the container is in
    * theirs, English, and the column, all the container holds, in the element's: the name is said
    * in the language it is in, and the statement, the parts and the sheet in the element's.
@@ -6423,11 +6354,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     write(this.#column, "lang", tag);
   }
 
-  /** What the row of buttons is of, and is named by: a worked example, or the canvas kind. */
+  /** What the row of buttons is of, and is named by: a worked example, a task from paper or a sheet. */
   #rowKind(): RowKind {
     if (this.#example !== undefined) return "example";
     if (this.#paper !== undefined) return "paper";
-    return isWorkbook(this.#shownTemplate) ? "workbook" : "sheet";
+    return "sheet";
   }
 
   #request(): void {
@@ -7060,50 +6991,6 @@ function near({ x, y }: InkPoint, box: Box, reach: number): boolean {
 }
 
 /**
- * An item of a workbook's lines: its number, then its text and its boxes in the order they
- * are read, each where the layout put it. The item is an `<svg>` of its own place and size, which
- * shows what it holds beyond its edges, and its parts lie from its origin: Firefox brings a group
- * into view as a point at its origin, and only a box with a size whole.
- * A piece of text is fitted to its width by SVG, whatever the font, and its size is never read.
- */
-function itemOf(item: PageItem): SVGSVGElement {
-  const svg = document.createElementNS(SVG, "svg");
-  placeOver(svg, item);
-  svg.setAttribute("overflow", "visible");
-  svg.setAttribute("role", "listitem");
-  svg.append(
-    textOf(item.number, item),
-    ...item.line.map((part) => (isBox(part) ? rectOf(part, item) : textOf(part, item))),
-  );
-  return svg;
-}
-
-/** Where the layout puts a part of an item, from the item's origin, in page units. */
-function fromItem(item: PageItem, left: number, top: number): { x: number; y: number } {
-  return { x: left - item.left, y: top - item.top };
-}
-
-function textOf({ text, left, baseline, width }: PageText, item: PageItem): SVGTextElement {
-  const element = document.createElementNS(SVG, "text");
-  const { x, y } = fromItem(item, left, baseline);
-  element.setAttribute("x", String(x));
-  element.setAttribute("y", String(y));
-  element.setAttribute("textLength", String(width));
-  element.setAttribute("lengthAdjust", "spacingAndGlyphs");
-  element.textContent = text;
-  return element;
-}
-
-/** A box, a picture to a screen reader, which its name tells of. */
-function rectOf(box: PageBox, item: PageItem): SVGRectElement {
-  const rect = document.createElementNS(SVG, "rect");
-  const { x, y } = fromItem(item, box.left, box.top);
-  placeOver(rect, { ...box, left: x, top: y });
-  rect.setAttribute("role", "img");
-  return rect;
-}
-
-/**
  * Whether a stroke's colour `#rrggbb` is a grey for the picture of the work: its three channels
  * alike, or the palette's black, a hair off grey, which a picture of black ink keeps at a pixel a
  * unit: its grey is the red of its pixels.
@@ -7330,7 +7217,56 @@ function scaleOf(element: Element, box?: DOMRect, axis: Axis = "y"): number {
   return (axis === "y" ? shown.height : shown.width) / laid;
 }
 
-/** Whether two paintings show their layers the same way: all but which strokes they hold. */
+/**
+ * A step of a lesson moved on: the words it keeps lit where marked, its statement's words where
+ * they stand, and the strokes that were on the sheet then, by their IDs, or every one there is.
+ */
+interface Moved {
+  readonly words: readonly string[];
+  readonly places: readonly Word[];
+  readonly strokes?: ReadonlySet<number>;
+}
+
+/** What leaves the paper as a step moves on, and the words that stay lit. */
+interface Leaving {
+  readonly off: readonly number[];
+  readonly kept: readonly string[];
+}
+
+/**
+ * What leaves the tracing paper of a step of a lesson as it moves on: of its strokes, however cut,
+ * moved or redone since, those on its statement's words; and which of its words they mark.
+ */
+function leavingOf(work: Work, { words, places, strokes }: Moved): Leaving {
+  if (places.length === 0) return { off: [], kept: [] };
+  const traced = work.strokes
+    .filter(({ id }) => work.onTracing(id) && (strokes === undefined || work.cameOf(id, strokes)))
+    .map(({ id, points }) => ({ id, points: points.map(({ x, y }) => [x, y] as const) }));
+  const marked = new Set(
+    readMarks(
+      places,
+      traced.map(({ points }) => points),
+    ),
+  );
+  return {
+    off: traced.filter(({ points }) => onStatement(places, points)).map(({ id }) => id),
+    kept: words.filter((word) => marked.has(word)),
+  };
+}
+
+/** How many acts the history holds beside the steps moved on: the learner's, and the marks. */
+function actsOf(work: Work): number {
+  return work.history.filter(({ kind }) => kind !== "keep").length;
+}
+
+/** The words of a statement in the paper's units, `unit` of them a pixel of its picture. */
+function wordsAt(words: readonly StatementWord[], unit: number): Word[] {
+  return words.map(({ id, box }) => ({
+    id,
+    box: { x: box.x * unit, y: box.y * unit, width: box.width * unit, height: box.height * unit },
+  }));
+}
+
 /** Whether two lists of a statement's words are the same words in the same boxes. */
 function sameWords(a: readonly StatementWord[], b: readonly StatementWord[]): boolean {
   return (
@@ -7349,6 +7285,7 @@ function sameWords(a: readonly StatementWord[], b: readonly StatementWord[]): bo
   );
 }
 
+/** Whether two paintings show their layers the same way: all but which strokes they hold. */
 function sameView(a: Painted, b: Painted): boolean {
   return (
     a.layers === b.layers &&

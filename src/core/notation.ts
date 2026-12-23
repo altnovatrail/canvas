@@ -105,7 +105,14 @@ class Reader {
       } else if (c === "{") {
         // A group of its own only groups: its pieces stand in the line.
         this.#at++;
-        for (const piece of this.pieces(true)) {
+        const group = this.pieces(true);
+        if (text[this.#at] === "^") {
+          // A power after it raises it whole, as LaTeX does.
+          this.#at++;
+          out.push({ kind: "power", base: group, exponent: this.#argument() });
+          continue;
+        }
+        for (const piece of group) {
           if (piece.kind === "text") push(out, piece.text);
           else out.push(piece);
         }
@@ -129,7 +136,7 @@ class Reader {
       const over = this.#argument();
       const under = this.#argument();
       out.push({ kind: "fraction", over, under });
-    } else if (name in SIGNS) {
+    } else if (Object.hasOwn(SIGNS, name)) {
       const sign = SIGNS[name] as string;
       if (sign === "□") out.push({ kind: "box" });
       else push(out, sign);
@@ -151,13 +158,15 @@ class Reader {
       return this.pieces(true);
     }
     const out: Piece[] = [];
-    const c = text[this.#at];
-    if (c === undefined) return out;
+    const code = text.codePointAt(this.#at);
+    if (code === undefined) return out;
+    // A character past the first 65,536, as an italic 𝑛, is two units of the text.
+    const c = String.fromCodePoint(code);
     if (c === "\\") {
       this.#command(out);
       return out;
     }
-    this.#at++;
+    this.#at += c.length;
     if (c === "□") out.push({ kind: "box" });
     else push(out, c);
     return out;

@@ -64,7 +64,7 @@ const DIGEST = /^[0-9a-f]{16}$/;
  * A task from paper's context given back for the tutor's act, checked as far as the act reads it:
  * its crop's `sheetBox`, [ymin, xmin, ymax, xmax] of finite units, min < max, and its size, whole
  * px from 1 to `CROP.edge`; its groups a list; where its tracing paper lay; and its digest. A
- * sheet's context, a workbook's, and anything else is a TypeError.
+ * sheet's context, and anything else, is a TypeError.
  */
 export function drawingContextOf(value: unknown, path: string): DrawingContext {
   const fields = record(value, path);

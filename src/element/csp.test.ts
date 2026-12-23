@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { line } from "../core/pages.fixture.js";
-import { sheetTask, workbookTask, workedExample } from "../core/tasks.fixture.js";
+import { sheetTask, workedExample } from "../core/tasks.fixture.js";
 import {
   arrive,
   buttonOf,
@@ -18,8 +17,9 @@ import {
 // as app's page; the runner keeps working. Each test file has a frame of its own, so no other file
 // runs under it. Whatever the policy blocks, the page hears of it by a securitypolicyviolation
 // event, and the tests ask that there be none: the row, the statement and its pictures, the grid,
-// the ink, the marks, the popovers of the pen and the eraser, the circle of a hovering pen, the workbook's print and a worked example's pictures beside the sheet and on
-// it all come under it, styled by the adopted sheet.
+// the ink, the marks, the popovers of the pen and the eraser, the circle of a hovering pen, and a
+// worked example's pictures beside the sheet and on it all come under it, styled by the adopted
+// sheet.
 
 /**
  * app's policy, as spec names it, with the runner's scripts from this origin: after
@@ -131,17 +131,6 @@ test("the popovers of the pen and the eraser and the circle of a hovering pen ar
   const ring = root.querySelector<HTMLElement>(".hover");
   expect(ring?.hidden).toBe(false);
   expect(Number.parseFloat(getComputedStyle(ring as HTMLElement).width)).toBeGreaterThan(4);
-  expect(await heard()).toEqual([]);
-});
-
-test("a workbook prints its lines and boxes under the policy, in the ink's colour, with nothing blocked", async () => {
-  const task = workbookTask([line("3 + 4 = []")]);
-  const { root } = await placed(made, 400, undefined, { task });
-  const text = root.querySelector(".print text");
-  const box = root.querySelector(".print rect");
-  if (text === null || box === null) throw new Error("the workbook has no print");
-  expect(getComputedStyle(text).fill).toBe("rgb(17, 17, 17)");
-  expect(getComputedStyle(box).stroke).toBe("rgb(17, 17, 17)");
   expect(await heard()).toEqual([]);
 });
 

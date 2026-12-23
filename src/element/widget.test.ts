@@ -129,6 +129,26 @@ async function told(element: NovatrailCanvas) {
   };
 }
 
+test("a paper scrolled down at the start's place stays under the eyes as its widget comes under it", async () => {
+  const { element, root, viewport } = await placed(made, 390, 700);
+  element.style.setProperty("--novatrail-canvas-paper-letters", "22.08");
+  element.paper = { statement: await paperCrop(797, 3600), source: "module" };
+  const grip = root.querySelector<HTMLElement>(".grip");
+  const image = root.querySelector<SVGImageElement>(".tracing image");
+  if (!grip || !image) throw new Error("the element has no tracing paper");
+  await expect.poll(() => grip.hidden, { timeout: GRIP_MS }).toBe(false);
+  await settle();
+  viewport.scrollTop = 200;
+  await settle();
+  const { top, width } = image.getBoundingClientRect();
+  element.widget = widgetOf("/probe.html", "probe");
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  await settle();
+  const now = image.getBoundingClientRect();
+  expect(Math.abs(now.top - top)).toBeLessThan(1);
+  expect(Math.abs(now.width - width)).toBeLessThan(1);
+});
+
 test("lays a widget in a panel under the paper's picture, a skeleton till it is ready", async () => {
   const { element, root, panel, phrase, layer, frame } = await paper();
   const edge = root.querySelector<SVGRectElement>(".tracing .edge");
@@ -390,7 +410,7 @@ test("takes a widget on the paper of a module alone, checked before anything is 
   for (const wrong of [
     { ...widgetOf("/probe.html", "probe"), src: "/probe.html" },
     { ...widgetOf("/probe.html", "probe"), src: "javascript:alert(1)" },
-    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.6") },
+    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.7") },
     { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "2.0") },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind_version: "1" } },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind: "Probe" } },

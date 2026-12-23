@@ -1,34 +1,23 @@
 import { expect, test } from "vitest";
+import { EVERY_VECTOR } from "./budget.fixture.js";
 import type { GridKind } from "./grid.js";
-import { pageOf } from "./page.js";
-import { line, shortLines } from "./pages.fixture.js";
 import {
   type AnswerSlot,
-  isSheet,
-  isWorkbook,
   NO_TASK,
-  type SheetTask,
-  type SheetTemplate,
+  type SheetCanvas,
   sameLayer,
   sameStatement,
   sameTemplate,
   sameTools,
   type Task,
-  type Template,
   taskOf,
   templateOf,
   wholeSheet,
 } from "./task.js";
 import { pathOf, refusal, sheetTask, under } from "./tasks.fixture.js";
 
-/** A sheet's template, which has a grid: a workbook's here fails the test. */
-function sheetOf(template: Template): SheetTemplate {
-  if (isWorkbook(template)) throw new Error("a workbook's template, where a sheet's was due");
-  return template;
-}
-
-// Copies of the task examples and the open-view vectors of the module format at spec's line 0.36,
-// its version 0.10 (spec/format/examples/task/ and spec/format/vectors/open-view/task/): code and
+// Copies of the task examples and the open-view vectors of the module format at spec's line 0.37,
+// its version 0.11 (spec/format/examples/task/ and spec/format/vectors/open-view/task/): code and
 // tests read nothing of spec/, so a move to a new tag compares them with
 // `git -C spec diff <old> <new> -- format/`. Each is written as a change to what
 // the examples share, with its keys in their order: a valid example as its open view, as app gets
@@ -36,8 +25,8 @@ function sheetOf(template: Template): SheetTemplate {
 // fields left as those the examples share.
 
 /**
- * The closed fields of a task, of its items and of their answer slots and boxes: the
- * open view, which the element gets, has none of them.
+ * The closed fields of a task, of its items and of their answer slots: the open view, which the
+ * element gets, has none of them.
  */
 const CLOSED = [
   "skills",
@@ -77,12 +66,6 @@ const CLOCK = {
   height: 240,
 };
 const LEAVES = { text: "The clock shows when Anna leaves home." };
-const WORKBOOK = { kind: "workbook" } as const;
-const TIMES = { line: [{ text: "7 ×" }, { binding: "box" }, { text: "= 56" }] } as const;
-const DIVISION = {
-  line: [{ text: "47 ÷ 6 =" }, { binding: "box" }, { text: "r" }, { binding: "box" }],
-} as const;
-const COMPARISON = { line: [{ text: "56" }, { binding: "box" }, { text: "65" }] } as const;
 const SIGNS = { text: "Write the missing numbers, and the sign <, > or = between two numbers." };
 const FIRST_SENTENCES = [
   "It was a day like any other.",
@@ -101,7 +84,7 @@ const SQUARES = { kind: "handwriting_sheet", grid: "squares" } as const;
 
 /** A valid example on a handwriting sheet with one item and one answer slot, as most are. */
 function oneSlot(id: string, text: string, slot: AnswerSlot, grid?: GridKind): Task {
-  const canvas: Task["canvas"] =
+  const canvas: SheetCanvas =
     grid === undefined ? { kind: "handwriting_sheet" } : { kind: "handwriting_sheet", grid };
   return { id, statement: [{ text }], canvas, items: [{ answer_slots: [slot] }] };
 }
@@ -150,10 +133,14 @@ const CARD_BY_SIGNS: Task = {
   items: [{ answer_slots: [{ binding: "choice", options: ["A", "B", "C", "D"] }] }],
 };
 
-/** A template's line of the workbook to fill in, {first} × [ ] = {product}. */
-const FACTOR_LINE = {
-  line: [{ text: "{first} ×" }, { binding: "box" }, { text: "= {product}" }],
-} as const;
+/** What an item of these examples asks, with its one answer anywhere on the sheet. */
+const asking = (text: string) => [{ text, answer_slots: [{ binding: "anywhere" }] }] as const;
+
+/** A zone of the five items' sheet, two in a row. */
+const slotAt = (left: number, top: number): AnswerSlot => ({
+  binding: "zone",
+  zone: { left, top, width: 400, height: 100 },
+});
 
 /**
  * The open views of the valid examples: their closed fields left out, as app gets them. A
@@ -179,16 +166,9 @@ const VALID: Readonly<Record<string, Task>> = {
   "division-with-remainder": {
     id: "division-with-remainder",
     statement: [{ text: "Divide, and write the quotient and the remainder." }],
-    canvas: WORKBOOK,
+    canvas: { kind: "handwriting_sheet" },
     items: [
-      {
-        line: [
-          { text: "{dividend} ÷ {divisor} =" },
-          { binding: "box" },
-          { text: "r" },
-          { binding: "box" },
-        ],
-      },
+      { text: "{dividend} ÷ {divisor} = ? r ?", answer_slots: [slotAt(60, 60), slotAt(540, 60)] },
     ],
   },
   "even-or-odd": oneSlot(
@@ -199,30 +179,14 @@ const VALID: Readonly<Record<string, Task>> = {
   "fraction-in-lowest-terms": {
     id: "pizza-left-1",
     statement: [{ text: "Write the fraction in lowest terms." }],
-    canvas: WORKBOOK,
-    items: [
-      {
-        line: [
-          { text: "2 of 8 slices of the pizza are left: that is" },
-          { binding: "box" },
-          { text: "of the pizza." },
-        ],
-      },
-    ],
+    canvas: { kind: "handwriting_sheet" },
+    items: asking("2 of 8 slices of the pizza are left: that is ? of the pizza."),
   },
   "fraction-template": {
     id: "fraction-template",
     statement: [{ text: "Write the fraction of the pizza." }],
-    canvas: WORKBOOK,
-    items: [
-      {
-        line: [
-          { text: "{part} of {whole} slices of the pizza are left: that is" },
-          { binding: "box" },
-          { text: "of the pizza." },
-        ],
-      },
-    ],
+    canvas: { kind: "handwriting_sheet" },
+    items: asking("{part} of {whole} slices of the pizza are left: that is ? of the pizza."),
   },
   "heads-and-legs": {
     id: "heads-and-legs-1",
@@ -283,8 +247,8 @@ const VALID: Readonly<Record<string, Task>> = {
   "missing-factor": {
     id: "missing-factor",
     statement: [{ text: "Write the missing number." }],
-    canvas: WORKBOOK,
-    items: [FACTOR_LINE],
+    canvas: { kind: "handwriting_sheet" },
+    items: asking("{first} × ? = {product}"),
   },
   "number-thought-of-template": {
     id: "number-thought-of",
@@ -302,22 +266,19 @@ const VALID: Readonly<Record<string, Task>> = {
     canvas: SQUARES,
     items: ANYWHERE,
   },
-  "workbook-page": {
+  "several-items": {
     id: "tables-and-division-1",
     statement: [SIGNS],
-    canvas: WORKBOOK,
+    canvas: { kind: "handwriting_sheet" },
     items: [
-      TIMES,
-      { line: [{ binding: "box" }, { text: "÷ 8 = 4" }] },
-      COMPARISON,
+      { text: "7 × ? = 56", answer_slots: [slotAt(60, 60)] },
+      { text: "? ÷ 8 = 4", answer_slots: [slotAt(540, 60)] },
+      { text: "56 ? 65", answer_slots: [slotAt(60, 180)] },
       {
-        line: [
-          { text: "Tom has 3 bags of 4 apples. He has" },
-          { binding: "box" },
-          { text: "apples." },
-        ],
+        text: "Tom has 3 bags of 4 apples. He has ? apples.",
+        answer_slots: [slotAt(540, 180)],
       },
-      DIVISION,
+      { text: "47 ÷ 6 = ? r ?", answer_slots: [slotAt(60, 300), slotAt(540, 300)] },
     ],
   },
   "who-is-shorter": oneSlot(
@@ -363,12 +324,6 @@ const OPEN_VIEWS: Readonly<Record<string, Task>> = {
   },
   "on-a-widget": CARD_BY_SIGNS,
   "template-closed": VALID["missing-factor"] as Task,
-  "workbook-lines": {
-    id: "tables-page",
-    statement: [SIGNS],
-    canvas: WORKBOOK,
-    items: [TIMES, DIVISION, COMPARISON],
-  },
   "zones-and-picture": { ...zones, statement: zones.statement.slice(0, 2) },
 };
 
@@ -383,30 +338,22 @@ function checked(check: object): object {
   return { items: [{ answer_slots: [{ binding: "anywhere", check }] }] };
 }
 
-/** The line 7 × [ ] = 56 of a workbook to fill in, its box with this check, or none. */
-function missing(check?: object): object {
-  const box = check === undefined ? { binding: "box" } : { binding: "box", check };
-  return {
-    statement: [{ text: "Write the missing number." }],
-    canvas: WORKBOOK,
-    items: [{ line: [{ text: "7 ×" }, box, { text: "= 56" }] }],
-  };
+/** An item that asks this, its answer anywhere on the sheet with this check. */
+function asked(text: string, check: object): object {
+  return { items: [{ text, answer_slots: [{ binding: "anywhere", check }] }] };
 }
 
-/** A template of the line {a} × [ ] = {product}, the key of its box this one. */
+/** A template of the item {a} × ? = {product}, its key this one. */
 function templated(template: object, key = "{b}"): object {
-  const box = { binding: "box", check: { kind: "number", key } };
   return {
     template,
     statement: [{ text: "Write the missing number." }],
-    canvas: WORKBOOK,
-    items: [{ line: [{ text: "{a} ×" }, box, { text: "= {product}" }] }],
+    ...asked("{a} × ? = {product}", { kind: "number", key }),
   };
 }
 
 const DIGITS = { from: 2, to: 9 };
 const FACTORS = { parameters: { a: DIGITS, b: DIGITS }, derived: { product: "a * b" } };
-const EIGHT = { kind: "number", key: "8" };
 /** A solver's program that finds the missing factor. */
 const FACTOR = 'def solve(numbers):\n    return {"factor": numbers["product"] // numbers["a"]}\n';
 
@@ -435,11 +382,6 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     { skills: { primary: ["core.multiplication-table"] } },
   ],
   [
-    "answer-slots-on-the-workbook",
-    "#/items/0",
-    { canvas: WORKBOOK, items: [{ answer_slots: [{ binding: "zone", zone: ZONE }] }] },
-  ],
-  [
     "anywhere-and-a-zone",
     "#",
     { items: [{ answer_slots: [{ binding: "anywhere" }, { binding: "zone", zone: ZONE }] }] },
@@ -448,19 +390,6 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     "box-on-the-sheet",
     "#/items/0/answer_slots/0/binding",
     { items: [{ answer_slots: [{ binding: "box" }] }] },
-  ],
-  ["box-without-a-key", "#/items/0/line/1", missing()],
-  [
-    "check-on-a-piece-of-text",
-    "#/items/0/line/0",
-    {
-      ...missing(),
-      items: [
-        {
-          line: [{ text: "7 ×", check: EIGHT }, { binding: "box", check: EIGHT }, { text: "= 56" }],
-        },
-      ],
-    },
   ],
   [
     "choice-of-one",
@@ -498,21 +427,20 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     "#/template/constraint",
     templated({ ...FACTORS, constraint: Array(111).fill("a < 9").join(" and ") }),
   ],
-  ["form-on-a-number", "#/items/0/line/1/check", missing({ ...EIGHT, form: "reduced" })],
+  [
+    "form-on-a-number",
+    "#/items/0/answer_slots/0/check",
+    {
+      statement: [{ text: "Write the missing number." }],
+      ...asked("7 × ? = 56", { kind: "number", key: "8", form: "reduced" }),
+    },
+  ],
   [
     "fraction-key-as-a-decimal",
-    "#/items/0/line/1/check/key",
+    "#/items/0/answer_slots/0/check/key",
     {
       statement: [{ text: "Write the fraction in lowest terms." }],
-      canvas: WORKBOOK,
-      items: [
-        {
-          line: [
-            { text: "2/8 =" },
-            { binding: "box", check: { kind: "fraction", key: "0.25", form: "reduced" } },
-          ],
-        },
-      ],
+      ...asked("2/8 = ?", { kind: "fraction", key: "0.25", form: "reduced" }),
     },
   ],
   [
@@ -524,11 +452,6 @@ const INVALID: readonly (readonly [string, string, object])[] = [
         supporting: ["example/number-puzzles/skill/time-calendar"],
       },
     },
-  ],
-  [
-    "grid-on-the-workbook",
-    "#/canvas",
-    { canvas: { ...WORKBOOK, grid: "squares" }, items: [TIMES] },
   ],
   ["grid-step-ten", "#/canvas/grid_step", { canvas: { kind: "handwriting_sheet", grid_step: 10 } }],
   [
@@ -557,27 +480,13 @@ const INVALID: readonly (readonly [string, string, object])[] = [
   ],
   [
     "key-with-a-unit-beside-a-placeholder",
-    "#/items/0/line/1/check/key",
+    "#/items/0/answer_slots/0/check/key",
     templated(FACTORS, "{b} apples"),
   ],
   [
     "leak-phrase-twice",
     "#/leak_phrases",
     { id: "gaps-ladder-1", leak_phrases: ["seven rungs", "seven rungs"] },
-  ],
-  [
-    "line-on-the-sheet",
-    "#/items/0",
-    {
-      items: [
-        { answer_slots: [{ binding: "anywhere" }], line: [{ text: "Rungs" }, { binding: "box" }] },
-      ],
-    },
-  ],
-  [
-    "line-without-a-box",
-    "#/items/0/line",
-    { canvas: WORKBOOK, items: [{ line: [{ text: "7 × 8 = 56" }] }] },
   ],
   ["no-items", "#/items", { items: [], solution: undefined }],
   [
@@ -608,28 +517,17 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     "one-hundred-items",
     "#/items",
     {
-      canvas: WORKBOOK,
+      statement: [{ text: "Write each missing number." }],
       items: Array.from({ length: 100 }, (_, i) => ({
-        line: [
-          { text: `${i + 1} + 1 =` },
-          { binding: "box", check: { kind: "number", key: `${i + 2}` } },
+        text: `${i + 1} + 1 = ?`,
+        answer_slots: [
+          {
+            ...slotAt(i % 2 === 0 ? 60 : 540, 60 + 120 * (Math.floor(i / 2) % 11)),
+            check: { kind: "number", key: `${i + 2}` },
+          },
         ],
       })),
     },
-  ],
-  [
-    "option-keys-on-a-box",
-    "#",
-    missing({
-      kind: "choice",
-      options: ["<", ">", "="],
-      key: "<",
-      option_keys: [
-        { option: "<", key: -1 },
-        { option: ">", key: 1 },
-        { option: "=", key: 0 },
-      ],
-    }),
   ],
   [
     "option-keys-without-a-widget",
@@ -868,15 +766,6 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     },
   ],
   [
-    "widget-on-the-workbook",
-    "#",
-    {
-      canvas: WORKBOOK,
-      widget: CARDS,
-      items: [{ line: [{ binding: "box", check: { kind: "number", key: "1" } }] }],
-    },
-  ],
-  [
     "widget-without-a-scene",
     "#/widget",
     {
@@ -885,20 +774,19 @@ const INVALID: readonly (readonly [string, string, object])[] = [
     },
   ],
   [
+    "workbook-canvas",
+    "#/canvas/kind",
+    {
+      canvas: { kind: "workbook" },
+      items: [{ answer_slots: [{ binding: "anywhere", check: SEVEN }] }],
+    },
+  ],
+  [
     "written-choice-without-options",
-    "#/items/0/line/1/check",
+    "#/items/0/answer_slots/0/check",
     {
       statement: [{ text: "Write the sign <, > or = between the two numbers." }],
-      canvas: WORKBOOK,
-      items: [
-        {
-          line: [
-            { text: "56" },
-            { binding: "box", check: { kind: "choice", key: "<" } },
-            { text: "65" },
-          ],
-        },
-      ],
+      ...asked("56 ? 65", { kind: "choice", key: "<" }),
     },
   ],
   [
@@ -932,18 +820,14 @@ const INVALID: readonly (readonly [string, string, object])[] = [
 ];
 
 /**
- * The invalid examples whose place is open but whose fault is not: the check of a box or an answer
- * slot left out, one on a piece of a line's text, the option keys of a choice missing on a widget
- * or given off one, and the solution left out. The open view leaves all of them out, and what the
- * element gets is a task.
+ * The invalid examples whose place is open but whose fault is not: the check of an answer slot left
+ * out, the option keys of a choice missing on a widget or given off one, and the solution left
+ * out. The open view leaves all of them out, and what the element gets is a task.
  */
 const CLOSED_FAULTS = [
-  "box-without-a-key",
-  "check-on-a-piece-of-text",
   "choice-on-a-widget-without-option-keys",
   "item-without-a-key",
   "no-solution",
-  "option-keys-on-a-box",
   "option-keys-without-a-widget",
 ];
 
@@ -958,15 +842,15 @@ function without(value: object, names: readonly string[]): Record<string, unknow
   return Object.fromEntries(Object.entries(value).filter(([key]) => !names.includes(key)));
 }
 
-/** A task without its closed fields, its items', answer slots' and boxes' too: its open view. */
+/** A task without its closed fields, its items' and their answer slots' too: its open view. */
 function openOf(task: object): Record<string, unknown> {
   const open = without(task, CLOSED);
   if (Array.isArray(open.items)) {
     open.items = open.items.map((item: object) => {
       const fields = without(item, CLOSED_IN_ITEMS);
-      for (const key of ["answer_slots", "line"]) {
-        const slots = fields[key];
-        if (Array.isArray(slots)) fields[key] = slots.map((slot) => without(slot, CLOSED_IN_SLOTS));
+      const slots = fields.answer_slots;
+      if (Array.isArray(slots)) {
+        fields.answer_slots = slots.map((slot) => without(slot, CLOSED_IN_SLOTS));
       }
       return fields;
     });
@@ -974,8 +858,10 @@ function openOf(task: object): Record<string, unknown> {
   return open;
 }
 
-test("the open view of every valid example and open-view vector of the format is a task: a copy of it", () => {
-  expect(EVERY).toHaveLength(17 + 8);
+test("the open view of every valid example and open-view vector of the format is a task: a copy of it", {
+  timeout: EVERY_VECTOR,
+}, () => {
+  expect(EVERY).toHaveLength(17 + 7);
   for (const [name, task] of EVERY) {
     expect(taskOf(task), name).toStrictEqual(task);
     expect(taskOf(task), name).not.toBe(task);
@@ -991,11 +877,13 @@ test("the element reads each field of a task once: what it shows is what it chec
       return { kind: "handwriting_sheet", grid_step: reads === 1 ? 40 : 5 };
     },
   };
-  expect(sheetOf(templateOf(taskOf(task))).grid.step).toBe(40);
+  expect(templateOf(taskOf(task)).grid.step).toBe(40);
   expect(reads).toBe(1);
 });
 
-test("an invalid example of the format is a TypeError at the place its first line names, or under it, unless its fault is closed", () => {
+test("an invalid example of the format is a TypeError at the place its first line names, or under it, unless its fault is closed", {
+  timeout: EVERY_VECTOR,
+}, () => {
   let refused = 0;
   for (const [name, place, change] of INVALID) {
     const open = openOf({ id: name, ...RUNGS, ...RUNG_SKILLS, ...change });
@@ -1008,11 +896,13 @@ test("an invalid example of the format is a TypeError at the place its first lin
     expect(under(message, pathOf(place, "task")), `${name}: ${message}`).toBe(true);
     refused++;
   }
-  expect(INVALID).toHaveLength(66);
-  expect(refused).toBe(25);
+  expect(INVALID).toHaveLength(59);
+  expect(refused).toBe(21);
 });
 
-test("a task with its closed fields is no open view: a TypeError at the first of them", () => {
+test("a task with its closed fields is no open view: a TypeError at the first of them", {
+  timeout: EVERY_VECTOR,
+}, () => {
   for (const [name, task] of EVERY) {
     expect(() => taskOf({ ...task, ...RUNG_SKILLS }), name).toThrow(
       /^task\.skills: no field of a task's open view$/,
@@ -1025,12 +915,8 @@ test("a task with its closed fields is no open view: a TypeError at the first of
   expect(() => taskOf({ ...sheetTask(), items: [item] })).toThrow(
     /^task\.items\[0\]\.skills: no field of an item of a handwriting sheet$/,
   );
-  const line = { ...TIMES, skills: { primary: ["times-tables"] } };
-  expect(() => taskOf({ ...OPEN_VIEWS["workbook-lines"], items: [line] })).toThrow(
-    /^task\.items\[0\]\.skills: no field of an item of a workbook$/,
-  );
   // The format's other closed fields: the solution, what helps on the way, the template, the
-  // simpler case of an item and the check of each answer slot and box.
+  // simpler case of an item and the check of each answer slot.
   const later: [string, unknown][] = [
     ["solution", RUNGS.solution],
     ["techniques", ["draw", "small-numbers"]],
@@ -1051,9 +937,6 @@ test("a task with its closed fields is no open view: a TypeError at the first of
   expect(() => taskOf({ ...sheetTask(), items: [simpler] })).toThrow(
     /^task\.items\[0\]\.simpler_case: no field of an item of a handwriting sheet$/,
   );
-  expect(() => taskOf({ ...OPEN_VIEWS["workbook-lines"], ...missing(EIGHT) })).toThrow(
-    /^task\.items\[0\]\.line\[1\]\.check: no field of a piece of a line$/,
-  );
 });
 
 test("the names of the provisional type are no fields of the format's: a TypeError, not a default", () => {
@@ -1061,7 +944,7 @@ test("the names of the provisional type are no fields of the format's: a TypeErr
   const wrong: [unknown, RegExp][] = [
     [
       { ...sheet, canvas: { kind: "handwriting-sheet" } },
-      /^task\.canvas\.kind: "handwriting_sheet" or "workbook", not "handwriting-sheet"$/,
+      /^task\.canvas\.kind: "handwriting_sheet", not "handwriting-sheet"$/,
     ],
     [
       { ...sheet, canvas: { ...sheet.canvas, step: 40 } },
@@ -1076,28 +959,32 @@ test("the names of the provisional type are no fields of the format's: a TypeErr
   for (const [value, message] of wrong) expect(() => taskOf(value)).toThrow(message);
 });
 
-test("a task's one answer anywhere on the sheet is the sheet's to fill; choices, zones and a workbook's lines are not", () => {
+test("a task's one answer anywhere on the sheet is the sheet's to fill; choices and zones are not", () => {
   const whole = EVERY.filter(([, task]) => wholeSheet(taskOf(task))).map(([name]) => name);
   expect(whole).toEqual([
     "anchor-among-supporting-skills",
     "divisible-by-3-and-4",
+    "fraction-in-lowest-terms",
+    "fraction-template",
     "heads-and-legs",
     "heads-and-legs-template",
     "hops-to-the-flag",
     "ladder",
     "minutes-past-the-hour",
+    "missing-factor",
     "number-thought-of-template",
     "who-is-shorter",
     "answer-anywhere",
     "class-closed",
     "hints-closed",
+    "template-closed",
   ]);
   expect(wholeSheet(undefined)).toBe(false);
   // The widget's state is the answer of a slot bound to it, which the widget reports: the strokes
   // on the sheet beside it are no answer.
   const state = { ...CARD_BY_SIGNS, items: [{ answer_slots: [{ binding: "widget" }] }] };
   expect(wholeSheet(taskOf(state))).toBe(false);
-  expect(sheetOf(templateOf(taskOf(state))).grid).toEqual({ kind: "squares", step: 50 });
+  expect(templateOf(taskOf(state)).grid).toEqual({ kind: "squares", step: 50 });
 });
 
 test("a task on a widget keeps its widget as given, its scene any JSON, and stands on a sheet of one item", () => {
@@ -1106,7 +993,7 @@ test("a task on a widget keeps its widget as given, its scene any JSON, and stan
   const state = { ...CARD_BY_SIGNS, widget, items: [{ answer_slots: [{ binding: "widget" }] }] };
   expect(taskOf(state)).toStrictEqual(state);
   // The scene checked is the element's own copy: the consumer's object changed later is not it.
-  const checked = taskOf(state) as SheetTask;
+  const checked = taskOf(state);
   expect(checked.widget?.scene).not.toBe(scene);
   scene.cards.push("C");
   expect(checked.widget?.scene).toStrictEqual({ ...scene, cards: ["A", "B"] });
@@ -1143,7 +1030,7 @@ test("what the sheet shows of a task: its grid, its statement and its tools; a c
     tools: ["pen", "eraser"],
   });
   expect(() => templateOf(taskOf(VALID["anchor-among-supporting-skills"]))).not.toThrow();
-  expect(sheetOf(templateOf(taskOf(OPEN_VIEWS["choice-for-adults"]))).grid).toEqual({
+  expect(templateOf(taskOf(OPEN_VIEWS["choice-for-adults"])).grid).toEqual({
     kind: "lines",
     step: 50,
   });
@@ -1151,33 +1038,6 @@ test("what the sheet shows of a task: its grid, its statement and its tools; a c
     items: [{ text: "a)", answer_slots: [{ binding: "choice", options: ["6", "7"] }] }],
   });
   expect(templateOf(taskOf(asked)).statement).toEqual([{ text: "How many posts are there?" }]);
-});
-
-test("a workbook's template is the layout of its lines on the page, its statement and its tools", () => {
-  for (const name of ["workbook-page", "workbook-lines"]) {
-    const task = taskOf({ ...VALID, ...OPEN_VIEWS }[name]);
-    if (isSheet(task)) throw new Error(`${name} is a workbook's task`);
-    expect(templateOf(task), name).toEqual({
-      page: pageOf(task.items),
-      statement: task.statement,
-      tools: ["pen", "eraser"],
-    });
-  }
-  const pen = taskOf({
-    ...OPEN_VIEWS["workbook-lines"],
-    canvas: { ...WORKBOOK, tools: ["ruler", "pen"] },
-  });
-  expect(templateOf(pen).tools).toEqual(["pen"]);
-});
-
-test("a workbook whose lines do not fit on the page is a TypeError at the first item that does not", () => {
-  const items = shortLines(21);
-  const task = taskOf({ ...OPEN_VIEWS["workbook-lines"], items });
-  const message = refusal(() => templateOf(task));
-  expect(under(message, "task.items[20]"), message).toBe(true);
-  expect(() =>
-    templateOf(taskOf({ ...OPEN_VIEWS["workbook-lines"], items: items.slice(0, 20) })),
-  ).not.toThrow();
 });
 
 test("a zone is a TypeError of this version of the sheet, though the task is valid", () => {
@@ -1200,7 +1060,7 @@ test("without a task the sheet is ruled in squares of 50 units, without a statem
     statement: [],
     tools: ["pen", "eraser"],
   });
-  expect(sheetOf(templateOf(taskOf(sheetTask()))).grid).toEqual(NO_TASK.grid);
+  expect(templateOf(taskOf(sheetTask())).grid).toEqual(NO_TASK.grid);
 });
 
 test("a task gives the grid's kind and step, and a statement of texts and pictures", () => {
@@ -1217,10 +1077,10 @@ test("a task gives the grid's kind and step, and a statement of texts and pictur
   // The template keeps parts of its own, with their fields alone.
   expect(template.statement[1]).not.toBe(statement[1]);
   for (const grid of ["squares", "lines", "dots"] as const) {
-    expect(sheetOf(templateOf(taskOf(sheetTask({ grid })))).grid.kind).toBe(grid);
+    expect(templateOf(taskOf(sheetTask({ grid }))).grid.kind).toBe(grid);
   }
-  expect(sheetOf(templateOf(taskOf(sheetTask({ grid_step: 20 })))).grid.step).toBe(20);
-  expect(sheetOf(templateOf(taskOf(sheetTask({ grid_step: 500 })))).grid.step).toBe(500);
+  expect(templateOf(taskOf(sheetTask({ grid_step: 20 }))).grid.step).toBe(20);
+  expect(templateOf(taskOf(sheetTask({ grid_step: 500 }))).grid.step).toBe(500);
 });
 
 test("a task gives the tools it allows of the sheet's, in the sheet's order, and passes over the names the sheet does not know", () => {
@@ -1231,10 +1091,6 @@ test("a task gives the tools it allows of the sheet's, in the sheet's order, and
   // A ruler, a calculator: app's to show, or the sheet's in a version to come.
   expect(tools(["pen", "ruler", "calculator", "pen"])).toEqual(["pen"]);
   expect(tools(["protractor", "eraser", "pen", "microphone"])).toEqual(["pen", "eraser"]);
-  // The workbook's canvas has the field too.
-  expect(
-    taskOf({ ...OPEN_VIEWS["workbook-lines"], canvas: { ...WORKBOOK, tools: ["pen"] } }),
-  ).toBeDefined();
 });
 
 test("a field left out by undefined is no field; null is a value, and a wrong one", () => {
@@ -1244,8 +1100,7 @@ test("a field left out by undefined is no field; null is a value, and a wrong on
   ).not.toThrow();
   expect(taskOf({ ...sheet, givens: undefined, unknown: undefined })).toStrictEqual(sheet);
   expect(
-    sheetOf(templateOf(taskOf({ ...sheet, canvas: { ...sheet.canvas, grid_step: undefined } })))
-      .grid.step,
+    templateOf(taskOf({ ...sheet, canvas: { ...sheet.canvas, grid_step: undefined } })).grid.step,
   ).toBe(50);
   const picture = { picture: "pictures/a.png", alt: "", width: 1, height: 1, text: undefined };
   expect(templateOf(taskOf(sheetTask({ statement: [picture] }))).statement).toEqual([
@@ -1267,10 +1122,6 @@ test("a value that is no open view of a task is a TypeError that names its field
   const at = (change: object) => ({ ...sheet, ...change });
   const slot = (answer: object) => at({ items: [{ answer_slots: [answer] }] });
   const part = (piece: object) => at({ statement: [piece] });
-  const lineOf = (...pieces: object[]) => ({
-    ...OPEN_VIEWS["workbook-lines"],
-    items: [{ line: pieces }],
-  });
   // Lists with a hole, which a list made by hand may have: the hole is checked too.
   const holed: string[] = ["pen"];
   holed[2] = "eraser";
@@ -1410,23 +1261,6 @@ test("a value that is no open view of a task is a TypeError that names its field
       slot({ binding: "choice" }),
       /\.answer_slots\[0\]\.options: a list of options, not undefined$/,
     ],
-    [
-      lineOf(),
-      /^task\.items\[0\]\.line: a list of pieces of text and boxes, one at least, not \[\]$/,
-    ],
-    [lineOf({ text: "7 × 8 = 56" }), /^task\.items\[0\]\.line: at least one box/],
-    [
-      lineOf({ binding: "zone" }),
-      /^task\.items\[0\]\.line\[0\]\.binding: "box", a box of a workbook, not "zone"$/,
-    ],
-    [
-      lineOf({ binding: "box", text: "7" }),
-      /^task\.items\[0\]\.line\[0\]\.text: no field of a box of a line$/,
-    ],
-    [
-      lineOf({ text: "" }, { binding: "box" }),
-      /^task\.items\[0\]\.line\[0\]\.text: a piece of the line's text/,
-    ],
     // A task's widget: closed, its kind a name in snake_case, its schema's major version from 0 to
     // 9999, its scene a JSON value; it stands on a sheet, of one item bound anywhere, by a choice or
     // to its state, and only it has an answer slot bound to a widget's state.
@@ -1481,10 +1315,6 @@ function widgetsWrong(at: (change: object) => object): [unknown, RegExp][] {
       /^task\.widget\.scene: the task's scene, a JSON value/,
     ]),
     [
-      at({ canvas: { kind: "workbook" }, widget, items: [TIMES] }),
-      /^task\.canvas\.kind: "handwriting_sheet", for a task on a widget stands on a handwriting sheet, not "workbook"$/,
-    ],
-    [
       on({}, [{ answer_slots: [{ binding: "zone", zone: ZONE }] }]),
       /^task\.items\[0\]\.answer_slots\[0\]\.binding: "anywhere", "choice" or "widget", for the task stands on a widget, not "zone"$/,
     ],
@@ -1519,14 +1349,14 @@ function widgetsWrong(at: (change: object) => object): [unknown, RegExp][] {
 }
 
 test("two templates are the same when they show the same, whatever objects they came from", () => {
-  const one: SheetTask = sheetTask({
+  const one = sheetTask({
     grid: "squares",
     grid_step: 50,
     statement: [{ text: "Count." }],
   });
-  const same: SheetTask = sheetTask({ id: "posts-2", statement: [{ text: "Count." }] });
+  const same = sheetTask({ id: "posts-2", statement: [{ text: "Count." }] });
   expect(sameTemplate(templateOf(one), templateOf(same))).toBe(true);
-  const others: SheetTask[] = [
+  const others = [
     sheetTask({ grid: "lines", statement: [{ text: "Count." }] }),
     sheetTask({ grid_step: 25, statement: [{ text: "Count." }] }),
     sheetTask({ statement: [{ text: "Count!" }] }),
@@ -1557,19 +1387,4 @@ test("two templates are the same when they show the same, whatever objects they 
     sheetTask({ statement: [{ text: "Count." }], tools: ["eraser", "pen"] }),
   );
   expect(sameTemplate(templateOf(one), turned)).toBe(true);
-});
-
-test("two workbooks' templates draw the same when their lines are the same, and never what a sheet draws", () => {
-  const page = taskOf(OPEN_VIEWS["workbook-lines"]);
-  const renamed = taskOf({
-    ...OPEN_VIEWS["workbook-lines"],
-    id: "tables-page-2",
-    statement: [{ text: "Fill in." }],
-  });
-  expect(sameLayer(templateOf(page), templateOf(renamed))).toBe(true);
-  expect(sameStatement(templateOf(page), templateOf(renamed))).toBe(false);
-  const other = taskOf({ ...OPEN_VIEWS["workbook-lines"], items: [line("7 × [] = 63")] });
-  expect(sameLayer(templateOf(page), templateOf(other))).toBe(false);
-  expect(sameLayer(templateOf(page), NO_TASK)).toBe(false);
-  expect(sameLayer(NO_TASK, templateOf(page))).toBe(false);
 });

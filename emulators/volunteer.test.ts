@@ -22,6 +22,7 @@ import {
   PAINTED,
   PEN,
   REOPEN,
+  SECOND,
   type Seen,
   SHEET,
   SHOW_HIDDEN,
@@ -30,7 +31,6 @@ import {
   TEST_START,
   UNDO,
   VIEWED,
-  WORKBOOK,
 } from "./watch.ts";
 
 /** A clock that moves only by the waits' own pauses: a wait of thirty seconds takes none. */
@@ -181,8 +181,8 @@ function device(
       if (!fails.save) page.blobs.push(`{"surface":"${page.task}"}`);
       return true;
     },
-    toWorkbook: async () => {
-      page.task = WORKBOOK;
+    toSecond: async () => {
+      page.task = SECOND;
       page.strokes = 0;
       page.last = "";
     },
@@ -225,12 +225,12 @@ test("a page that does what it should passes each step, and its files are kept w
     "two fingers scroll the sheet or the page, and write nothing",
     "the sheet is marked up, and the page will save it",
     "the sheet's sample is handed to a download",
-    "the picker shows the workbook's page",
+    "the picker shows the second task",
     "the writer says they imitate a child's hand",
-    "read the page after the stroke on the workbook",
-    "the workbook holds the stroke drawn",
-    "the workbook is marked up, and the page will save it",
-    "the workbook's sample is handed to a download",
+    "read the page after the stroke on the second-sheet",
+    "the second-sheet holds the stroke drawn",
+    "the second-sheet is marked up, and the page will save it",
+    "the second-sheet's sample is handed to a download",
     ...VERDICTS,
     "the page opened anew shows the start and the section that opens a file",
     "the file opened shows its strokes, those the history did not show apart, and its crops",
@@ -238,11 +238,11 @@ test("a page that does what it should passes each step, and its files are kept w
     ...VERDICTS.map((step) => `${step}, after the page was opened anew`),
   ]);
   expect(readdirSync(join(folder, "saved")).sort((a, b) => a.localeCompare(b))).toEqual([
+    "second-sheet.json",
     "sheet.json",
-    "workbook.json",
   ]);
-  expect(readFileSync(join(folder, "saved", "workbook.json"), "utf8")).toBe(
-    `{"surface":"${WORKBOOK}"}`,
+  expect(readFileSync(join(folder, "saved", "second-sheet.json"), "utf8")).toBe(
+    `{"surface":"${SECOND}"}`,
   );
   expect(JSON.parse(readFileSync(join(folder, "watch.json"), "utf8")).requests).toEqual([]);
 });
@@ -359,7 +359,7 @@ test("a build's run closes its journal whatever came, and the job fails naming e
   expect(() => checkAll([run, fine, other])).toThrow(/run.*went to its end.*other-.*a step/s);
 });
 
-test("the test build's way: its start, a child's session begun with the form's code, a child's sheet and workbook", async () => {
+test("the test build's way: its start, a child's session begun with the form's code, a child's two sheets", async () => {
   const child = device(run);
   await volunteer(run, child, { keep: true, way: "test" }, clock());
   expect(run.verdict()).toBe("ok");
@@ -374,11 +374,11 @@ test("the test build's way: its start, a child's session begun with the form's c
     "a child's form labels an illegible part unread by the child's words too",
     "the sheet is marked up, and the page will save it",
     "the sheet's sample is handed to a download",
-    "the picker shows the workbook's page",
-    "read the page after the stroke on the workbook",
-    "the workbook holds the stroke drawn",
-    "the workbook is marked up, and the page will save it",
-    "the workbook's sample is handed to a download",
+    "the picker shows the second task",
+    "read the page after the stroke on the second-sheet",
+    "the second-sheet holds the stroke drawn",
+    "the second-sheet is marked up, and the page will save it",
+    "the second-sheet's sample is handed to a download",
     ...VERDICTS,
   ]);
   const shut = new Run(mkdtempSync(join(folder, "shut-")));

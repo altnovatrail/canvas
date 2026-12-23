@@ -4,17 +4,10 @@
 // the tests alone: the build leaves it out, as it leaves out the tests (tsconfig.build.json), and
 // the package check holds to that (scripts/package.ts).
 
-import type { CheckedExample, ExamplePart, WorkedExample } from "./example.js";
+import type { CheckedExample, ExamplePart } from "./example.js";
 import type { GridKind } from "./grid.js";
 import { FORMAT, type Manifest } from "./manifest.js";
-import type {
-  SheetCanvas,
-  SheetItem,
-  SheetTask,
-  StatementPart,
-  WorkbookItem,
-  WorkbookTask,
-} from "./task.js";
+import type { CheckedTask, SheetCanvas, SheetItem, StatementPart } from "./task.js";
 
 /** What a test gives a task on a handwriting sheet: the settings of its canvas, and the rest. */
 export interface SheetChange {
@@ -30,7 +23,7 @@ export interface SheetChange {
  * A task on a handwriting sheet: a statement of one line and an answer anywhere on the sheet,
  * unless the test gives others.
  */
-export function sheetTask(change: SheetChange = {}): SheetTask {
+export function sheetTask(change: SheetChange = {}): CheckedTask {
   const {
     id = "posts-1",
     statement = [{ text: "How many posts are there?" }],
@@ -38,15 +31,6 @@ export function sheetTask(change: SheetChange = {}): SheetTask {
     ...canvas
   } = change;
   return { id, statement, canvas: { kind: "handwriting_sheet", ...canvas }, items };
-}
-
-/** A task on a workbook of these lines, with a statement of one line and the tools given, if any. */
-export function workbookTask(
-  items: readonly WorkbookItem[],
-  tools?: readonly string[],
-): WorkbookTask {
-  const canvas = { kind: "workbook" as const, ...(tools === undefined ? {} : { tools }) };
-  return { id: "tables-1", statement: [{ text: "Fill in the boxes." }], canvas, items };
 }
 
 /**
@@ -133,28 +117,3 @@ export function workedExample(change: ExampleChange = {}): CheckedExample {
   } = change;
   return { statement, canvas: { kind: "handwriting_sheet", ...canvas }, demo };
 }
-
-/**
- * The worked example on a workbook of the format's lesson of remainders
- * (spec/format/examples/lesson/ valid/remainders-on-a-workbook.yaml at v0.14.0): 23 ÷ 4 = [5] r
- * [3], its demo a paragraph and the two boxes filled.
- */
-export const REMAINDERS = {
-  statement: [{ text: "Share the apples into equal heaps, and say how many are left over." }],
-  canvas: { kind: "workbook" },
-  lines: [
-    {
-      line: [
-        { text: "23 ÷ 4 =" },
-        { binding: "box", value: "5" },
-        { text: "r" },
-        { binding: "box", value: "3" },
-      ],
-    },
-  ],
-  demo: [
-    { text: "Take the largest number of heaps that fit, then count what is left." },
-    { fill: { line: 1, box: 1 } },
-    { fill: { line: 1, box: 2 } },
-  ],
-} as const satisfies WorkedExample;

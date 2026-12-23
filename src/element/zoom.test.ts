@@ -7,6 +7,7 @@ import { ZOOM_MAX, ZOOM_MIN } from "../core/zoom.js";
 import {
   buttonOf,
   devtools,
+  hand,
   level,
   placed,
   settle,
@@ -215,3 +216,70 @@ test.runIf(devtools)(
     expect(view().vx + 200 / view().k).toBeCloseTo(under, -1);
   },
 );
+
+test("two fingers drawn apart on a sheet zoom nothing while a pen writes on another, and zoom from there once it lifts", async () => {
+  const one = await placed(made, 400, 300);
+  const other = await placed(made, 400, 300);
+  PEN_MODE.on = true;
+  const pen = hand(one.canvas, one.view, { pointerId: 9, pointerType: "pen" });
+  pen.down(300, 200);
+  pen.move(400, 200);
+  const box = other.canvas.getBoundingClientRect();
+  const send = (type: string, id: number, half: number) =>
+    other.canvas.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: id,
+        pointerType: "touch",
+        isPrimary: id === 1,
+        bubbles: true,
+        clientX: box.left + 220 + (id === 1 ? -half : half),
+        clientY: box.top + 150,
+        width: 20,
+        height: 20,
+        button: type === "pointermove" ? -1 : 0,
+        buttons: 1,
+      }),
+    );
+  for (const id of [1, 2]) send("pointerdown", id, 40);
+  for (const half of [44, 52, 60, 80]) for (const id of [1, 2]) send("pointermove", id, half);
+  expect(PAGE_ZOOM.value).toBe(1);
+  pen.up(400, 200);
+  await settle();
+  // The stroke is where the pen drew it, and nothing moved under it.
+  expect(probe(one.element).strokes[0]?.points.at(-1)?.x).toBeCloseTo(400, 1);
+  for (const id of [1, 2]) send("pointermove", id, 100);
+  expect(PAGE_ZOOM.value).toBeGreaterThan(1);
+  expect(PAGE_ZOOM.value).toBeLessThan(1.3);
+  for (const id of [1, 2]) send("pointerup", id, 100);
+  await settle();
+});
+
+test("the consumer reads the zoom and sets one within its bounds, which the learner's press goes on from, and none while a stroke is written", async () => {
+  const { element, canvas, view } = await placed(made, 400, 300);
+  expect(element.zoom).toBe(1);
+  element.zoom = 0.86;
+  await settle();
+  expect(view().k).toBeCloseTo(0.4 * 0.86, 4);
+  buttonOf(element, "Zoom in").click();
+  expect(element.zoom).toBe(1);
+  element.zoom = 9;
+  expect(element.zoom).toBe(ZOOM_MAX);
+  element.zoom = 1;
+  await settle();
+  const { left, top } = canvas.getBoundingClientRect();
+  const at = { pointerId: 7, pointerType: "pen", isPrimary: true, bubbles: true, composed: true };
+  const point = { clientX: left + 100, clientY: top + 100 };
+  canvas.dispatchEvent(
+    new PointerEvent("pointerdown", { ...at, ...point, buttons: 1, pressure: 0.5 }),
+  );
+  element.zoom = 0.5;
+  expect(element.zoom).toBe(1);
+  canvas.dispatchEvent(new PointerEvent("pointerup", { ...at, ...point }));
+  element.zoom = 0.5;
+  expect(element.zoom).toBe(0.5);
+  for (const wrong of [Number.NaN, "1", undefined]) {
+    expect(() => {
+      element.zoom = wrong as number;
+    }).toThrow(TypeError);
+  }
+});

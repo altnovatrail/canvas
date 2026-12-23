@@ -8,8 +8,7 @@
 
 import axe from "axe-core";
 import { expect, vi } from "vitest";
-import { SHORT } from "../core/pages.fixture.js";
-import { DEMO, REMAINDERS, sheetTask, workbookTask, workedExample } from "../core/tasks.fixture.js";
+import { DEMO, sheetTask, workedExample } from "../core/tasks.fixture.js";
 import type { ExportedPaper, NovatrailCanvas, WorkedExample } from "./index.js";
 import {
   arrive,
@@ -118,10 +117,6 @@ export function ringContrast(option: Element): number {
 function channelsOf(colour: string): number[] {
   return (colour.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
 }
-
-/** What axe leaves incomplete on a workbook: the contrast of its printed lines, which the layer of
- * input covers, so that axe cannot tell their background. */
-export const WORKBOOK_INCOMPLETE: readonly string[] = ["color-contrast"];
 
 /** What axe leaves incomplete on a worked example on a sheet: the contrast of the labels of Next
  * and Demo, and of the consumer's buttons after them, whose row stands over the sheet's canvas and
@@ -304,9 +299,9 @@ async function fromModule(
 }
 
 /** Every kind of canvas the element shows: a sheet with its task and a stroke, a statement with
- * pictures, a workbook, marks on a sheet, a worked example on a sheet with pictures beside it and
- * on its sheet, without the consumer's button in its row and with it, one on a workbook, a task
- * from paper with the tutor's marks, a task of a module with its options, and a sheet with the popover of its pen or its eraser open. */
+ * pictures, marks on a sheet, a worked example with pictures beside its sheet and on it, without
+ * the consumer's button in its row and with it, a task from paper with the tutor's marks, a task of
+ * a module with its options, and a sheet with the popover of its pen or its eraser open. */
 export const KINDS: readonly Kind[] = [
   { name: "a sheet with its task and a stroke", put: written, incomplete: [] },
   {
@@ -329,12 +324,6 @@ export const KINDS: readonly Kind[] = [
       return element;
     },
     incomplete: [],
-  },
-  {
-    name: "a workbook",
-    put: async (made) =>
-      (await placed(made, 400, undefined, { task: workbookTask(SHORT) })).element,
-    incomplete: WORKBOOK_INCOMPLETE,
   },
   {
     name: "marks on a sheet, a frame and a line marker",
@@ -364,11 +353,6 @@ export const KINDS: readonly Kind[] = [
     put: example(workedExample(), DEMO.filter((part) => "picture" in part).length, true),
     incomplete: EXAMPLE_INCOMPLETE,
     clear: [],
-  },
-  {
-    name: "a worked example on a workbook",
-    put: example(REMAINDERS as WorkedExample),
-    incomplete: WORKBOOK_INCOMPLETE,
   },
   {
     name: "a task from paper, with a stroke, a verdict and a line marker",

@@ -1,5 +1,5 @@
-// The sample file of the eval protocol: one sample of writing on a sheet or a
-// page of a workbook, the message Sample of novatrail.eval.v1, one JSON file to a sample. The
+// The sample file of the eval protocol: one sample of writing on a sheet, the
+// message Sample of novatrail.eval.v1, one JSON file to a sample. The
 // samples page writes it, and so does the code that draws the synthetic samples; the eval runner
 // of tutor reads it, and spec's sample-check holds each file to the rules of the protocol. What a
 // sample holds its purpose and its writer set: a sample of measurement by an adult keeps the
@@ -28,7 +28,6 @@ import {
   type MessageInitShape,
   toJsonString,
 } from "@bufbuild/protobuf";
-import { type Cell, tableOf } from "../core/boxes.js";
 import { CROP, cropOf } from "../core/crop.js";
 import { extentOf, tenths } from "../core/geometry.js";
 import { type Group, groupsOf } from "../core/groups.js";
@@ -56,20 +55,15 @@ export interface SyntheticOrigin {
   readonly synthetic: { readonly seed: string };
 }
 
-/** Where a sample was written: a sheet, or a page of a workbook with its boxes in the task's order. */
-export type Surface =
-  | { readonly sheet: { readonly history: readonly HistoryEvent[]; readonly digit: number } }
-  | {
-      readonly workbook: {
-        readonly history: readonly HistoryEvent[];
-        readonly cells: readonly Cell[];
-        readonly digit: number;
-      };
-    };
+/** The sheet a sample was written on: its history, and the height of a digit on its crops. */
+export interface Sheet {
+  readonly history: readonly HistoryEvent[];
+  readonly digit: number;
+}
 
 /**
  * What a sample is made of. The markup names strokes by the IDs the sheet's history gave them; a
- * sample of the final geometry renumbers them by place, as it does its groups and its table.
+ * sample of the final geometry renumbers them by place, as it does its groups.
  */
 export interface SampleInput {
   /** The sample's ID: a person's at random (`personId`), a synthetic one's from its seed. */
@@ -81,7 +75,7 @@ export interface SampleInput {
   readonly writerCode?: string;
   /** The task the sample answers, without its key: as the caller found it. */
   readonly task: MessageInitShape<typeof TaskReferenceSchema>;
-  readonly surface: Surface;
+  readonly sheet: Sheet;
   readonly markup: MessageInitShape<typeof MarkupSchema>;
 }
 
@@ -114,9 +108,7 @@ export function sampleOf(input: SampleInput): Sample {
         : "a sample of measurement has its writer's code",
     );
   }
-  const { history, digit } =
-    "sheet" in input.surface ? input.surface.sheet : input.surface.workbook;
-  const cells = "workbook" in input.surface ? input.surface.workbook.cells : null;
+  const { history, digit } = input.sheet;
   if (history.some((event) => event.kind === "tutor")) {
     throw new TypeError("a sample holds no act of the tutor: its strokes are no one's writing");
   }
@@ -125,16 +117,12 @@ export function sampleOf(input: SampleInput): Sample {
       "a sample holds no step of a lesson moved on and no mark of a lesson's: a lesson's work leaves no device",
     );
   }
-  // The groups and the table of boxes are the device's, of the strokes as they came.
+  // The groups are the device's, of the strokes as they came.
   const raw = replay(history);
-  const groups = cells === null ? groupsOf(raw) : [];
-  const table = cells === null ? [] : tableOf(raw, cells);
+  const groups = groupsOf(raw);
   // An adult's sample of measurement keeps the history; an eval set's and a child's, the geometry.
-  const ink =
-    !evalSet && ADULTS.has(writer)
-      ? historyInk(history, raw)
-      : geometryInk(cells === null ? raw : inBoxes(raw, table));
-  // A stroke the file does not hold — erased, or the draft of a workbook — has no number in it.
+  const ink = !evalSet && ADULTS.has(writer) ? historyInk(history, raw) : geometryInk(raw);
+  // A stroke the file does not hold — an erased one — has no number in it.
   const renumbered = (ids: readonly number[]) =>
     ids
       .map((id) => {
@@ -148,40 +136,7 @@ export function sampleOf(input: SampleInput): Sample {
   if (markup.writing.case === "parts") {
     for (const part of markup.writing.value.parts) part.strokeIds = renumbered(part.strokeIds);
   }
-  const byId = new Map(ink.strokes.map((stroke) => [stroke.id, stroke]));
-  const own = (ids: readonly number[]) => ids.flatMap((id) => byId.get(id) ?? []);
-  const page = { width: SHEET.width, height: SHEET.height, digitHeight: digit };
-  let surface: MessageInitShape<typeof SampleSchema>["surface"];
-  if (cells === null) {
-    const named = groups.map(({ label, ids }) => ({ label, ids: renumbered(ids) }));
-    surface = {
-      case: "sheet",
-      value: {
-        ...page,
-        groups: named.map(({ label, ids }) => ({ label, strokeIds: ids })),
-        ...cropsField(ink.strokes, named, digit),
-      },
-    };
-  } else {
-    surface = {
-      case: "workbook",
-      value: {
-        ...page,
-        boxes: cells.map(({ item, slot, box }) => ({
-          answerSlot: { item, slot },
-          ...wholeBox(box, item, slot),
-        })),
-        filledBoxes: table.map(({ item, slot, ids }) => {
-          const strokeIds = renumbered(ids);
-          return {
-            answerSlot: { item, slot },
-            strokeIds,
-            ...cropsField(own(strokeIds), [], digit),
-          };
-        }),
-      },
-    };
-  }
+  const named = groups.map(({ label, ids }) => ({ label, ids: renumbered(ids) }));
   const versions =
     "person" in input.origin
       ? input.origin.person
@@ -201,7 +156,16 @@ export function sampleOf(input: SampleInput): Sample {
     ...(evalSet ? { license: EVAL_SET_LICENSE } : {}),
     task: input.task,
     ink: ink.message,
-    surface,
+    surface: {
+      case: "sheet",
+      value: {
+        width: SHEET.width,
+        height: SHEET.height,
+        digitHeight: digit,
+        groups: named.map(({ label, ids }) => ({ label, strokeIds: ids })),
+        ...cropsField(ink.strokes, named, digit),
+      },
+    },
     markup,
   });
 }
@@ -217,8 +181,8 @@ export function sampleText(sample: Sample): string {
 }
 
 /**
- * The sample a file's text holds, read strictly: a field the message does not have, or
- * a file of another protocol, is a TypeError. Whether it keeps the protocol's rules is spec's
+ * The sample a file's text holds, read strictly: a field the message does not have, a file of
+ * another protocol, or one on another surface than a sheet, is a TypeError. Whether it keeps the protocol's rules is spec's
  * sample-check's to say.
  */
 export function readSample(text: string): Sample {
@@ -230,6 +194,9 @@ export function readSample(text: string): Sample {
   }
   if (sample.protocol !== PROTOCOL) {
     throw new TypeError(`a sample of ${PROTOCOL}, not of ${JSON.stringify(sample.protocol)}`);
+  }
+  if (sample.surface.case !== "sheet") {
+    throw new TypeError(`a sample on a sheet, not on ${sample.surface.case ?? "nothing"}`);
   }
   return sample;
 }
@@ -398,15 +365,6 @@ function finalStroke(id: number, points: readonly Point[], style?: StrokeStyle):
   return style === undefined ? { id, kind: "", points: ink } : { id, kind: "", style, points: ink };
 }
 
-/** The strokes of a workbook its boxes hold: the draft goes nowhere. */
-function inBoxes(
-  strokes: readonly Stroke[],
-  table: readonly { ids: readonly number[] }[],
-): Stroke[] {
-  const held = new Set(table.flatMap(({ ids }) => ids));
-  return strokes.filter(({ id }) => held.has(id));
-}
-
 /**
  * The field `crops` of a set of strokes with their groups: a crop at each height of
  * eval and at the module's, each once, by the height ascending, with its PNG, and the box of the
@@ -419,11 +377,8 @@ function cropsField(
 ): { crops?: MessageInitShape<typeof CropSetSchema> } {
   if (strokes.length === 0) return {};
   const heights = [...new Set([...CROP.heights, digit])].sort(byNumber);
-  // A box's strokes are one group to the rule of the crop, and its crops have no frames.
-  const framed = groups.length > 0;
-  const ruled = framed ? groups : [{ label: "A", ids: strokes.map(({ id }) => id) }];
   const drawn = heights.map((height) => {
-    const crop = cropOf(strokes, ruled, height);
+    const crop = cropOf(strokes, groups, height);
     if (crop === null) throw new Error("strokes with no crop");
     return crop;
   });
@@ -439,7 +394,7 @@ function cropsField(
       scale: crop.scale,
       lineWidth: crop.line,
       sheetBox: { ymin, xmin, ymax, xmax },
-      frames: (framed ? crop.frames : []).map(({ label, box: [y0, x0, y1, x1] }) => ({
+      frames: crop.frames.map(({ label, box: [y0, x0, y1, x1] }) => ({
         label,
         box: { ymin: y0, xmin: x0, ymax: y1, xmax: x1 },
       })),
@@ -453,18 +408,6 @@ function cropsField(
   const { minX, minY, maxX, maxY } = first.exact.box;
   const inkBox = { ymin: minY, xmin: minX, ymax: maxY, xmax: maxX };
   return { crops: { inkBox, bundleMedian: tenths(first.median), crops } };
-}
-
-/** A box of a page in whole units, as the protocol takes one: a box elsewhere is a RangeError. */
-function wholeBox(
-  { left, top, width, height }: Cell["box"],
-  item: number,
-  slot: number,
-): { left: number; top: number; width: number; height: number } {
-  if (![left, top, width, height].every(Number.isInteger)) {
-    throw new RangeError(`the box ${item}.${slot} is not in whole units of the page`);
-  }
-  return { left, top, width, height };
 }
 
 function byNumber(a: number, b: number): number {

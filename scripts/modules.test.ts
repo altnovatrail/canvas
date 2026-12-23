@@ -20,37 +20,37 @@ test("the justfile's release of modules and seeds are MODULES_FILE's, and so is 
   expect(justfile).toContain(`\npage_modules_tag := "${MODULES_FILE.tag}"\n`);
   expect(justfile).toContain(`\nopen_seeds := "${MODULES_FILE.seeds.join(" ")}"\n`);
   expect(justfile).toContain("\n    {{ quote(just_executable()) }} modules-open check\n");
-  expect(modulesFolder(MODULES_FILE.tag)).toBe("tasks/modules-v0.2.23");
+  expect(modulesFolder(MODULES_FILE.tag)).toBe("tasks/modules-v0.6.1");
 });
 
 test("module-kit open takes of each module its newest version of its own format, not withdrawn", () => {
   const index = {
-    module_format_version: "0.6",
+    module_format_version: "0.10",
     modules: {
       "a/m": {
-        "0.9.0": { module_format_version: "0.6", package_digest: A, release: "v0.1.0" },
-        "0.10.0": { module_format_version: "0.6", package_digest: B, release: "v0.2.0" },
-        "1.0.0": { module_format_version: "0.5", package_digest: C, release: "v0.3.0" },
+        "0.9.0": { module_format_version: "0.10", package_digest: A, release: "v0.1.0" },
+        "0.10.0": { module_format_version: "0.10", package_digest: B, release: "v0.2.0" },
+        "1.0.0": { module_format_version: "0.9", package_digest: C, release: "v0.3.0" },
       },
       "a/n": {
-        "0.1.0": { module_format_version: "0.6", package_digest: A, release: "v0.1.0" },
+        "0.1.0": { module_format_version: "0.10", package_digest: A, release: "v0.1.0" },
         "0.2.0": {
-          module_format_version: "0.6",
+          module_format_version: "0.10",
           package_digest: C,
           release: "v0.3.0",
           withdrawn: {},
         },
       },
-      "a/o": { "0.1.0": { module_format_version: "0.5", package_digest: C, release: "v0.1.0" } },
+      "a/o": { "0.1.0": { module_format_version: "0.9", package_digest: C, release: "v0.1.0" } },
       "a/p": {
-        "0.1.0": { module_format_version: "0.6", package_digest: A, release: "v0.1.0" },
-        "0.2.0": { module_format_version: "0.7", package_digest: C, release: "v0.4.0" },
+        "0.1.0": { module_format_version: "0.10", package_digest: A, release: "v0.1.0" },
+        "0.2.0": { module_format_version: "0.11", package_digest: C, release: "v0.4.0" },
       },
     },
-    courses: { "a/c": { "1.0.0": { module_format_version: "0.6", release: "v0.4.0" } } },
+    courses: { "a/c": { "1.0.0": { module_format_version: "0.10", release: "v0.4.0" } } },
   };
   // 0.10.0 after 0.9.0, by numbers and not by text; 1.0.0 is of another format, 0.2.0 withdrawn,
-  // a/o has nothing of 0.6, a/p's 0.2.0 is of 0.7, which module-kit of 0.6 does not read, and the
+  // a/o has nothing of 0.10, a/p's 0.2.0 is of 0.11, which module-kit of 0.10 does not read, and the
   // courses are no modules.
   expect(packagesOf(index)).toEqual([
     { release: "v0.2.0", digest: B },
@@ -60,7 +60,7 @@ test("module-kit open takes of each module its newest version of its own format,
   expect(() => packagesOf({})).toThrow("an index of modules has its modules");
   expect(() => packagesOf({ modules: { "a/m": { "1.0": {} } } })).toThrow("a/m 1.0 is no version");
   expect(() =>
-    packagesOf({ modules: { "a/m": { "1.0.0": { module_format_version: "0.6" } } } }),
+    packagesOf({ modules: { "a/m": { "1.0.0": { module_format_version: "0.10" } } } }),
   ).toThrow("a/m 1.0.0 has no release or digest of its package");
 });
 
@@ -69,7 +69,7 @@ function written(folder: string, files: Readonly<Record<string, string>>): void 
   const views = {
     format: "module-kit-open-views",
     version: 0,
-    module_format_version: "0.6",
+    module_format_version: "0.10",
     modules: [
       {
         id: "a/m",

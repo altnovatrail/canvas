@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import type { HistoryEvent, Widget } from "@altnovatrail/spec/canvas";
 import type { ExpectedMarks } from "@altnovatrail/spec/formatv0/open";
-import { afterEach, describe, expect, inject, test } from "vitest";
+import { afterEach, describe, expect, inject, test, vi } from "vitest";
 import { holdsVector, type MarkVector, nearThresholds } from "../core/places.fixture.js";
 import { READY_WITHIN } from "../core/widget.js";
 import type { NovatrailCanvas } from "./index.js";
@@ -38,6 +38,7 @@ document.head.append(policy);
 
 const made: HTMLElement[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const element of made.splice(0)) element.remove();
 });
 
@@ -101,6 +102,33 @@ async function lesson(widget: Widget = PROBE) {
   const outlines = () => root.querySelectorAll(".overlay .outline");
   const label = () => root.querySelector(".overlay .pill text")?.textContent;
   return { element, root, canvas, view, rings, outlines, label };
+}
+
+/**
+ * The step's picture is read: `checkMarks` refuses to judge for its want no more. It waits for the
+ * read itself, not for frames, which a busy machine draws before the picture is decoded.
+ */
+async function read(element: NovatrailCanvas): Promise<void> {
+  const unread = () => {
+    try {
+      element.checkMarks(circleA);
+    } catch (error) {
+      return String(error).includes("no read picture");
+    }
+    return false;
+  };
+  await expect.poll(unread, { timeout: GRIP_MS }).toBe(false);
+}
+
+/** Pictures that take `ms` longer to decode, as on a slow tablet, till the test ends. */
+function slowly(ms: number): void {
+  const decode = HTMLImageElement.prototype.decode;
+  vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementation(async function (
+    this: HTMLImageElement,
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    return decode.call(this);
+  });
 }
 
 /** A stroke on the tracing paper, its points from its corner in its units, as a history has it. */
@@ -525,10 +553,12 @@ describe("the taps of 0.8 on a row of beads", () => {
       return { x: 180 + (x + w / 2) * unit, y: 60 + 200 + (top + 15) * unit };
     };
     const pen = hand(made.canvas, made.view, { pointerType: "pen" });
-    const tap = (id: string) => {
+    /** A tap on a part's middle, or so many CSS pixels of the screen to the left of it. */
+    const tap = (id: string, left = 0) => {
       const { x, y } = middle(id);
-      pen.down(x, y);
-      pen.up(x, y);
+      const at = x - left / made.view().k;
+      pen.down(at, y);
+      pen.up(at, y);
     };
     return { ...made, tap };
   }
@@ -553,6 +583,21 @@ describe("the taps of 0.8 on a row of beads", () => {
     expect(() => {
       element.tapMark = "cross" as never;
     }).toThrow(TypeError);
+  });
+
+  test("on a paper drawn small a narrow gap takes a tap within 24 pixels of the screen, not of the paper", async () => {
+    const { element, view, tap } = await row();
+    // The paper lies at its own scale, so 24 of its units are fewer pixels than a fingertip takes.
+    expect(view().k * 24).toBeLessThan(18);
+    element.tapMark = "bar";
+    element.tapOn = ["g12", "g23"];
+    // Over the bead beside the gap, which the step does not name.
+    tap("g12", 14);
+    expect(element.history).toEqual([]);
+    tap("g12", 10);
+    expect(element.history).toEqual([
+      { kind: "mark", t: expect.any(Number), place: "g12", mark: "bar", on: true },
+    ]);
   });
 
   test("a single choice moves its one ring at each tap, two events in one change, and is judged at the tap", async () => {
@@ -711,13 +756,132 @@ describe("a step of a lesson", () => {
       ]),
     ];
     element.paper = { statement: await paperCrop(200, 50), source: "lesson", words: WORDS };
-    // Till the next picture is read, its words have no place to judge by.
+    // Till the next picture is read, its words have no place to judge by: however many frames a
+    // busy machine takes to read it.
     expect(() => element.checkMarks(circleA)).toThrow(/no read picture/);
-    await settle();
+    await read(element);
     expect(element.checkMarks(circleA).verdict).toBe("not_yet");
     expect(element.tracing).toMatchObject({ at: [240, 90], scale: 1.25 });
     expect(element.history).toHaveLength(1);
     expect(element.widgetStatus).toBe("ready");
+  });
+
+  describe("moved on before its picture is read", () => {
+    /** The learner's strokes on the paper: one under the word "horns", one below the statement. */
+    const STROKES: HistoryEvent[] = [
+      onPaper(1, UNDER_HORNS),
+      onPaper(2, [
+        [300, 260],
+        [400, 262],
+      ]),
+    ];
+    const next = async (words = WORDS) =>
+      ({ statement: await paperCrop(200, 50), source: "lesson", words }) as const;
+
+    test("its strokes on the statement leave, and its words marked stay lit, once it is read, by its own words though the paper has moved on", async () => {
+      const { element, root } = await lesson();
+      element.history = STROKES;
+      const second = await next();
+      const third = await next([]);
+      slowly(60);
+      let told = 0;
+      element.addEventListener("historychange", () => {
+        told += 1;
+      });
+      element.paper = second;
+      expect(element.keepStep(["horns"])).toBe(false);
+      element.paper = third;
+      expect(element.history).toHaveLength(2);
+      await expect.poll(() => element.history.length, { timeout: GRIP_MS }).toBe(3);
+      expect(element.history.at(-1)).toMatchObject({ kind: "keep", ids: [1], words: ["horns"] });
+      expect(told).toBe(1);
+      // The scratch below the statement stays, and undo reaches no further back than the step.
+      expect(element.undo()).toBe(false);
+      expect(root.querySelector(".tracing")).not.toBeNull();
+    });
+
+    test("what the learner did since keeps its undo and its marks free: the strokes leave with the next step", async () => {
+      const { element } = await lesson();
+      element.history = STROKES;
+      const second = await next();
+      const third = await next([]);
+      slowly(60);
+      element.paper = second;
+      expect(element.keepStep([])).toBe(false);
+      element.undo();
+      expect(element.history).toHaveLength(3);
+      element.paper = third;
+      await read(element);
+      expect(element.history).toHaveLength(3);
+      // The stroke under the word went with the next step, though that step names no word.
+      expect(element.keepStep([])).toBe(true);
+      expect(element.history.at(-1)).toMatchObject({ kind: "keep", ids: [1] });
+    });
+
+    test("the next step's strokes leave too when both moved on before their pictures were read", async () => {
+      const { element } = await lesson();
+      // The second step's word stands further right: the second stroke lies under it alone.
+      const other = [{ id: "ears", box: { x: 110, y: 10, width: 30, height: 10 } }];
+      const second = await next();
+      const third = await next(other);
+      element.history = [
+        onPaper(1, UNDER_HORNS),
+        onPaper(
+          2,
+          UNDER_HORNS.map(([x, y]) => [x + 400, y] as const),
+        ),
+      ];
+      slowly(60);
+      element.paper = second;
+      expect(element.keepStep([])).toBe(false);
+      element.paper = third;
+      expect(element.keepStep(["ears"])).toBe(false);
+      await expect.poll(() => element.history.length, { timeout: GRIP_MS }).toBe(4);
+      expect(element.history.slice(2)).toMatchObject([
+        { kind: "keep", ids: [1], words: [] },
+        { kind: "keep", ids: [2], words: ["ears"] },
+      ]);
+    });
+
+    test("a stroke taken back and written again since leaves with the next step as the one it was", async () => {
+      const { element } = await lesson();
+      element.history = STROKES;
+      const second = await next();
+      const third = await next([]);
+      slowly(60);
+      element.paper = second;
+      expect(element.keepStep(["horns"])).toBe(false);
+      element.undo();
+      element.undo();
+      element.redo();
+      const again = element.history.at(-1);
+      if (again?.kind !== "write") throw new Error("the stroke was not written again");
+      element.paper = third;
+      await read(element);
+      expect(element.keepStep([])).toBe(true);
+      expect(element.history.at(-1)).toMatchObject({
+        kind: "keep",
+        ids: [again.stroke.id],
+        words: ["horns"],
+      });
+    });
+
+    test("a history given since, or an element off the page, loses no stroke", async () => {
+      const { element } = await lesson();
+      element.history = STROKES;
+      slowly(60);
+      element.paper = await next();
+      element.keepStep(["horns"]);
+      element.history = STROKES.slice(0, 1);
+      await read(element);
+      await settle();
+      expect(element.history).toHaveLength(1);
+      element.paper = await next();
+      element.keepStep(["horns"]);
+      element.remove();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(element.history).toHaveLength(1);
+    });
   });
 
   test("words are a lesson's alone, each an ID once and a box", async () => {

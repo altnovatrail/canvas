@@ -14,12 +14,12 @@
 // open-views.json as it is, and of each module its LICENSE, its NOTICE if it has one, and the files
 // of media/ that the statements of the tasks the page takes name — not the media of its lessons and
 // solutions. check holds the copy to what module-kit wrote, byte for byte and file for file, and
-// exits 1 on any difference, naming it. Which tasks the page takes is kindOf's, the build's own.
+// exits 1 on any difference, naming it. Which tasks the page takes is marksUp's, the build's own.
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { kindOf, MODULE_FORMAT, OPEN_VIEWS, pictureType, type ViewTask } from "./open-views.ts";
+import { MODULE_FORMAT, marksUp, OPEN_VIEWS, pictureType, type ViewTask } from "./open-views.ts";
 
 /** The folder of each module's files, beside open-views.json. */
 const MODULES = "modules";
@@ -106,7 +106,7 @@ export function filesOf(out: string): string[] {
     files.add(join(folder, "LICENSE"));
     if (existsSync(join(out, folder, "NOTICE"))) files.add(join(folder, "NOTICE"));
     for (const { task } of tasks) {
-      if (task === undefined || kindOf(task as ViewTask) === undefined) continue;
+      if (task === undefined || !marksUp(task as ViewTask)) continue;
       for (const { picture } of task.statement ?? []) {
         if (picture === undefined) continue;
         // A path outside media/ would copy a file of the tree, or over it.

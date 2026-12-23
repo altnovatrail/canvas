@@ -26,7 +26,7 @@ updates:
   # Headless Shell, WebKit and Firefox — are no package: they come with the toolchain stage of
   # .devcontainer/Dockerfile, from spec's template, and a pull request that raises playwright stays
   # red until the image and the three revisions there are raised with it, by hand, with a row
-  # «в реестр spec» for the template.
+  # «For spec's registers» for the template.
   - package-ecosystem: npm
     directory: /
     schedule:

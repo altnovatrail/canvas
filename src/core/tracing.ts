@@ -44,6 +44,12 @@ export const TRACING = Object.freeze({
  */
 export const SCALE = Object.freeze({ min: 0.4, max: 4, button: 1.2, wheel: 1.08 });
 
+/**
+ * The least size of the statement's letters on the screen, CSS pixels, as the element lays the
+ * paper of a task: what then goes past the room the learner scrolls to.
+ */
+export const LEAST_LETTERS = 12;
+
 /** A scale kept to the rule's bounds, in hundredths. */
 export function scaleOf(scale: number): number {
   return Math.round(clamp(scale, SCALE.min, SCALE.max) * 100) / 100;
@@ -246,6 +252,18 @@ export function optionsOf(
     );
   }
   return Object.freeze([...(value as string[])]);
+}
+
+/**
+ * Whether the options of a task from paper stand open as its paper comes, as a consumer gives it,
+ * checked: not, when absent, or true or false beside options. Anything else is a TypeError.
+ */
+export function optionsOpenOf(value: unknown, options: readonly string[] | undefined): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean" || options === undefined) {
+    throw new TypeError(`paper.optionsOpen: true or false, beside options, not ${shown(value)}`);
+  }
+  return value;
 }
 
 /**

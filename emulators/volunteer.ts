@@ -1,6 +1,6 @@
 // The volunteer's way through the samples page, the same on every device: the page opened
 // with the watch of emulators/watch.ts in it, a stroke on the sheet, its markup and its sample
-// saved, the workbook's page, a stroke there, its markup and its sample saved, and what the page
+// saved, the second task, a stroke on its sheet, its markup and its sample saved, and what the page
 // did all along. A device — emulators/page-android.ts, emulators/page-ipad.ts — gives the ways of
 // its own: how the page opens, how a stroke is drawn, how the save button is pressed. Its own steps
 // are the device's, which earn the run one more pass when they fail; the steps here are the
@@ -8,9 +8,10 @@
 //
 // Two builds, two ways. The release's goes an adult's measurement with the moves of the
 // emulators' checklist on the sheet — no text selected, a stroke the browser cancels, the eraser
-// and undo, two fingers that scroll — and the workbook written as an adult imitating a child; then
-// the page is opened anew and the sheet's file opened in it. The test build's goes its start, the eval
-// set closed and a child's session begun with the form's code, and the child's sheet and workbook.
+// and undo, two fingers that scroll — and the second sheet written as an adult imitating a child;
+// then the page is opened anew and the first sheet's file opened in it. The test build's goes its
+// start, every purpose open and a child's session begun with the form's code, and the child's two
+// sheets.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,6 +31,7 @@ import {
   PAINTED,
   PEN,
   REOPEN,
+  SECOND,
   type Seen,
   SHEET,
   SHOW_HIDDEN,
@@ -41,7 +43,6 @@ import {
   VIEWED,
   type Viewed,
   verdicts,
-  WORKBOOK,
 } from "./watch.ts";
 
 /** Which build a pass goes through, and so its way: the release's or the test's. */
@@ -72,8 +73,8 @@ export interface Device {
   openFile(text: string): Promise<string | undefined>;
   /** Press the save button; whether the device could. */
   press(name: string): Promise<boolean>;
-  /** Show the workbook's page, answering the page's question as a person would: yes. */
-  toWorkbook(): Promise<void>;
+  /** Show the second task, answering the page's question as a person would: yes. */
+  toSecond(): Promise<void>;
   /** The requests the page made, beyond the page itself. */
   requests(seen: Seen): string[];
   /** A picture of the screen. */
@@ -82,8 +83,8 @@ export interface Device {
   close(): Promise<void>;
 }
 
-/** The surfaces of the way: the sheet first, then the workbook's page. */
-const SURFACES = ["sheet", "workbook"] as const;
+/** The sheets of the way, one of each task, by the names of their files and steps. */
+const SHEETS = ["sheet", "second-sheet"] as const;
 
 /** Wait until the page has its element and the watch has seen it from its start: a reload under
  * way would show the document before it, which the watch never saw. */
@@ -423,16 +424,16 @@ export async function volunteer(
     if (!shown?.defined) return;
     if (!(await begin(run, device, way))) return;
     const texts: string[] = [];
-    for (const [index, name] of SURFACES.entries()) {
-      if (name === "workbook") {
-        await device.toWorkbook();
+    for (const [index, name] of SHEETS.entries()) {
+      if (name === "second-sheet") {
+        await device.toSecond();
         run.record(
-          "the picker shows the workbook's page",
-          (await device.read())?.task === WORKBOOK,
+          "the picker shows the second task",
+          (await device.read())?.task === SECOND,
           "",
           "page",
         );
-        // The release's workbook is an adult's imitating a child's hand: the page asks it of
+        // The release's second sheet is an adult's imitating a child's hand: the page asks it of
         // each sample, and a child's session asks it of none.
         if (way === "release") {
           run.record(

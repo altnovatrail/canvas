@@ -125,6 +125,11 @@ export class Work {
   readonly #tracing = new Set<number>();
   /** The stroke each piece was cut of, by the piece's ID. */
   readonly #cutOf = new Map<number, number>();
+  /**
+   * The stroke each stroke came of, by its ID: a piece of the one cut, one moved, scaled or written
+   * again of the one before. A copy came of none: it is new writing.
+   */
+  readonly #cameOf = new Map<number, number>();
   /** The words the steps of a lesson moved on keep, in the order they were kept. */
   readonly #kept: string[] = [];
   /** The marks of the program on the widget's parts, by part, in the order they were put on. */
@@ -238,6 +243,14 @@ export class Work {
     return from;
   }
 
+  /** Whether a stroke is one of `ids`, or came of one as it was cut, moved, scaled or redone. */
+  cameOf(id: number, ids: ReadonlySet<number>): boolean {
+    for (let of: number | undefined = id; of !== undefined; of = this.#cameOf.get(of)) {
+      if (ids.has(of)) return true;
+    }
+    return false;
+  }
+
   /**
    * The history of writing: every action, in the order it landed, frozen through. An array once
    * handed out never changes: after an action the history is a new one, made when it is next asked
@@ -336,6 +349,7 @@ export class Work {
       const first = strokes.length === 0 ? 0 : reserve(strokes.length);
       return strokes.map((stroke, k) => {
         this.#renamed.set(stroke.id, first + k);
+        this.#cameOf.set(first + k, stroke.id);
         return { ...stroke, id: first + k };
       });
     };
@@ -560,6 +574,7 @@ export class Work {
         strokes.push(piece);
         pieces.push({ of: stroke.id, stroke: piece });
         this.#cutOf.set(piece.id, stroke.id);
+        this.#cameOf.set(piece.id, stroke.id);
         if (traced) this.#tracing.add(piece.id);
       }
     }
@@ -623,6 +638,9 @@ export class Work {
       kind === "copy" ? [...before] : before.filter((stroke) => !wanted.has(stroke.id));
     strokes.push(...written);
     if (traced) for (const stroke of written) this.#tracing.add(stroke.id);
+    if (kind !== "copy") {
+      for (const [k, { id }] of written.entries()) this.#cameOf.set(id, (taken[k] as Stroke).id);
+    }
     this.#strokes = strokes;
     const taking = taken.map((stroke) => stroke.id);
     const layer = traced ? ({ on: "tracing" } as const) : {};

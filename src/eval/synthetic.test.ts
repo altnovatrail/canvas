@@ -5,7 +5,7 @@ import { Unreadable } from "@altnovatrail/contracts/novatrail/observation/v1/obs
 import { equals } from "@bufbuild/protobuf";
 import { beforeAll, describe, expect, test } from "vitest";
 import { budget } from "../core/budget.fixture.js";
-import { asWorkbook, INVENTORY, repackaged, SERVER, TAG, taskIn } from "./packages.fixture.js";
+import { INVENTORY, SERVER, TAG } from "./packages.fixture.js";
 import { Purpose, readSample, type Sample, sampleText, Writer } from "./sample.js";
 import {
   type Entry,
@@ -16,15 +16,15 @@ import {
   syntheticSample,
   syntheticSet,
 } from "./synthetic.js";
-import { moduleTasksOf, type OpenTasks, openTasksOf, TUTOR_FILE } from "./tasks.js";
+import { MODULES_FILE, measuredTasksOf, moduleTasksOf, openViewsOf } from "./tasks.js";
 
 // Every stroke of these samples the code draws from a seed: no hand wrote any. Whether
 // a file keeps the protocol's rules is spec's sample-check's to say, which ci-licenses runs on the
 // whole set: these tests hold the generator to what it says it draws.
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-const file = readFileSync(new URL(`../../tasks/${TUTOR_FILE.name}`, import.meta.url), "utf8");
-const tasks: OpenTasks = openTasksOf(JSON.parse(file), TUTOR_FILE.tag, TUTOR_FILE.sha256, sha256);
+const file = new URL(`../../tasks/modules-${MODULES_FILE.tag}/open-views.json`, import.meta.url);
+const tasks = measuredTasksOf(openViewsOf(readFileSync(file, "utf8"), sha256));
 
 let set: Synthetic[];
 beforeAll(() => {
@@ -67,15 +67,17 @@ test("a seed gives its sample byte for byte, and its ID", { timeout: budget(3_52
   }
 });
 
-test("the set holds every composition on a sheet and on a workbook, and every writer", () => {
+test("the set holds every composition, all on a sheet, and every writer", () => {
   const composition = ({ sample }: Synthetic) =>
     `${sample.surface.case} ${Purpose[sample.purpose]} ${sample.writer === Writer.CHILD ? "child" : "adult"} ${sample.ink.case}`;
   const shown = new Set(set.map(composition));
-  for (const surface of ["sheet", "workbook"]) {
-    expect(shown).toContain(`${surface} EVAL_SET adult geometry`);
-    expect(shown).toContain(`${surface} MEASUREMENT adult history`);
-    expect(shown).toContain(`${surface} MEASUREMENT child geometry`);
-  }
+  expect(shown).toEqual(
+    new Set([
+      "sheet EVAL_SET adult geometry",
+      "sheet MEASUREMENT adult history",
+      "sheet MEASUREMENT child geometry",
+    ]),
+  );
   expect(new Set(set.map(({ sample }) => sample.writer))).toEqual(
     new Set([Writer.ADULT, Writer.ADULT_AS_CHILD, Writer.CHILD]),
   );
@@ -85,14 +87,16 @@ test("the set holds every composition on a sheet and on a workbook, and every wr
   expect(new Set(set.map(({ scenario }) => scenario))).toEqual(new Set(Object.keys(SCENARIOS)));
 });
 
-test("each sample answers a task of the file of open tasks, by its reference", () => {
-  const references = [...tasks.values()].flat().map(({ reference }) => reference);
-  for (const [n, { sample }] of set.entries()) {
-    const bank = SET[n]?.bank;
-    const found = references.find((reference) => reference.task === sample.task?.task);
-    expect(sample.task?.source.value).toMatchObject({ tag: TUTOR_FILE.tag, bank });
-    expect(sample.task?.openViewDigest).toBe(found?.openViewDigest);
+test("each sample answers a task of the module the measurement takes, by its reference", () => {
+  for (const { sample } of set) {
+    const found = tasks.find(({ reference }) => reference.task === sample.task?.task);
+    expect(found).toBeDefined();
+    expect(sample.task?.source).toMatchObject(found?.reference.source ?? {});
+    expect(sample.task?.source.case).toBe("modules");
+    expect(sample.task?.openViewDigest).toBe(found?.reference.openViewDigest);
   }
+  // The seeds spread over the tasks.
+  expect(new Set(set.map(({ sample }) => sample.task?.task)).size).toBeGreaterThan(4);
 });
 
 describe("a sheet's markup says what its scenario drew", () => {
@@ -160,79 +164,23 @@ describe("a sheet's markup says what its scenario drew", () => {
   });
 });
 
-describe("a workbook's truth names every box", () => {
-  /** The truth of each box, in the task's order. */
-  const reads = (sample: Sample) => sample.markup?.truth?.answerSlots.map(({ read }) => read.value);
-  const boxes = (sample: Sample) =>
-    sample.surface.case === "workbook" ? sample.surface.value : undefined;
-
-  test("filled: a value in every box, and a filled box each", () => {
-    const sample = of("filled");
-    expect(reads(sample)?.every((read) => typeof read === "string")).toBe(true);
-    expect(boxes(sample)?.filledBoxes).toHaveLength(boxes(sample)?.boxes.length ?? -1);
-  });
-
-  test("gaps: an empty box is blank and not filled, and the crossed out one is noted", () => {
-    const sample = of("gaps");
-    const blank = reads(sample)?.filter((read) => read === Unreadable.BLANK).length ?? 0;
-    expect(blank).toBeGreaterThan(0);
-    expect(boxes(sample)?.filledBoxes.length).toBe((boxes(sample)?.boxes.length ?? 0) - blank);
-    expect(sample.markup?.notes).toMatchObject([{ crossedOut: true }]);
-  });
-
-  test("a mirrored box is ambiguous, and an erased answer leaves its box the one written after", () => {
-    const sample = of("mirrored-box");
-    const [note] = sample.markup?.notes ?? [];
-    expect(note?.mirrored).toBe(true);
-    const at = sample.markup?.truth?.answerSlots.find(
-      ({ answerSlot }) =>
-        answerSlot?.item === note?.answerSlot?.item && answerSlot?.slot === note?.answerSlot?.slot,
-    );
-    expect(at?.read.value).toBe(Unreadable.AMBIGUOUS);
-    // An eval set's sample keeps the final geometry: the erased answer is not in it.
-    expect(sample.ink.case).toBe("geometry");
-  });
-
-  test("an empty page has no stroke and every box blank", () => {
-    const sample = of("empty-page");
-    expect(reads(sample)?.every((read) => read === Unreadable.BLANK)).toBe(true);
-    expect(boxes(sample)?.filledBoxes).toEqual([]);
-  });
-});
-
-test("a scenario of the other surface, or a bank with no task, is refused", () => {
-  const entry = (change: Partial<Entry>): Entry => ({
+test("a sample with no task to answer is refused", () => {
+  const entry: Entry = {
     seed: 1,
     scenario: "right",
     purpose: Purpose.MEASUREMENT,
     writer: Writer.ADULT,
-    bank: "eval/bank.json",
-    ...change,
-  });
-  expect(() => syntheticSample(entry({ scenario: "filled" }), tasks)).toThrow(TypeError);
-  expect(() => syntheticSample(entry({ bank: "eval/workbook.json" }), tasks)).toThrow(TypeError);
-  expect(() => syntheticSample(entry({ bank: "eval/none.json" }), tasks)).toThrow(RangeError);
+  };
+  expect(() => syntheticSample(entry, [])).toThrow(RangeError);
 });
 
 test("a module's sample is one of its eval set by an adult, of the task given, its scenario the seed's", {
   timeout: budget(4_190),
 }, () => {
-  // A sheet of the package the tree holds, and a page of it: its task made a workbook's, as no
-  // module of the release has one.
-  const named = moduleTasksOf(INVENTORY, SERVER, TAG, sha256).tasks.get("album");
-  const page = moduleTasksOf(
-    ...repackaged((view) => asWorkbook(taskIn(view))),
-    TAG,
-    sha256,
-  ).tasks.get("album");
-  if (!page || !("reference" in page) || !named || !("reference" in named)) {
-    throw new Error("no task to draw");
-  }
+  const album = moduleTasksOf(INVENTORY, SERVER, TAG, sha256).tasks.get("album");
+  if (!album || !("reference" in album)) throw new Error("no task to draw");
   const seeds = Array.from({ length: 12 }, (_, i) => 301 + i);
-  const drawn = [
-    ...seeds.map((seed) => moduleSample(page, seed)),
-    ...seeds.map((seed) => moduleSample(named, seed)),
-  ];
+  const drawn = seeds.map((seed) => moduleSample(album, seed));
   for (const { sample } of drawn) {
     expect(sample.purpose).toBe(Purpose.EVAL_SET);
     expect([Writer.ADULT, Writer.ADULT_AS_CHILD]).toContain(sample.writer);
@@ -240,24 +188,12 @@ test("a module's sample is one of its eval set by an adult, of the task given, i
     expect(sample.license).toBe("Apache-2.0");
     expect(sample.task?.source.case).toBe("modules");
   }
-  const scenarios = drawn.map(({ scenario }) => scenario);
-  expect(new Set(scenarios.slice(0, 12)).size).toBeGreaterThan(1);
-  expect(
-    scenarios
-      .slice(0, 12)
-      .every((one) => ["filled", "gaps", "mirrored-box", "empty-page"].includes(one)),
-  ).toBe(true);
-  expect(
-    scenarios
-      .slice(12)
-      .some((one) => ["filled", "gaps", "mirrored-box", "empty-page"].includes(one)),
-  ).toBe(false);
+  expect(new Set(drawn.map(({ scenario }) => scenario)).size).toBeGreaterThan(1);
   expect(new Set(drawn.map(({ sample }) => sample.writer)).size).toBe(2);
-  expect(sampleText(moduleSample(page, 301).sample)).toBe(
+  expect(sampleText(moduleSample(album, 301).sample)).toBe(
     sampleText(drawn[0]?.sample ?? readSample("{}")),
   );
-  expect(() => moduleSample(page, -1)).toThrow("is no seed");
+  expect(() => moduleSample(album, -1)).toThrow("is no seed");
   // Its generator takes 32 bits of a seed: one above would draw another seed's sample.
-  expect(() => moduleSample(page, 2 ** 32 + 301)).toThrow("from 0 to 4294967295");
-  // Twelve drawn twice, workbooks among them.
+  expect(() => moduleSample(album, 2 ** 32 + 301)).toThrow("from 0 to 4294967295");
 });

@@ -5,30 +5,27 @@
 // of the page's builder.
 
 import type * as open from "@altnovatrail/spec/formatv0/open";
-import type { TaskKind } from "../page/texts.ts";
 
 /** The file module-kit open writes the open views in. */
 export const OPEN_VIEWS = "open-views.json";
 
 /** The version of the module format that module-kit at the justfile's module_kit_tag reads, which
  * alone it opens: one of RELEASE_FORMATS of src/eval/tasks.ts, which a test holds this to. */
-export const MODULE_FORMAT = "0.6";
+export const MODULE_FORMAT = "0.10";
 
 /** A task of an open view, as its JSON holds it. */
 export type ViewTask = Pick<open.Task, "id" | "statement" | "items"> &
   Partial<Pick<open.Task, "canvas" | "widget">>;
 
 /**
- * The kind a task is on the page, or none for one the page could not mark up: a page of a workbook,
- * and a sheet of one answer slot anywhere on it. A task of more slots, of a zone or a choice the
- * learner taps, or on a widget, whose panel the page has not, has none.
+ * Whether the page could mark a task up: a sheet of one answer slot anywhere on it, and not a task
+ * of more slots, of a zone or a choice the learner taps, or on a widget, whose panel the page has
+ * not.
  */
-export function kindOf(task: ViewTask): TaskKind | undefined {
-  if (task.widget !== undefined) return undefined;
-  if (task.canvas?.kind === "workbook") return "workbook";
+export function marksUp(task: ViewTask): boolean {
+  if (task.widget !== undefined) return false;
   const slots = task.items.flatMap((item) => item.answer_slots ?? []);
-  const binding = task.items.length === 1 && slots.length === 1 ? slots[0]?.binding : undefined;
-  return binding === "anywhere" ? "sheet" : undefined;
+  return task.items.length === 1 && slots.length === 1 && slots[0]?.binding === "anywhere";
 }
 
 /** The types of the pictures a module may carry, by the extension of their files, as the module

@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { SHORT } from "../core/pages.fixture.js";
-import { sheetTask, workbookTask, workedExample } from "../core/tasks.fixture.js";
+import { sheetTask, workedExample } from "../core/tasks.fixture.js";
 import { consumerButton, paperCrop, placed, settle, spacer } from "./pointer.fixture.js";
 
 // The bar of buttons in a narrow or a low window: the rail it stands in the middle
@@ -41,8 +40,8 @@ function railOf(root: ShadowRoot): HTMLElement {
 const middleOf = (box: DOMRect) => (box.top + box.bottom) / 2;
 
 /**
- * The kinds of canvas whose bars are tried: a sheet, a workbook and a task from paper, whose bar is
- * the longest. A worked example has no bar: its row is tried below.
+ * The kinds of canvas whose bars are tried: a sheet and a task from paper, whose bar is the longest.
+ * A worked example has no bar: its row is tried below.
  */
 const KINDS: readonly {
   readonly name: string;
@@ -51,10 +50,6 @@ const KINDS: readonly {
   {
     name: "a sheet",
     put: (width) => placed(made, width, undefined, { task: sheetTask() }),
-  },
-  {
-    name: "a workbook",
-    put: (width) => placed(made, width, undefined, { task: workbookTask(SHORT) }),
   },
   {
     name: "a task from paper",
