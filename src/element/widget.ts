@@ -144,7 +144,7 @@ export function checkWidget(value: unknown, settings: WidgetSettings): asserts v
   }
   if (!speaks(bundle.protocol)) {
     throw new TypeError(
-      `widget.bundle.protocol: a protocol version from 1.0 to 1.5, not ${String(bundle.protocol)}`,
+      `widget.bundle.protocol: a protocol version from 1.0 to 1.6, not ${String(bundle.protocol)}`,
     );
   }
   if (typeof bundle.kind !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(bundle.kind)) {

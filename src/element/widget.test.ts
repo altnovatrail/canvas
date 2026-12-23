@@ -410,7 +410,7 @@ test("takes a widget on the paper of a module alone, checked before anything is 
   for (const wrong of [
     { ...widgetOf("/probe.html", "probe"), src: "/probe.html" },
     { ...widgetOf("/probe.html", "probe"), src: "javascript:alert(1)" },
-    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.6") },
+    { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "1.7") },
     { ...widgetOf("/probe.html", "probe"), bundle: bundle("probe", "2.0") },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind_version: "1" } },
     { ...widgetOf("/probe.html", "probe"), bundle: { ...bundle("probe"), kind: "Probe" } },

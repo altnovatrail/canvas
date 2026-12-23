@@ -82,11 +82,11 @@ describe("the host's session", () => {
     }
   });
 
-  test("speaks 1.0 to 1.5, and no other version", () => {
-    for (const v of ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"]) expect(speaks(v)).toBe(true);
-    for (const v of ["1.6", "2.0", "0.9", "1", "01.0", 1.5, undefined])
+  test("speaks 1.0 to 1.6, and no other version", () => {
+    for (const v of ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"]) expect(speaks(v)).toBe(true);
+    for (const v of ["1.7", "2.0", "0.9", "1", "01.0", 1.5, undefined])
       expect(speaks(v)).toBe(false);
-    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.6" }, PARAMS)).toThrow();
+    expect(() => new WidgetSession({ ...BUNDLE, protocol: "1.7" }, PARAMS)).toThrow();
     expect(READY_WITHIN).toBeGreaterThanOrEqual(5000);
   });
 

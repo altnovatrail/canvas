@@ -19,7 +19,7 @@ import toWidget from "@altnovatrail/spec/widget-protocol/schemas/to-widget.schem
 import { Schemas } from "./widgetschema.js";
 
 /** The protocol version this host speaks: it loads a bundle of 1.0 up to it, and no other. */
-export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 5 });
+export const HOST_PROTOCOL = Object.freeze({ major: 1, minor: 6 });
 
 /**
  * How long the host waits for `ready`, in ms from the moment the iframe goes into the page, though
