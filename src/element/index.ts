@@ -2105,7 +2105,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The settings of the pen and the eraser, frozen: canvas's as the element comes — a pen, black
-   * and three units wide, a blue liner, a yellow marker, and an eraser of strokes whole, 16 units
+   * and 4.5 units wide, a blue liner, a yellow marker, and an eraser of strokes whole, 16 units
    * across. The learner changes them in the popovers of the pen and the eraser, which a `penchange`
    * tells; the consumer keeps them and gives them back to the next element, which tells nothing.
    * The next stroke takes the style of the kind in use, and the eraser its mode and its size: a

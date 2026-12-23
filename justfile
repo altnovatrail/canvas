@@ -126,7 +126,7 @@ build: _install
 # makes it, with the version without its v, NOTICE in it too; the synthetic samples, as just
 # synthetic writes them, in one flat archive, synthetic-samples_<version>.tar.gz, and what each
 # shows, one line to a sample under a line of the columns' names, synthetic-samples_<version>.tsv;
-# the samples page, as scripts/page.ts builds it with the draft of texts,
+# the samples page, as scripts/page.ts builds it with spec's legal texts,
 # samples-page_<version>.html, whose own version is the number without its v: the set of
 # texts for tests goes into no page but 0.0.0, so into no release; the generator of a module's eval
 # set, as scripts/generator.ts builds it, synthetic-module_<version>.mjs; LICENSE; and

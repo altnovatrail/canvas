@@ -10,7 +10,7 @@
 // emulators' checklist on the sheet — no text selected, a stroke the browser cancels, the eraser
 // and undo, two fingers that scroll — and the second sheet written as an adult imitating a child;
 // then the page is opened anew and the first sheet's file opened in it. The test build's goes its
-// start, the eval set closed and a child's session begun with the form's code, and the child's two
+// start, every purpose open and a child's session begun with the form's code, and the child's two
 // sheets.
 
 import { mkdirSync, writeFileSync } from "node:fs";

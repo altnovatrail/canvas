@@ -28,6 +28,10 @@ on:
       - "scripts/page.ts"
       - "scripts/legal.ts"
       - "scripts/csp.ts"
+      - "scripts/open-views.ts"
+      - "scripts/notices.ts"
+      - "LICENSE"
+      - "NOTICE"
       - "tasks/**"
       - "package.json"
       - "package-lock.json"
@@ -46,9 +50,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What goes into the page — the package's code, the page's own, its builder, the tasks, the
-  # packages and the toolchain stage — and what checks it: the drivers, spec/ — whose sample-check
-  # reads the saved files and whose toolchain.sh builds the stage — and this file.
+  # What goes into the page — the package's code, the page's own, its builder with the scripts it
+  # imports, the license and the notice it carries, the tasks, the packages and the toolchain stage —
+  # and what checks it: the drivers, spec/ — whose sample-check reads the saved files and whose
+  # toolchain.sh builds the stage — and this file.
   # The same list is on.push's paths above: a path added here goes there too.
   changes:
     name: Changes
@@ -74,7 +79,8 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-only "$BASE...$HEAD" -- src page scripts/page.ts scripts/legal.ts \
-              scripts/csp.ts tasks package.json package-lock.json .devcontainer/Dockerfile emulators spec \
+              scripts/csp.ts scripts/open-views.ts scripts/notices.ts LICENSE NOTICE tasks package.json \
+              package-lock.json .devcontainer/Dockerfile emulators spec \
               .github/workflows/page.yml)
           echo "$changed"
           echo "page=$([[ -n "$changed" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
