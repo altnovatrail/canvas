@@ -262,6 +262,7 @@ document.addEventListener("gridchange", (event) => {
  * beside the crop.
  */
 sheet.paper = { statement, source: "module", options: ["7", "8", "9"] };
+sheet.paper = { statement, source: "module", options: ["7", "8", "9"], optionsOpen: true };
 sheet.chosen = 1;
 sheet.chosen = undefined;
 export const picked: number | undefined = sheet.chosen;

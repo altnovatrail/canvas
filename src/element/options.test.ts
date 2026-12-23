@@ -25,17 +25,23 @@ const THREE = ["7", "8", "9"];
 /**
  * A task of a module on an element 500 CSS px wide: its picture a crop of 200 × 50 px, a paper of
  * 800 × 200 units at its own size where it starts, at (180, 60), and its options under it, laid out,
- * shown by their button unless `shut`, the element styled by `style`.
+ * shown by their button unless `shut`, or by `optionsOpen` if `open`, the element styled by `style`.
  */
 async function module(
   options: readonly string[] | null = THREE,
   shut = false,
   style: Record<string, string> = {},
+  open = false,
 ) {
   const { element, root, canvas, view } = await placed(made, 500);
   for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
   const statement = await paperCrop();
-  element.paper = { statement, source: "module", ...(options === null ? {} : { options }) };
+  element.paper = {
+    statement,
+    source: "module",
+    ...(options === null ? {} : { options }),
+    ...(open ? { optionsOpen: true } : {}),
+  };
   pin(element);
   const grip = root.querySelector<HTMLElement>(".grip");
   const band = root.querySelector<HTMLElement>(".tracing-choices");
@@ -51,7 +57,7 @@ async function module(
   await settle();
   const taps: number[] = [];
   element.addEventListener("optiontap", (event) => taps.push(event.detail.option));
-  if (!shut && options !== null) {
+  if (!shut && !open && options !== null) {
     reveal.click();
     await settle();
     await settle();
@@ -398,6 +404,49 @@ test("keeps the options behind one round button with an icon alone at the paper'
   await settle();
   expect(reveal.getAttribute("aria-label")).toBe("Варианты ответа");
   expect(root.activeElement).not.toBe(reveal);
+});
+
+test("opens the options as the paper comes with optionsOpen, with no press and no button, the paper in its room; refuses it without options or not a boolean", async () => {
+  const { element, root, group, reveal, edge, band, buttons, taps } = await module(
+    THREE,
+    false,
+    {},
+    true,
+  );
+  expect(reveal.hidden).toBe(true);
+  expect(group.hidden).toBe(false);
+  expect(taps).toEqual([]);
+  // The focus stays where it was: nobody pressed.
+  expect(root.activeElement).toBeNull();
+  const pressed = await module();
+  const [by, own] = [pressed.edge, edge].map((each) => each.getBoundingClientRect());
+  expect(near(own?.height ?? 0, by?.height ?? 1) && near(own?.width ?? 0, by?.width ?? 1)).toBe(
+    true,
+  );
+  expect(near(band.getBoundingClientRect().bottom, own?.bottom ?? 0)).toBe(true);
+  for (const button of buttons()) {
+    expect(button.getBoundingClientRect().height).toBeGreaterThan(43.5);
+  }
+  buttons()[1]?.click();
+  expect(taps).toEqual([1]);
+  // Unset on the same crop shuts nothing; another crop waits behind the button; set, it opens.
+  const statement = element.paper?.statement as Blob;
+  element.paper = { statement, source: "module", options: [...THREE], optionsOpen: false };
+  await settle();
+  expect(group.hidden).toBe(false);
+  const other = await paperCrop(100, 50);
+  element.paper = { statement: other, source: "module", options: [...THREE] };
+  await settle();
+  await settle();
+  expect(group.hidden).toBe(true);
+  element.paper = { statement: other, source: "module", options: [...THREE], optionsOpen: true };
+  await expect.poll(() => group.hidden).toBe(false);
+  expect(() => {
+    element.paper = { statement, source: "module", optionsOpen: true };
+  }).toThrow(TypeError);
+  expect(() => {
+    element.paper = { statement, source: "module", options: THREE, optionsOpen: 1 } as never;
+  }).toThrow(TypeError);
 });
 
 test("keeps the options' button a finger's size on the screen on a paper shown small, the paper's size the same", async () => {

@@ -182,6 +182,7 @@ import {
   onSheet,
   onTracing,
   optionsOf,
+  optionsOpenOf,
   optionTriesOf,
   PAPER_GRIDS,
   readingOf,
@@ -2318,8 +2319,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * picture is read as it comes; till then the paper has its largest size. A task of a module, its
    * `source` "module", has an opaque paper and may have `options`: behind one button on the paper
    * under its picture, which shows them in its place, none chosen (`chosen`) and none judged
-   * (`optionVerdicts`) as they come; another crop shuts them behind the button again. Options on
-   * another task, fewer than two or a text of white space alone are a TypeError. Its `goal`, the
+   * (`optionVerdicts`) as they come; another crop shuts them behind the button again. With
+   * `optionsOpen` they stand open as the paper comes, with no button. Options on another task, fewer
+   * than two or a text of white space alone are a TypeError, and so is `optionsOpen` without them. Its `goal`, the
    * item of the goal the engine chose it toward, follows the sign's words; the same crop with
    * another goal changes the sign alone. A goal on another task, or blank, is a TypeError. A step
    * of a lesson, its `source` "lesson", has an opaque paper with no sign and its statement's
@@ -2377,6 +2379,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       throw new TypeError(`paper.source: "photo", "module" or "lesson", not ${String(source)}`);
     }
     const options = optionsOf(paper.options, source);
+    const open = optionsOpenOf(paper.optionsOpen, options);
     const goal = goalOf(paper.goal, source);
     const words = wordsOf(paper.words, source) ?? [];
     // A widget stands on the paper of a module or of a lesson alone.
@@ -2394,6 +2397,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       this.#lightWords();
       this.#drawProgram();
       this.#offer(options);
+      this.#tracingPaper.optionsOpen = open;
       this.#request();
       return;
     }
@@ -2420,6 +2424,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#tracingPaper.reading = undefined;
     this.#tracingPaper.show(statement, () => this.#sized());
     this.#offer(options);
+    this.#tracingPaper.optionsOpen = open;
     this.#whole = true;
     this.#present(PAPER_TEMPLATE);
     this.#request();

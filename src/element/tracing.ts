@@ -272,6 +272,8 @@ export class TracingPaper {
   #open = false;
   /** The options were just opened, and the element has not yet fitted the grown paper. */
   #opening = false;
+  /** Whether the options open with no press, as the consumer asks. */
+  #unasked = false;
   /**
    * How far the options reach below the picture, in their letters' size: the same at any width of
    * the paper, whose 400ths their letters are, and at any zoom, which only scales them.
@@ -673,6 +675,14 @@ export class TracingPaper {
     this.#showVerdicts();
   }
 
+  /**
+   * Whether the options open with no press of their button, as soon as the paper is placed: their
+   * least size and the paper's fit hang on its place. Unset, it shuts none that are open.
+   */
+  set optionsOpen(open: boolean) {
+    this.#unasked = open;
+  }
+
   /** The options behind their button again, as a new task from paper comes. */
   shut(): void {
     if (!this.#open) return;
@@ -876,6 +886,7 @@ export class TracingPaper {
     if (this.sign.hidden === signed) this.sign.hidden = !signed;
     const offered = shown && this.#options.length > 0;
     if (this.choices.hidden === offered) this.choices.hidden = !offered;
+    if (offered && this.#unasked && !this.#open) this.#openOptions();
     const chosen = shown && this.#chosen;
     for (const part of [this.frame, this.bar]) if (part.hidden === chosen) part.hidden = !chosen;
     if (!shown) {

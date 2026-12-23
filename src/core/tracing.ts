@@ -249,6 +249,18 @@ export function optionsOf(
 }
 
 /**
+ * Whether the options of a task from paper stand open as its paper comes, as a consumer gives it,
+ * checked: not, when absent, or true or false beside options. Anything else is a TypeError.
+ */
+export function optionsOpenOf(value: unknown, options: readonly string[] | undefined): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean" || options === undefined) {
+    throw new TypeError(`paper.optionsOpen: true or false, beside options, not ${shown(value)}`);
+  }
+  return value;
+}
+
+/**
  * The item of the goal on a task from paper a consumer gives, checked: none, or, on a task of a
  * module alone, its `source` "module", a text neither empty nor of white space alone. Anything else
  * is a TypeError.
