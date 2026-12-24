@@ -1716,6 +1716,11 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * leave, for the learner's next acts came first: the next step moved on takes them off.
    */
   #late: { readonly work: Work; readonly steps: readonly Moved[] } | undefined;
+  /**
+   * The steps moved on, on this work, that wait for a picture, their own or an earlier step's, in
+   * the order they moved on.
+   */
+  #unread: { readonly work: Work; readonly steps: Unread[] } | undefined;
   /** Each stroke of the tracing paper where it lies on the sheet, for the place it was moved to. */
   #placed = new WeakMap<
     Stroke,
@@ -2614,9 +2619,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const work = this.#work;
     const late = this.#late?.work === work ? this.#late.steps : [];
     this.#late = undefined;
-    // While the picture is still read no word's place is known: the marks of the program are fixed
-    // alone, and the strokes leave once it is read.
-    const known = this.#tracingPaper.pictured;
+    // While the picture is still read no word's place is known, and one read before an earlier
+    // step's waits for it: the marks of the program are fixed alone, and the strokes leave later.
+    const waiting = this.#unread?.work === work && this.#unread.steps.length > 0;
+    const known = this.#tracingPaper.pictured && !waiting;
     const leaving = late.map((step) => leavingOf(work, step));
     if (known) leaving.push(leavingOf(work, { words, places: this.#wordPlaces() }));
     const done = this.#moveOn(leaving, this.#ownRuns());
@@ -2636,29 +2642,45 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The rest of `keepStep` of a step whose picture is still read, once it is: its strokes on its
-   * statement leave, by its own words though the paper has moved on to another step's. It lands
-   * only while the learner did nothing after the step: it would take the undo of their next act
-   * away, and fix a mark the next step may still take off. After one, the next step moved on does
-   * it, by the strokes as they are by then.
+   * The rest of `keepStep` of a step whose picture, or an earlier step's, is still read, once it is:
+   * its strokes on its statement leave, by its own words though the paper has moved on to another
+   * step's.
    */
   #keepOnceRead(words: readonly string[]): void {
     const work = this.#work;
     const statement = this.#words;
     const strokes = new Set(work.strokes.map(({ id }) => id));
-    const acts = actsOf(work);
+    const step: Unread = { words, strokes, acts: actsOf(work), places: undefined };
+    if (this.#unread?.work !== work) this.#unread = { work, steps: [] };
+    this.#unread.steps.push(step);
     void this.#tracingPaper.read.then(({ unit }) => {
-      if (this.#work !== work || !this.isConnected || this.#paper?.source !== "lesson") return;
-      const step = { words, places: wordsAt(statement, unit), strokes };
-      if (actsOf(work) === acts && this.#writer() === undefined) {
-        this.#moveOn([leavingOf(work, step)]);
-      } else {
-        this.#late = {
-          work,
-          steps: [...(this.#late?.work === work ? this.#late.steps : []), step],
-        };
-      }
+      step.places = wordsAt(statement, unit);
+      this.#landRead();
     });
+  }
+
+  /**
+   * The steps whose pictures are read land, in the order they moved on, whichever picture came
+   * first: a stroke of an earlier step is not taken for a later one's. Each lands only while the
+   * learner did nothing after it: it would take the undo of their next act away, and fix a mark the
+   * next step may still take off. After an act, the next step that lands or moves on does it, by the
+   * strokes as they are by then.
+   */
+  #landRead(): void {
+    const work = this.#work;
+    if (this.#unread?.work !== work) return;
+    const { steps } = this.#unread;
+    for (let step = steps[0]; step?.places !== undefined; step = steps[0]) {
+      steps.shift();
+      if (!this.isConnected || this.#paper?.source !== "lesson") continue;
+      const { words, places, strokes, acts } = step;
+      const late = this.#late?.work === work ? this.#late.steps : [];
+      const moved = [...late, { words, places, strokes }];
+      if (actsOf(work) === acts && this.#writer() === undefined) {
+        this.#late = undefined;
+        this.#moveOn(moved.map((each) => leavingOf(work, each)));
+      } else this.#late = { work, steps: moved };
+    }
   }
 
   /** Sends a step's hint and outlines the parts it shows: see the contract. */
@@ -7275,6 +7297,17 @@ interface Moved {
   readonly words: readonly string[];
   readonly places: readonly Word[];
   readonly strokes?: ReadonlySet<number>;
+}
+
+/**
+ * A step moved on that waits for its picture, whose `places` are none till it is read, or for an
+ * earlier step's; and how many acts the history held then.
+ */
+interface Unread {
+  readonly words: readonly string[];
+  readonly strokes: ReadonlySet<number>;
+  readonly acts: number;
+  places: readonly Word[] | undefined;
 }
 
 /** What leaves the paper as a step moves on, and the words that stay lit. */

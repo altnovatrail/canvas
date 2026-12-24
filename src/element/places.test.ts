@@ -5,7 +5,7 @@ import { afterEach, describe, expect, inject, test, vi } from "vitest";
 import { holdsVector, type MarkVector, nearThresholds } from "../core/places.fixture.js";
 import { READY_WITHIN } from "../core/widget.js";
 import type { NovatrailCanvas } from "./index.js";
-import { GRIP_MS, hand, paperCrop, pin, placed, settle } from "./pointer.fixture.js";
+import { deferred, GRIP_MS, hand, paperCrop, pin, placed, settle } from "./pointer.fixture.js";
 
 // The reading of marks and the check marks of a step of a lesson in the three engines: spec's
 // vectors read by each engine's doubles, and the element's lesson paper — its words marked by the
@@ -129,6 +129,25 @@ function slowly(ms: number): void {
     await new Promise((resolve) => setTimeout(resolve, ms));
     return decode.call(this);
   });
+}
+
+/** Pictures each read only as the test says, by its place in the order they were given. */
+function byHand(): (n: number) => void {
+  const reads: ReturnType<typeof deferred<void>>[] = [];
+  const of = (n: number) => {
+    reads[n] ??= deferred<void>();
+    return reads[n];
+  };
+  let given = 0;
+  const decode = HTMLImageElement.prototype.decode;
+  vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementation(async function (
+    this: HTMLImageElement,
+  ) {
+    const { promise } = of(given++);
+    await promise;
+    return decode.call(this);
+  });
+  return (n) => of(n).resolve();
 }
 
 /** A stroke on the tracing paper, its points from its corner in its units, as a history has it. */
@@ -841,6 +860,48 @@ describe("a step of a lesson", () => {
         { kind: "keep", ids: [1], words: [] },
         { kind: "keep", ids: [2], words: ["ears"] },
       ]);
+    });
+
+    test("the steps leave in their order though a later picture is read first, and no stroke of the earlier step marks the later one's word", async () => {
+      const { element } = await lesson();
+      element.history = [onPaper(1, UNDER_HORNS)];
+      // The word of the second step to come stands where the first's does.
+      const second = await next();
+      const third = await next([{ id: "tail", box: WORDS[0]?.box as never }]);
+      const decoded = byHand();
+      element.paper = second;
+      expect(element.keepStep(["horns"])).toBe(false);
+      element.paper = third;
+      expect(element.keepStep(["tail"])).toBe(false);
+      decoded(1);
+      await read(element);
+      await settle();
+      expect(element.history).toHaveLength(1);
+      decoded(0);
+      await expect.poll(() => element.history.length).toBe(2);
+      await settle();
+      expect(element.history.slice(1)).toMatchObject([
+        { kind: "keep", ids: [1], words: ["horns"] },
+      ]);
+    });
+
+    test("a step whose picture is read already waits for an earlier one's, and takes it along where the learner wrote between", async () => {
+      const { element } = await lesson();
+      element.history = STROKES;
+      const second = await next();
+      const third = await next([{ id: "tail", box: WORDS[0]?.box as never }]);
+      const decoded = byHand();
+      element.paper = second;
+      expect(element.keepStep(["horns"])).toBe(false);
+      element.undo();
+      element.paper = third;
+      decoded(1);
+      await read(element);
+      expect(element.keepStep([])).toBe(false);
+      expect(element.history).toHaveLength(3);
+      decoded(0);
+      await expect.poll(() => element.history.length).toBe(4);
+      expect(element.history.at(-1)).toMatchObject({ kind: "keep", ids: [1], words: ["horns"] });
     });
 
     test("a stroke taken back and written again since leaves with the next step as the one it was", async () => {
