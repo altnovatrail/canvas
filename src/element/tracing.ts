@@ -46,6 +46,7 @@ import type {
   TracingReading,
 } from "@altnovatrail/spec/canvas";
 import { sameItems } from "../core/fields.js";
+import type { Box } from "../core/geometry.js";
 import {
   type Gray,
   grayOf,
@@ -65,7 +66,8 @@ import { arrowedTo, asRadio, draw, plainButton } from "./tools.js";
 
 /**
  * What the grip, the corners and the bar ask of the element: the tracing paper moved to a place,
- * or to a place at a scale, or fit to the window, the change ended, and the statement read.
+ * or to a place at a scale, or fit to the window, the change ended, the statement read, and an
+ * option pressed or come to by the keyboard.
  */
 export interface TracingMoves {
   /** The place the learner moves it to: the element keeps it to the sheet, and gives where it lies. */
@@ -82,7 +84,15 @@ export interface TracingMoves {
   readonly read: () => void;
   /** The learner pressed an option, by its index, the chosen one too. */
   readonly tap: (option: number) => void;
+  /** The arrows took the focus to an option, with no scroll of the browser's. */
+  readonly focused: () => void;
 }
+
+/**
+ * How the options were opened: by the keyboard, whose focus went to one of them, by any other press,
+ * or as the paper came.
+ */
+export type Opening = "keyed" | "pressed" | "came";
 
 /**
  * Where the sheet is on the stage: `k` CSS pixels a unit, the visible part's top left corner, and
@@ -271,8 +281,8 @@ export class TracingPaper {
   #checking = false;
   /** The learner pressed the button that shows the options. */
   #open = false;
-  /** The options were just opened, and the element has not yet fitted the grown paper. */
-  #opening = false;
+  /** How the options were just opened, till the element has fitted the grown paper. */
+  #opening: Opening | undefined;
   /** Whether the options open with no press, as the consumer asks. */
   #unasked = false;
   /**
@@ -505,7 +515,9 @@ export class TracingPaper {
     this.#reveal.classList.add("reveal");
     // An icon alone: its name is its label, which takes no row of the paper.
     this.#reveal.querySelector(".label")?.remove();
-    this.#reveal.addEventListener("click", () => this.#openOptions());
+    this.#reveal.addEventListener("click", (event) =>
+      this.#openOptions(event.detail === 0 ? "keyed" : "pressed"),
+    );
     this.#group.className = "options";
     this.#group.setAttribute("role", "radiogroup");
     this.#group.hidden = true;
@@ -694,7 +706,7 @@ export class TracingPaper {
   shut(): void {
     if (!this.#open) return;
     this.#open = false;
-    this.#opening = false;
+    this.#opening = undefined;
     this.#reveal.hidden = false;
     this.#group.hidden = true;
     this.choices.classList.remove("open");
@@ -760,14 +772,11 @@ export class TracingPaper {
     return this.#blob !== undefined && this.#pictured === this.#blob;
   }
 
-  /**
-   * Whether the options were opened since this was last asked, and the paper grew with them: by the
-   * learner's press, "pressed", or as the paper came, "came".
-   */
-  takeOpening(): "pressed" | "came" | undefined {
-    if (!this.#opening) return undefined;
-    this.#opening = false;
-    return this.#unasked ? "came" : "pressed";
+  /** How the options were opened since this was last asked, if they were, the paper grown with them. */
+  takeOpening(): Opening | undefined {
+    const opening = this.#opening;
+    this.#opening = undefined;
+    return opening;
   }
 
   /**
@@ -783,6 +792,23 @@ export class TracingPaper {
   /** How far the options reach up from the paper's bottom, in its units: 0 without them. */
   get offered(): number {
     return this.#band * this.#font();
+  }
+
+  /** Where the option in focus lies on the paper, in its units: none while none has the focus. */
+  get focused(): Box | undefined {
+    const option = this.#group.querySelector(":focus");
+    if (option === null) return undefined;
+    const box = option.getBoundingClientRect();
+    const band = this.choices.getBoundingClientRect();
+    if (!(band.width > 0)) return undefined;
+    const by = this.#size.width / band.width;
+    const head = this.#size.height - this.offered - band.top * by;
+    return {
+      minX: (box.left - band.left) * by,
+      minY: head + box.top * by,
+      maxX: (box.right - band.left) * by,
+      maxY: head + box.bottom * by,
+    };
   }
 
   /** The paper came at `scale`: laid by the element at the start, or given by the consumer. */
@@ -910,7 +936,7 @@ export class TracingPaper {
     if (this.sign.hidden === signed) this.sign.hidden = !signed;
     const offered = shown && this.#options.length > 0;
     if (this.choices.hidden === offered) this.choices.hidden = !offered;
-    if (offered && this.#unasked && !this.#open) this.#openOptions();
+    if (offered && this.#unasked && !this.#open) this.#openOptions("came");
     const chosen = shown && this.#chosen;
     for (const part of [this.frame, this.bar]) if (part.hidden === chosen) part.hidden = !chosen;
     if (!shown) {
@@ -1121,7 +1147,7 @@ export class TracingPaper {
    * The options in place of their button, the paper grown to hold their band: the focus, if the
    * button had it, goes to the option Tab comes to, which leaves it nowhere else as the button goes.
    */
-  #openOptions(): void {
+  #openOptions(opening: Opening): void {
     const focused = this.#reveal.matches(":focus");
     // The chips no smaller than a finger takes as they open on the paper as it came, at the sheet's
     // own zoom: a least size in the paper's units, the same whatever the learner zoomed or scaled,
@@ -1132,14 +1158,18 @@ export class TracingPaper {
     const chip = Math.ceil((LEAST_CHIP / by) * 64) / 64;
     this.choices.style.setProperty("--chip", `${chip}px`);
     this.#open = true;
-    this.#opening = true;
+    this.#opening = opening;
     this.#reveal.hidden = true;
     this.#group.hidden = false;
     this.choices.classList.add("open");
     this.#showHead();
     if (!focused) return;
+    // With no scroll of the browser's, which goes by the paper before the element fits it: one past
+    // the sheet's edge it would take to the middle, and the statement away.
     for (const button of this.#group.children) {
-      if ((button as HTMLElement).tabIndex === 0) (button as HTMLElement).focus();
+      if ((button as HTMLElement).tabIndex === 0) {
+        (button as HTMLElement).focus({ preventScroll: true });
+      }
     }
   }
 
@@ -1196,7 +1226,9 @@ export class TracingPaper {
     const to = arrowedTo(event.key, buttons.length, at, "both");
     if (to === undefined) return;
     event.preventDefault();
-    buttons[to]?.focus();
+    // The element itself brings it into sight: the browser does not know of the consumer's bars.
+    buttons[to]?.focus({ preventScroll: true });
+    this.#moves.focused();
   }
 
   /** The one option Tab comes to: the last focused, or the one chosen. */

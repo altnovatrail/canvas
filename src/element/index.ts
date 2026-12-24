@@ -223,7 +223,7 @@ import { type Corner, Selection } from "./selection.js";
 import { PAGE_ZOOM, PEN_MODE } from "./session.js";
 import { Statement } from "./statement.js";
 import { type DemoControls, type RowKind, Tools } from "./tools.js";
-import { ABOVE, SIGN, TracingPaper } from "./tracing.js";
+import { ABOVE, type Opening, SIGN, TracingPaper } from "./tracing.js";
 import {
   checkCalls,
   checkView,
@@ -1624,6 +1624,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
           detail: Object.freeze({ option }),
         }),
       ),
+    focused: () => this.#scrollToFocused(),
   });
   /** The widget of a task of a module, in its panel on the tracing paper. */
   readonly #host = new WidgetHost(
@@ -4112,7 +4113,8 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     if (event.key === "Delete" || event.key === "Backspace") this.#removeSelected();
     else if (event.key === "Escape") {
       this.#selected = undefined;
-      this.#viewport.focus();
+      // The sheet the learner works on stays where it is: a page that holds it would scroll to it.
+      this.#viewport.focus({ preventScroll: true });
       this.#request();
     } else return;
     event.preventDefault();
@@ -5853,7 +5855,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       return;
     }
     const opening = this.#tracingPaper.takeOpening();
-    if (opening !== undefined && this.#fitOpened(opening === "pressed")) {
+    if (opening !== undefined && this.#fitOpened(opening)) {
       this.#request();
       return;
     }
@@ -5978,13 +5980,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * The options just opened grew the tracing paper down past the room's bottom: it scales down
    * about its top right corner, as much as brings its bottom back into the room, down to the least
    * scale and to words that read. A paper whose top is already out of the room stays. Options the
-   * learner asked for that lie below the room still, `pressed`, come into sight above the
-   * consumer's bars by a scroll; those that open as the paper comes leave the statement's first
-   * words in sight. Whoever listens hears of it. Whether the paper moved.
+   * learner asked for that lie below the room still come into sight above the consumer's bars by a
+   * scroll, and of more than the room holds the one the keyboard's focus is on; those that open as
+   * the paper comes leave the statement's first words in sight. Whoever listens hears of it. Whether
+   * the paper moved.
    */
-  #fitOpened(pressed: boolean): boolean {
+  #fitOpened(opening: Opening): boolean {
     const smaller = this.#shrinkOpened();
-    if (pressed) this.#scrollToOptions();
+    if (opening !== "came") this.#scrollToOptions();
+    if (opening === "keyed") this.#scrollToFocused();
     return smaller;
   }
 
@@ -6042,6 +6046,43 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const foot = screen.top + (state.at[1] - screen.vy) * k + this.#tracingPaper.size.height * by;
     const head = foot - this.#tracingPaper.offered * by;
     return Math.max(0, Math.min(foot - room.bottom, head - room.top));
+  }
+
+  /**
+   * What scrolls the sheet scrolls as little as brings the option in focus into the room, down or
+   * across, its top and left first; not under a pointer that writes.
+   */
+  #scrollToFocused(): void {
+    if (PEN_MODE.writing) return;
+    // One that comes to its end hands the rest on to the next.
+    for (let least = Number.POSITIVE_INFINITY; ; ) {
+      const [x, y] = this.#focusedOff();
+      const off = Math.abs(x) + Math.abs(y);
+      if (Math.max(Math.abs(x), Math.abs(y)) < 1 || off >= least) break;
+      least = off;
+      this.#scroll(-x, -y, true);
+      this.#flush();
+      this.#scrolled();
+    }
+    this.#latch = undefined;
+    this.#latchAcross = undefined;
+  }
+
+  /** How far the option in focus lies right of the room and below it, CSS px of the screen. */
+  #focusedOff(): readonly [number, number] {
+    const state = this.#tracing;
+    const screen = this.#view();
+    const option = this.#tracingPaper.focused;
+    if (state === undefined || screen === undefined || option === undefined) return [0, 0];
+    const { k } = screen;
+    const room = this.#room(screen);
+    const by = scaleIn(state) * k;
+    const x = screen.left + (state.at[0] - screen.vx) * k;
+    const y = screen.top + (state.at[1] - screen.vy) * k;
+    return [
+      offRoom(x + option.minX * by, x + option.maxX * by, room.left, room.right),
+      offRoom(y + option.minY * by, y + option.maxY * by, room.top, room.bottom),
+    ];
   }
 
   /**
@@ -7045,6 +7086,15 @@ function contactOf(event: PointerEvent): Contact {
 function byStylus(event: TouchEvent): boolean {
   const touches: readonly (Touch & { readonly touchType?: string })[] = [...event.changedTouches];
   return touches.some((touch) => touch.touchType === "stylus");
+}
+
+/**
+ * How far a stretch lies past the end of the room, or, below 0, before its start: one longer than
+ * the room only as far as brings its start to the room's.
+ */
+function offRoom(from: number, to: number, start: number, end: number): number {
+  if (to > end) return Math.min(to - end, from - start);
+  return Math.min(0, from - start);
 }
 
 /** The scroll an event's fingers owe a scroller, in whole pixels, if any: the rest waits. */
