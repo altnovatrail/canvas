@@ -8,6 +8,7 @@ import { sheetTask } from "../core/tasks.fixture.js";
 import type { ExportedPaper, NovatrailCanvas } from "./index.js";
 import { at, GRIP_MS, paperCrop, pin, placed, settle } from "./pointer.fixture.js";
 import { probe } from "./probe.js";
+import { PAGE_ZOOM } from "./session.js";
 
 // A task of a module whose answer is a choice: its options are radio buttons on the tracing
 // paper under its picture, behind one button till the learner presses it, a part of the paper that
@@ -19,6 +20,8 @@ import { probe } from "./probe.js";
 const made: HTMLElement[] = [];
 afterEach(() => {
   for (const element of made.splice(0)) element.remove();
+  // The zoom is the page's: one a test left would lay the next test's sheet by it.
+  PAGE_ZOOM.set(1);
 });
 
 const THREE = ["7", "8", "9"];
@@ -541,6 +544,125 @@ test("the button that shows the options is a stop of Tab, and Enter on it takes 
   expect(reveal.hidden).toBe(true);
   expect(root.activeElement).toBe(buttons()[2]);
   expect(taps).toEqual([]);
+});
+
+/**
+ * A task of a module on an element 390 × 640 CSS px, as a phone's, a band of the consumer's 60 px
+ * over its top and bars of 80 px over its bottom, styled by `style` too: a tall statement, `tall`
+ * pixels to its 200 across, over the options, the last of them chosen, shut behind their button.
+ * `room` is where the paper may lie, client pixels.
+ */
+async function phone(tall: number, options: readonly string[], style: Record<string, string> = {}) {
+  const element = document.createElement("novatrail-canvas");
+  element.style.width = "390px";
+  element.style.height = "640px";
+  element.style.setProperty("--novatrail-canvas-top", "60px");
+  element.style.setProperty("--novatrail-canvas-pad-bottom", "80px");
+  for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
+  document.body.append(element);
+  made.push(element);
+  element.paper = { statement: await paperCrop(200, tall), source: "module", options };
+  element.chosen = options.length - 1;
+  const root = element.shadowRoot as ShadowRoot;
+  const part = <T extends HTMLElement>(name: string) => root.querySelector<T>(name) as T;
+  await expect.poll(() => part(".grip").hidden, { timeout: GRIP_MS }).toBe(false);
+  await settle();
+  await settle();
+  const { top } = element.getBoundingClientRect();
+  return {
+    element,
+    root,
+    viewport: part(".viewport"),
+    band: part(".tracing-choices"),
+    reveal: part<HTMLButtonElement>(".tracing-choices .reveal"),
+    buttons: () => [...root.querySelectorAll<HTMLElement>(".tracing-choices .options button")],
+    room: { top: top + 60, bottom: top + 640 - 80 },
+  };
+}
+
+/** The paper fitted to its options opened, scrolled and drawn there. */
+async function opened() {
+  for (let frames = 0; frames < 4; frames += 1) await settle();
+}
+
+const MONTHS = ["December", "January", "February", "September", "November"];
+
+test("opened by a tap, the options past the sheet's bottom take the focus with no scroll of the browser's: the paper fits smaller, its statement's beginning in sight", async () => {
+  // No bars over the bottom: the paper ends at the sheet's edge, and the option chosen opens past it.
+  const { root, viewport, band, reveal, buttons, room } = await phone(330, MONTHS, {
+    "--novatrail-canvas-pad-bottom": "0px",
+  });
+  await userEvent.click(reveal);
+  await opened();
+  expect(root.activeElement).toBe(buttons().at(-1));
+  expect(viewport.scrollTop).toBe(0);
+  expect(band.getBoundingClientRect().bottom).toBeLessThanOrEqual(room.bottom + 80 + 1);
+});
+
+test("a paper too tall to fit scrolls as its options open only as far as brings them above the consumer's bars and cards", async () => {
+  const { viewport, band, reveal, room } = await phone(400, MONTHS, {
+    "--novatrail-canvas-card-room": "100px",
+    "--novatrail-canvas-paper-letters": "21",
+  });
+  // By the keyboard, whose focus every engine gives, on the option chosen, past the sheet's edge.
+  reveal.focus({ preventScroll: true });
+  await userEvent.keyboard("{Enter}");
+  await opened();
+  expect(viewport.scrollTop).toBeGreaterThan(0);
+  expect(near(band.getBoundingClientRect().bottom, room.bottom - 100)).toBe(true);
+});
+
+test("the keyboard's focus on an option out of sight brings it in, clear of the consumer's bars, as the options open and by the arrows", async () => {
+  const { element, root, viewport, reveal, buttons, room } = await phone(
+    100,
+    Array.from({ length: 14 }, (_, n) => `The answer of the number ${n + 1}`),
+    { "--novatrail-canvas-paper-letters": "21" },
+  );
+  const inRoom = (option: Element | undefined) => {
+    const box = (option as Element).getBoundingClientRect();
+    return box.top >= room.top - 1 && box.bottom <= room.bottom + 1;
+  };
+  reveal.focus({ preventScroll: true });
+  await userEvent.keyboard("{Enter}");
+  await opened();
+  // More of them than the room holds: the chosen one, which has the focus, is the last.
+  expect(inRoom(buttons()[0])).toBe(false);
+  expect(root.activeElement).toBe(buttons().at(-1));
+  expect(inRoom(buttons().at(-1))).toBe(true);
+  await userEvent.keyboard("{Home}");
+  await settle();
+  expect(root.activeElement).toBe(buttons()[0]);
+  expect(inRoom(buttons()[0])).toBe(true);
+  // An option in sight already moves nothing.
+  const { scrollTop } = viewport;
+  await userEvent.keyboard("{ArrowDown}");
+  await settle();
+  expect(root.activeElement).toBe(buttons()[1]);
+  expect(viewport.scrollTop).toBe(scrollTop);
+  await userEvent.keyboard("{Home}{ArrowUp}");
+  await settle();
+  expect(root.activeElement).toBe(buttons().at(-1));
+  expect(inRoom(buttons().at(-1))).toBe(true);
+  // A paper that runs past the side of the sheet in sight: across too, clear of the bar of tools.
+  element.zoom = 2;
+  await opened();
+  const { right } = viewport.getBoundingClientRect();
+  const bar = (root.querySelector(".tools") as Element).getBoundingClientRect().right;
+  for (const [key, n] of [
+    ["{Home}", 0],
+    ["{End}", 13],
+  ] as const) {
+    viewport.scrollLeft = 0;
+    await settle();
+    const option = buttons()[n] as HTMLElement;
+    expect(option.getBoundingClientRect().right).toBeGreaterThan(right);
+    await userEvent.keyboard(key);
+    await settle();
+    expect(root.activeElement).toBe(option);
+    expect(inRoom(option)).toBe(true);
+    expect(viewport.scrollLeft).toBeGreaterThan(0);
+    expect(option.getBoundingClientRect().left).toBeGreaterThanOrEqual(bar);
+  }
 });
 
 test("draws what each option came to: correct green with a tick, not yet orange and struck out, and once one is correct the rest faded; each named so", async () => {

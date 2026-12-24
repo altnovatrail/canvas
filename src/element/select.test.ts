@@ -136,6 +136,26 @@ test("the lasso takes the strokes almost wholly inside it, shows their box and t
   expect(bar.hidden).toBe(true);
 });
 
+test("Escape on the bar of the strokes taken gives the focus to the sheet, and the page that shows a part of it stays where it is", async () => {
+  const { element, root, canvas, view } = await written();
+  const above = document.createElement("div");
+  above.style.height = "500px";
+  element.before(above);
+  made.push(above);
+  element.style.height = "800px";
+  await settle();
+  await settle();
+  await lasso(canvas, view, [60, 160], [340, 260]);
+  const button = root.querySelector<HTMLElement>(".selection-bar button");
+  button?.focus({ preventScroll: true });
+  scrollTo(0, 50);
+  await settle();
+  await userEvent.keyboard("{Escape}");
+  await settle();
+  expect(root.activeElement).toBe(root.querySelector(".viewport"));
+  expect(scrollY).toBe(50);
+});
+
 test("a drag inside the box moves the strokes taken, in one action that an undo takes back", async () => {
   const { element, canvas, view } = await written();
   const [first] = element.history.map((event) =>
