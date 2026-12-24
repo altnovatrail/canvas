@@ -7,7 +7,7 @@ Table 4 of [RUN.md](../RUN.md): what was put off on purpose, its risk, when to r
 
 ## Table 4. Technical debt
 
-Numbers are not reused: next — Д37.
+Numbers are not reused: next — Д38.
 
 | ID | Debt | From | Risk while open | When to return |
 |---|---|---|---|---|
@@ -18,3 +18,4 @@ Numbers are not reused: next — Д37.
 | Д33 | The samples page's build leaves out the module versions withdrawn by the index of the copy in `tasks/`, the newest on the day of the copy, not by that of the newest release of `modules`, as R63 spec asks: `modules-open` gives `module-kit open` the copy's index as `--latest` (R71) | T939 spec | A release of the page built after a withdrawal, before the copy moves, still offers the tasks withdrawn, a child's session too | When `modules` first withdraws a version, or the first child's session: `modules-open check` reads the newest index and fails on a version of the copy it marks withdrawn |
 | Д34 | `probe/probe.test.ts`, "the storage keeps what a file wrote for the file opened again", may still fail on a loaded machine: Chrome Headless Shell gave the file opened again an empty storage though the page that wrote was closed first, once in a run of the node project at a load average of 70 to 80, and in none of four other runs | T939 spec | A red run of a check nobody touched, which passes run again | At its next failure in CI: the file opened anew until its storage holds the write, within the test's timeout, or the check left to the devices, whose reload it stands for |
 | Д35 | Nine properties of the element have a setter and are not taken by `#adopt` in the constructor of `src/element/index.ts`: `tapMark`, `tapOn`, `tapPick`, `tapJoined`, `wordStep`, `statementFramed`, `optionTries`, `reading` and `paintFlash` | T940 spec | A value a consumer sets before the element is registered stays an own property over the setter: the element never takes it, then or later, and says nothing. `app` registers the element at its start, in `src/main.tsx`, so nothing breaks there now | When a task touches one of these properties: `#adopt` it, after the property it needs, with a row in the test of a value set before registration |
+| Д37 | The label of a hint's ring, "Hint", is written in the paper's units (`src/element/rings.ts`), so it comes to 2.5–5 px on a phone and 6–9 px on an iPad where the sheet is drawn back, and it may lie over the caption of the part it points at | T992, T1018, T1042 spec (E59) | The word cannot be read; the ring itself is clear | The next change of the rings: a least size on the screen, and a place clear of the part |
