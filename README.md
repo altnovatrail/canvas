@@ -6,6 +6,7 @@
 [![Latest release](https://img.shields.io/github/v/release/altnovatrail/canvas)](https://github.com/altnovatrail/canvas/releases/latest)
 [![TypeScript version](https://img.shields.io/github/package-json/dependency-version/altnovatrail/canvas/dev/typescript)](package.json)
 [![Coverage](https://codecov.io/gh/altnovatrail/canvas/branch/main/graph/badge.svg)](https://codecov.io/gh/altnovatrail/canvas)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18652/badge)](https://www.bestpractices.dev/projects/18652)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/altnovatrail/canvas/badge)](https://scorecard.dev/viewer/?uri=github.com/altnovatrail/canvas)
 [![License](https://img.shields.io/github/license/altnovatrail/canvas)](LICENSE)
 
