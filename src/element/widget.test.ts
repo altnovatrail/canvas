@@ -213,12 +213,16 @@ test("lays no widget before the sheet has a height, by which alone its paper has
   );
   if (late === undefined || whole === undefined) throw new Error("two sheets");
   await expect.poll(() => whole.frame()?.offsetWidth, { timeout: GRIP_MS }).toBeGreaterThan(0);
+  // Read before the other sheet grows: that pushes this one out of the window, where a size its
+  // widget tells later would lay its paper by no room.
+  const width = whole.frame()?.offsetWidth;
+  const scale = whole.element.tracing?.scale;
   expect(late.told).toEqual([]);
   expect(late.frame()).toBeNull();
   late.element.style.height = "844px";
   await expect.poll(() => late.frame()?.offsetWidth, { timeout: GRIP_MS }).toBeGreaterThan(0);
-  expect(late.frame()?.offsetWidth).toBe(whole.frame()?.offsetWidth);
-  expect(late.element.tracing?.scale).toBe(whole.element.tracing?.scale);
+  expect(late.frame()?.offsetWidth).toBe(width);
+  expect(late.element.tracing?.scale).toBe(scale);
 });
 
 test("paper-hidden leaves the sheet's grid alone in sight, the widget running under it, and takes no press", async () => {
