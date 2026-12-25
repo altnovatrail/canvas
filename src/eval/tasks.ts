@@ -15,10 +15,11 @@ import { SHEET_KIND } from "../core/task.js";
 
 /**
  * The versions of the module format of the release files the samples read — module-kit's open views
- * and a module's package: the element's, and 0.10 before it while the copies in tasks/ are of a
- * release of 0.10 (Д28 in run/DEBT.md). A module of 0.10 moved to 0.11 keeps its open view, by the
- * format's rule on moving a module, so its tasks' digests are the same in either; the element
- * itself reads its own version alone.
+ * and a module's package: the element's, and 0.10 while the copies in tasks/ are of a release of
+ * 0.10 (Д28 in run/DEBT.md); no version between the two, as nothing here reads a file of one. A
+ * module of 0.10 moved to the element's version keeps its open view, by the format's rule on moving
+ * a module, so its tasks' digests are the same in either; the element itself reads its own version
+ * alone.
  */
 export const RELEASE_FORMATS: readonly string[] = Object.freeze(["0.10", FORMAT]);
 
