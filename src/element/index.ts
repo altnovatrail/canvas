@@ -618,6 +618,13 @@ const STYLE = `
 .spot { position: absolute; visibility: hidden; }
 .stage > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage > :not(canvas), .stage > canvas.flash { pointer-events: none; }
+/* The sheet's own grid alone, while the consumer lays the paper. By opacity: a browser stops the
+   scripts' frames of an iframe out of sight in another way, and the widget would never tell its size.
+   Nothing unseen takes a press, neither a grip nor an option nor the panel of a step that waits on it,
+   which take theirs by rules of their own. */
+:host([paper-hidden]) .stage > :not(.template) { opacity: 0; }
+:host([paper-hidden]) .stage > :not(.template),
+:host([paper-hidden]) .stage > :not(.template) * { pointer-events: none !important; }
 .grid {
   fill: none; stroke: var(--novatrail-canvas-grid, #d3dbe5); stroke-width: 1px;
   vector-effect: non-scaling-stroke;
@@ -3443,6 +3450,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * attribute. Or `unstyled` did: while the element has it, a stroke takes no style, 3 units wide
    * in the theme's ink, no popover opens, and the eraser takes whole strokes as near as it
    * always took them — the samples page writes so, while its texts say nothing of a style.
+   * `paper-hidden` is the styles' alone: the paper, its widget and the strokes are laid, not seen.
    */
   attributeChangedCallback(name: string): void {
     if (name === "tools-hidden") {
@@ -5911,14 +5919,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * the sheet is zoomed in —, or as much smaller as fits it whole there, down to the least scale,
    * but with its statement's words no smaller than a child reads: a paper too tall for that runs on
    * below the room, and the learner scrolls to its rest.
-   * With no view yet it keeps the rule's place. Whoever listens hears of it: the place hangs on the
+   * With no view yet it keeps the rule's place, and so while the sheet has no height, by which no
+   * room could be told: the sheet's first size lays it. Whoever listens hears of it: the place hangs on the
    * window, and a task opened again on another must lie where its sheet's strokes were written
    * beside it.
    */
   #placeAtStart(): void {
     const state = this.#tracing;
     const screen = this.#view();
-    if (state === undefined || screen === undefined) return;
+    if (state === undefined || screen === undefined || !(screen.height > 0)) return;
     this.#laidBy = this.#paper?.statement;
     const { k } = screen;
     const { width, height } = this.#tracingPaper.size;
@@ -6449,7 +6458,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       floor: this.#floor(screen) - screen.top,
       fit: screen.k / this.#zoom,
     });
-    this.#host.place(this.#tracingPaper.panel);
+    // The widget keeps the width it is first placed at: not before the element has laid its paper.
+    const laid = !this.#placing || this.#laidBy !== undefined;
+    this.#host.place(laid ? this.#tracingPaper.panel : undefined);
     this.#holePanel();
     if (viewBox === this.#viewBox) return;
     this.#viewBox = viewBox;
