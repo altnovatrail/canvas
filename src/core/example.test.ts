@@ -16,7 +16,7 @@ import type { PicturePart } from "./task.js";
 import { DEMO, pathOf, refusal, under, workedExample } from "./tasks.fixture.js";
 
 // Copies of the worked examples of the lesson examples and vectors of the module format at spec's
-// line 0.37, its version 0.11 (spec/format/examples/lesson/, spec/format/vectors/open-view/lesson/
+// line 0.38, its version 0.12 (spec/format/examples/lesson/, spec/format/vectors/open-view/lesson/
 // and spec/format/vectors/rules/lesson.areas/):
 // code and tests read nothing of spec/, so a move to a new tag compares them with
 // `git -C spec diff <old> <new> -- format/`. The element takes one segment of a lesson, its

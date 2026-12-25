@@ -194,6 +194,81 @@ test("lays a widget in a panel under the paper's picture, a skeleton till it is 
   ]);
 });
 
+test("lays no widget before the sheet has a height, by which alone its paper has a place and a size", async () => {
+  const statement = await paperCrop(1124, 984);
+  // Its picture is read before the sheet's first size comes, or after it.
+  const [late, whole] = await Promise.all(
+    [0, 844].map(async (height) => {
+      const { element, root } = await placed(made, 390, height);
+      const told: unknown[] = [];
+      element.addEventListener("tracingchange", (event) => told.push(event.detail));
+      element.paper = { statement, source: "lesson", words: [] };
+      element.widget = widgetOf("/probe.html", "probe");
+      const image = root.querySelector(".tracing image");
+      await expect.poll(() => image?.getAttribute("href"), { timeout: GRIP_MS }).toBeTruthy();
+      await settle();
+      await settle();
+      return { element, told, frame: () => root.querySelector<HTMLElement>(".widget-frame") };
+    }),
+  );
+  if (late === undefined || whole === undefined) throw new Error("two sheets");
+  await expect.poll(() => whole.frame()?.offsetWidth, { timeout: GRIP_MS }).toBeGreaterThan(0);
+  // Read before the other sheet grows: that pushes this one out of the window, where a size its
+  // widget tells later would lay its paper by no room.
+  const width = whole.frame()?.offsetWidth;
+  const scale = whole.element.tracing?.scale;
+  expect(late.told).toEqual([]);
+  expect(late.frame()).toBeNull();
+  late.element.style.height = "844px";
+  await expect.poll(() => late.frame()?.offsetWidth, { timeout: GRIP_MS }).toBeGreaterThan(0);
+  expect(late.frame()?.offsetWidth).toBe(width);
+  expect(late.element.tracing?.scale).toBe(scale);
+});
+
+test("paper-hidden leaves the sheet's grid alone in sight, the widget running under it, and takes no press", async () => {
+  const hosted = await paper();
+  const { element, root, panel, canvas } = hosted;
+  // The paper chosen, its corners out.
+  const grip = root.querySelector<HTMLElement>(".grip");
+  const { left: x = 0, top: y = 0 } = grip?.getBoundingClientRect() ?? {};
+  for (const kind of ["pointerdown", "pointerup"]) {
+    const at = { clientX: x + 10, clientY: y + 10, button: 0, buttons: kind.endsWith("n") ? 1 : 0 };
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true };
+    grip?.dispatchEvent(new PointerEvent(kind, { ...mouse, ...at }));
+  }
+  await settle();
+  element.toggleAttribute("paper-hidden", true);
+  element.widget = widgetOf("/probe.html", "probe");
+  await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
+  await settle();
+  const seen = (part: Element | null) =>
+    part?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const parts = [panel, root.querySelector(".tracing-cover"), root.querySelector(".grip"), canvas];
+  expect(parts.map(seen)).toEqual(parts.map(() => false));
+  expect(seen(root.querySelector(".template"))).toBe(true);
+  expect(seen(root.querySelector(".tools"))).toBe(true);
+  // Nor where the step gives the widget every press over its panel, or the paper is chosen.
+  const hits = () =>
+    [panel, ...root.querySelectorAll(".tracing-frame .corner")].map((part) => {
+      const { left, top, width, height } = part.getBoundingClientRect();
+      const under = root.elementFromPoint(left + width / 2, top + height / 2);
+      return under?.closest("canvas, .stage > *")?.className;
+    });
+  for (const active of [false, true]) {
+    element.widgetActive = active;
+    await settle();
+    expect(new Set(hits())).toEqual(new Set([undefined]));
+  }
+  // Laid already: it comes into sight where it stands.
+  const box = JSON.stringify(panel.getBoundingClientRect());
+  element.removeAttribute("paper-hidden");
+  expect(parts.map(seen)).toEqual(parts.map(() => true));
+  await settle();
+  // The right corners lie out of the window.
+  expect(hits()).toEqual(expect.arrayContaining(["widget", "tracing-frame"]));
+  expect(JSON.stringify(panel.getBoundingClientRect())).toBe(box);
+});
+
 test("scales the panel with the paper, laid out once at the width it came at", async () => {
   const { element, root, panel, frame } = await ready();
   const width = frame()?.offsetWidth;

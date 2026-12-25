@@ -10,7 +10,7 @@ import { budget } from "../src/core/budget.fixture.ts";
 import {
   type Json,
   PACKAGE as MODULE_PACKAGE,
-  movedToEleven,
+  movedToCurrent,
   repackaged,
   TAG,
   taskIn,
@@ -150,17 +150,17 @@ test("a task's digest is the one its sample names, a line to a task in the order
   // Eleven drawn: a time of its own, as the generator's tests have.
 });
 
-test("a package of module format 0.11 is drawn as before, its memo passed over and its task on a widget drawn none of", {
+test("a package of the element's module format is drawn as before, its memo passed over and its task on a widget drawn none of", {
   timeout: budget(661),
 }, () => {
-  const eleven = packageOf(movedToEleven());
+  const moved = packageOf(movedToCurrent());
   const folder = temporary("eval");
-  writeModuleSamples(eleven, TAG, folder, ["album:701"]);
+  writeModuleSamples(moved, TAG, folder, ["album:701"]);
   const sample = readSample(readFileSync(join(folder, "synthetic-701.json"), "utf8"));
   const [line] = moduleDigests(PACKAGE, ["album"]).lines;
   expect(`album\t${sample.task?.openViewDigest}`).toBe(line);
-  expect(moduleDigests(eleven, ["album"]).lines).toEqual([line]);
-  expect(() => writeModuleSamples(eleven, TAG, folder, ["on-a-widget:702"])).toThrow(
+  expect(moduleDigests(moved, ["album"]).lines).toEqual([line]);
+  expect(() => writeModuleSamples(moved, TAG, folder, ["on-a-widget:702"])).toThrow(
     "a task on a widget",
   );
 });

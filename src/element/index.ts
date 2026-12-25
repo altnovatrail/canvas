@@ -15,7 +15,7 @@
 // in the element's `lang`, on a vertical bar of glass at its left edge. On a tablet a
 // pen's touch puts the page in pen mode, where a finger writes nothing, a palm writes nothing, and
 // two fingers scroll, one finger too.
-// The task comes in the names of the module format 0.11, checked as its schema checks it, and the
+// The task comes in the names of the module format 0.12, checked as its schema checks it, and the
 // module's manifest gives the height of a digit and the statement's language.
 //
 // A lesson's worked example it shows on a sheet the learner does not write on: its statement above
@@ -618,6 +618,13 @@ const STYLE = `
 .spot { position: absolute; visibility: hidden; }
 .stage > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage > :not(canvas), .stage > canvas.flash { pointer-events: none; }
+/* The sheet's own grid alone, while the consumer lays the paper. By opacity: a browser stops the
+   scripts' frames of an iframe out of sight in another way, and the widget would never tell its size.
+   Nothing unseen takes a press, neither a grip nor an option nor the panel of a step that waits on it,
+   which take theirs by rules of their own. */
+:host([paper-hidden]) .stage > :not(.template) { opacity: 0; }
+:host([paper-hidden]) .stage > :not(.template),
+:host([paper-hidden]) .stage > :not(.template) * { pointer-events: none !important; }
 .grid {
   fill: none; stroke: var(--novatrail-canvas-grid, #d3dbe5); stroke-width: 1px;
   vector-effect: non-scaling-stroke;
@@ -2160,7 +2167,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   }
 
   /**
-   * The open view of the task, of the module format 0.11: its ID, its statement, which the
+   * The open view of the task, of the module format 0.12: its ID, its statement, which the
    * element shows above the page, what the statement gives and asks, which app shows, its
    * canvas — the kind, the sheet's grid and the tools the task allows —, the widget of a task on a
    * widget, which the element checks and draws nothing of — `widget` hosts it —, and its
@@ -2198,7 +2205,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * A lesson's worked example: the open view of a segment `worked_example` of the
-   * module format 0.11 — its statement, which the element shows above the sheet as a task's,
+   * module format 0.12 — its statement, which the element shows above the sheet as a task's,
    * the grid of its sheet, and the parts of the author's demo. The type is spec's.
    * The element shows a task or a worked example, not both: an example while a task is given, while
    * the sheet has a history of writing, or while a stroke or an erasing is under way, is a
@@ -3202,7 +3209,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
 
   /**
    * The open view of the module's manifest, of which the element reads the version of the
-   * module format — "0.11", or the manifest is a TypeError — the height of a digit on the
+   * module format — "0.12", or the manifest is a TypeError — the height of a digit on the
    * crop for checking, `canvas.digit_height`, 24 px unless given, and the explanation language, the
    * statement's. Without a manifest the digits are 24 px, and the statement is in the element's own
    * `lang`. The rest of it the element passes over, but for
@@ -3443,6 +3450,7 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * attribute. Or `unstyled` did: while the element has it, a stroke takes no style, 3 units wide
    * in the theme's ink, no popover opens, and the eraser takes whole strokes as near as it
    * always took them — the samples page writes so, while its texts say nothing of a style.
+   * `paper-hidden` is the styles' alone: the paper, its widget and the strokes are laid, not seen.
    */
   attributeChangedCallback(name: string): void {
     if (name === "tools-hidden") {
@@ -5911,14 +5919,15 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
    * the sheet is zoomed in —, or as much smaller as fits it whole there, down to the least scale,
    * but with its statement's words no smaller than a child reads: a paper too tall for that runs on
    * below the room, and the learner scrolls to its rest.
-   * With no view yet it keeps the rule's place. Whoever listens hears of it: the place hangs on the
+   * With no view yet it keeps the rule's place, and so while the sheet has no height, by which no
+   * room could be told: the sheet's first size lays it. Whoever listens hears of it: the place hangs on the
    * window, and a task opened again on another must lie where its sheet's strokes were written
    * beside it.
    */
   #placeAtStart(): void {
     const state = this.#tracing;
     const screen = this.#view();
-    if (state === undefined || screen === undefined) return;
+    if (state === undefined || screen === undefined || !(screen.height > 0)) return;
     this.#laidBy = this.#paper?.statement;
     const { k } = screen;
     const { width, height } = this.#tracingPaper.size;
@@ -6449,7 +6458,9 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
       floor: this.#floor(screen) - screen.top,
       fit: screen.k / this.#zoom,
     });
-    this.#host.place(this.#tracingPaper.panel);
+    // The widget keeps the width it is first placed at: not before the element has laid its paper.
+    const laid = !this.#placing || this.#laidBy !== undefined;
+    this.#host.place(laid ? this.#tracingPaper.panel : undefined);
     this.#holePanel();
     if (viewBox === this.#viewBox) return;
     this.#viewBox = viewBox;

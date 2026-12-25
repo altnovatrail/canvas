@@ -72,7 +72,7 @@ const TASK: open.Task = {
  * sees the manifest's — and its explanation language, English, and passes over the rest.
  */
 const MODULE: open.Manifest = {
-  module_format_version: "0.11",
+  module_format_version: "0.12",
   id: "example/number-puzzles",
   version: "0.1.0",
   title: "Number puzzles",

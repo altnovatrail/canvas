@@ -16,8 +16,8 @@ import {
 } from "./task.js";
 import { pathOf, refusal, sheetTask, under } from "./tasks.fixture.js";
 
-// Copies of the task examples and the open-view vectors of the module format at spec's line 0.37,
-// its version 0.11 (spec/format/examples/task/ and spec/format/vectors/open-view/task/): code and
+// Copies of the task examples and the open-view vectors of the module format at spec's line 0.38,
+// its version 0.12 (spec/format/examples/task/ and spec/format/vectors/open-view/task/): code and
 // tests read nothing of spec/, so a move to a new tag compares them with
 // `git -C spec diff <old> <new> -- format/`. Each is written as a change to what
 // the examples share, with its keys in their order: a valid example as its open view, as app gets

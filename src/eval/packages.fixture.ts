@@ -5,6 +5,7 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { FORMAT } from "../core/manifest.js";
 import { canonicalText } from "./tasks.js";
 
 /** The release of modules the tree holds, its tag, the version of its package, as the justfile's
@@ -38,13 +39,13 @@ export function repackaged(change: (view: Json) => void, module?: string): [stri
   return [canonicalText(inventory), server];
 }
 
-/** The texts of inventory.json and server.json of the package moved to module format 0.11, as
- * module-kit of 0.11 would build it: its inventory and manifest name 0.11, and its canonical view
- * gains a memo, with its translation, which the samples pass over, and a task on a widget beside
- * the sheets, which the generator draws none of. */
-export function movedToEleven(): [string, string] {
+/** The texts of inventory.json and server.json of the package moved to the element's version of the
+ * module format, as module-kit of it would build it: its inventory and manifest name it, and its
+ * canonical view gains a memo, with its translation, which the samples pass over, and a task on a
+ * widget beside the sheets, which the generator draws none of. */
+export function movedToCurrent(): [string, string] {
   const [inventory, server] = repackaged((view) => {
-    (view.manifest as Json).module_format_version = "0.11";
+    (view.manifest as Json).module_format_version = FORMAT;
     view.memo = { parts: [{ text: "Считай столбы, а не промежутки." }] };
     ((view.translations as Json).en as Json).memo = {
       parts: [{ text: "Count the posts, not the gaps." }],
@@ -73,5 +74,5 @@ export function movedToEleven(): [string, string] {
       ],
     };
   });
-  return [canonicalText({ ...JSON.parse(inventory), module_format_version: "0.11" }), server];
+  return [canonicalText({ ...JSON.parse(inventory), module_format_version: FORMAT }), server];
 }
