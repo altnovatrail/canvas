@@ -127,9 +127,10 @@ test("brings the paper with its options opened back into sight as the window gro
   inRoom(edge.getBoundingClientRect(), room());
   inRoom(group.getBoundingClientRect(), room());
   expect(changes.at(-1)).toBe(element.tracing);
-  // A phone's low window: too tall for the room at its scale, smaller, as much as fits.
+  // A phone's low window: too tall for the room at its scale, smaller, as much as fits, the options
+  // a finger's size in it still.
   const before = element.tracing?.scale ?? 1;
-  await windowOf(414, 440);
+  await windowOf(414, 520);
   const after = element.tracing?.scale ?? 1;
   expect(after).toBeLessThan(before);
   expect(after).toBeGreaterThan(0.4);
@@ -138,7 +139,10 @@ test("brings the paper with its options opened back into sight as the window gro
   const { height } = edge.getBoundingClientRect();
   expect((height / after) * (after + 0.01)).toBeGreaterThan(room().bottom - room().top);
   expect(changes.at(-1)).toBe(element.tracing);
-  expect([...group.querySelectorAll("button")].map((button) => button.hidden)).not.toContain(true);
+  for (const button of group.querySelectorAll("button")) {
+    const chip = button.getBoundingClientRect();
+    expect(Math.min(chip.width, chip.height)).toBeGreaterThan(43.9);
+  }
 });
 
 test("leaves the paper wholly in sight where it lies, and tells nothing, as the window changes", async () => {
