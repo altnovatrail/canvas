@@ -97,9 +97,22 @@ function write(canvas: HTMLCanvasElement, view: () => View, ...points: [number, 
   send("pointerup", rest.at(-1) ?? first, { button: 0, buttons: 0 });
 }
 
+/** Whether a part of the options is seen: shut, they are laid out in their room unseen. */
+const seen = (part: Element) => getComputedStyle(part).visibility === "visible";
+
 /** Whether two places on the screen meet, within the paper's edge of a CSS pixel and its rounding. */
 function near(a: number, b: number): boolean {
   return Math.abs(a - b) < 1.5;
+}
+
+/** The paper made larger or smaller by the learner, a press of the bar of scale: by how much. */
+async function scaledBy(element: NovatrailCanvas, name: "Larger" | "Smaller"): Promise<number> {
+  const before = element.tracing?.scale ?? 1;
+  const buttons = element.shadowRoot?.querySelectorAll<HTMLElement>(".tracing-scale button") ?? [];
+  [...buttons].find((button) => button.textContent === name)?.click();
+  await settle();
+  await settle();
+  return (element.tracing?.scale ?? 1) / before;
 }
 
 /** The layers a stroke of the history was written on: the paper's, or the sheet's. */
@@ -119,7 +132,7 @@ async function paperWork(element: NovatrailCanvas): Promise<ExportedPaper> {
 test("shows a task of a module's options as radio buttons under its picture, a group named in the element's language, none chosen, the first a stop of Tab; the paper's edge holds them", async () => {
   const { element, band, group, edge, image, buttons } = await module();
   expect(band.hidden).toBe(false);
-  expect(group.hidden).toBe(false);
+  expect(seen(group)).toBe(true);
   expect(group.getAttribute("role")).toBe("radiogroup");
   expect(group.getAttribute("aria-label")).toBe("Answers");
   expect(buttons().map((button) => button.textContent)).toEqual(THREE);
@@ -260,19 +273,26 @@ test("the options are one stop of Tab, the arrows move among them round, choosin
   expect(element.chosen).toBe(1);
 });
 
-test("a press on the paper beside the options writes on the paper, and the options take only their own presses", async () => {
-  const { element, root, canvas, view, buttons, edge } = await module();
+test("a press on the picture writes on the paper, one in the options' room nothing, shut or open, and the options take their own presses", async () => {
+  const { element, root, canvas, view, reveal, buttons, edge } = await module(THREE, true);
+  const paper = edge.getBoundingClientRect();
   // Left of the options, centred on their band, under the picture, on the paper.
   const beside: [number, number] = [300, 300];
   const point = at(canvas, view(), ...beside);
-  expect(root.elementFromPoint(point.clientX, point.clientY)).toBe(canvas);
-  const paper = edge.getBoundingClientRect();
   expect(point.clientY).toBeLessThan(paper.bottom);
-  write(canvas, view, beside, [340, 320]);
+  for (const shut of [true, false]) {
+    if (!shut) reveal.click();
+    await settle();
+    // The canvas has the press still, so that a finger there scrolls and an eraser erases.
+    expect(root.elementFromPoint(point.clientX, point.clientY)).toBe(canvas);
+    write(canvas, view, beside, [340, 320]);
+    expect(layers(element)).toEqual([]);
+  }
+  write(canvas, view, [300, 200], [340, 220]);
   expect(layers(element)).toEqual(["tracing"]);
   const [onPaper] = element.history;
   if (onPaper?.kind !== "write") throw new Error("no stroke");
-  expect(onPaper.stroke.points[0]?.y).toBeCloseTo(240, 0);
+  expect(onPaper.stroke.points[0]?.y).toBeCloseTo(140, 0);
   // Under the paper, on the sheet.
   write(canvas, view, [650, 600], [690, 620]);
   expect(layers(element)).toEqual(["tracing", "sheet"]);
@@ -311,12 +331,11 @@ test("lays long options out in rows that wrap within the paper, a long one withi
     paper.edge.getBoundingClientRect().height - paper.image.getBoundingClientRect().height;
   expect(band({ edge, image })).toBeGreaterThan(band(short) * 2);
   expect(near(within.bottom, edge.getBoundingClientRect().bottom)).toBe(true);
-  // Twice the scale, twice as large on the screen, in the same rows.
+  // As much larger on the screen as the learner makes the paper, in the same rows.
   const before = band({ edge, image });
-  element.tracing = { at: [180, 60], hidden: false, scale: 2 };
-  await settle();
-  await settle();
-  expect(band({ edge, image }) / before).toBeCloseTo(2, 1);
+  const by = await scaledBy(element, "Larger");
+  expect(by).toBeGreaterThan(1.1);
+  expect(band({ edge, image }) / before).toBeCloseTo(by, 1);
   expect(
     new Set(buttons().map((button) => Math.round(button.getBoundingClientRect().top))).size,
   ).toBe(rows.size);
@@ -352,14 +371,13 @@ test("hides the options with the paper, and shows them with it again", async () 
   element.tracing = { at: [180, 60], hidden: false };
   await settle();
   expect(band.hidden).toBe(false);
-  expect(group.hidden).toBe(false);
+  expect(seen(group)).toBe(true);
 });
 
 test("keeps the options behind one round button with an icon alone at the paper's bottom right, which shows them in its place, a band across the paper's bottom, and tells nothing; a new task shuts them again", async () => {
   const { element, root, band, group, reveal, edge, image, taps } = await module(THREE, true);
   expect(band.hidden).toBe(false);
-  expect(group.hidden).toBe(true);
-  expect(getComputedStyle(group).display).toBe("none");
+  expect(seen(group)).toBe(false);
   expect(reveal.hidden).toBe(false);
   expect(reveal.getAttribute("role")).toBeNull();
   expect(reveal.type).toBe("button");
@@ -377,18 +395,28 @@ test("keeps the options behind one round button with an icon alone at the paper'
   expect(Math.abs(shut.width - shut.height)).toBeLessThan(0.5);
   const style = getComputedStyle(reveal);
   expect([style.backgroundColor, style.color]).toEqual(["rgb(0, 113, 227)", "rgb(255, 255, 255)"]);
-  const before = paper.height;
-  await userEvent.click(reveal);
+  // The band stands there already, grey and empty, the button in the middle of its last row.
+  const room = getComputedStyle(band, "::before");
+  expect(room.backgroundColor).toBe("rgb(245, 245, 247)");
+  expect(near(band.getBoundingClientRect().top, picture.bottom)).toBe(true);
+  expect(near(band.getBoundingClientRect().bottom, paper.bottom)).toBe(true);
+  const row = [...group.querySelectorAll("button")].at(-1)?.getBoundingClientRect() as DOMRect;
+  expect(near((shut.top + shut.bottom) / 2, (row.top + row.bottom) / 2)).toBe(true);
+  const lay = element.tracing;
+  reveal.click();
   await settle();
   await settle();
   expect(taps).toEqual([]);
   expect(reveal.hidden).toBe(true);
   expect(getComputedStyle(reveal).display).toBe("none");
-  expect(group.hidden).toBe(false);
+  expect(seen(group)).toBe(true);
   // The band from the picture's bottom to the paper's, grey, the options in it centred.
   const opened = edge.getBoundingClientRect();
   const strip = group.getBoundingClientRect();
-  expect(opened.height).toBeGreaterThan(before);
+  expect(element.tracing).toBe(lay);
+  for (const side of ["left", "top", "width", "height"] as const) {
+    expect(opened[side]).toBe(paper[side]);
+  }
   expect(near(strip.top, picture.bottom) && near(strip.bottom, opened.bottom)).toBe(true);
   expect(getComputedStyle(group).backgroundColor).toBe("rgb(245, 245, 247)");
   const chips = [...group.querySelectorAll("button")].map((button) =>
@@ -400,10 +428,10 @@ test("keeps the options behind one round button with an icon alone at the paper'
   // The same crop anew keeps them shown; another crop shuts them, the same texts too.
   const statement = element.paper?.statement as Blob;
   element.paper = { statement, source: "module", options: [...THREE] };
-  expect(group.hidden).toBe(false);
+  expect(seen(group)).toBe(true);
   element.paper = { statement: await paperCrop(100, 50), source: "module", options: [...THREE] };
   expect(reveal.hidden).toBe(false);
-  expect(group.hidden).toBe(true);
+  expect(seen(group)).toBe(false);
   element.lang = "ru";
   await settle();
   expect(reveal.getAttribute("aria-label")).toBe("Варианты ответа");
@@ -418,7 +446,7 @@ test("opens the options as the paper comes with optionsOpen, with no press and n
     true,
   );
   expect(reveal.hidden).toBe(true);
-  expect(group.hidden).toBe(false);
+  expect(seen(group)).toBe(true);
   expect(taps).toEqual([]);
   // The focus stays where it was: nobody pressed.
   expect(root.activeElement).toBeNull();
@@ -437,14 +465,14 @@ test("opens the options as the paper comes with optionsOpen, with no press and n
   const statement = element.paper?.statement as Blob;
   element.paper = { statement, source: "module", options: [...THREE], optionsOpen: false };
   await settle();
-  expect(group.hidden).toBe(false);
+  expect(seen(group)).toBe(true);
   const other = await paperCrop(100, 50);
   element.paper = { statement: other, source: "module", options: [...THREE] };
   await settle();
   await settle();
-  expect(group.hidden).toBe(true);
+  expect(seen(group)).toBe(false);
   element.paper = { statement: other, source: "module", options: [...THREE], optionsOpen: true };
-  await expect.poll(() => group.hidden).toBe(false);
+  await expect.poll(() => seen(group)).toBe(true);
   expect(() => {
     element.paper = { statement, source: "module", optionsOpen: true };
   }).toThrow(TypeError);
@@ -456,13 +484,12 @@ test("opens the options as the paper comes with optionsOpen, with no press and n
 test("keeps the options' button a finger's size on the screen on a paper shown small, the paper's size the same", async () => {
   const { element, reveal, edge } = await module(THREE, true);
   const whole = edge.getBoundingClientRect().height;
-  element.tracing = { at: [180, 60], hidden: false, scale: 0.4 };
-  await settle();
-  await settle();
+  let by = 1;
+  while (by > 0.41) by *= await scaledBy(element, "Smaller");
   const small = reveal.getBoundingClientRect();
   expect(small.width).toBeGreaterThan(31.5);
   expect(Math.abs(small.width - small.height)).toBeLessThan(0.5);
-  expect(Math.abs(edge.getBoundingClientRect().height - whole * 0.4)).toBeLessThan(1);
+  expect(Math.abs(edge.getBoundingClientRect().height - whole * by)).toBeLessThan(1);
   expect(small.right).toBeLessThan(edge.getBoundingClientRect().right);
   expect(small.bottom).toBeLessThan(edge.getBoundingClientRect().bottom);
 });
@@ -503,7 +530,7 @@ test("lays the options' letters by the consumer's --novatrail-canvas-paper-lette
     .toBeCloseTo(30, 1);
 });
 
-test("opened, the options' band stays above the room the consumer keeps over its bars for its cards", async () => {
+test("the options' band stays above the room the consumer keeps over its bars for its cards, shut and open", async () => {
   const element = document.createElement("novatrail-canvas");
   element.style.width = "600px";
   element.style.height = "500px";
@@ -512,7 +539,7 @@ test("opened, the options' band stays above the room the consumer keeps over its
   document.body.append(element);
   made.push(element);
   const options = ["December", "January", "February", "September", "November"];
-  element.paper = { statement: await paperCrop(100, 100), source: "module", options };
+  element.paper = { statement: await paperCrop(100, 60), source: "module", options };
   const root = element.shadowRoot;
   const grip = root?.querySelector<HTMLElement>(".grip");
   const group = root?.querySelector<HTMLElement>(".tracing-choices .options");
@@ -525,13 +552,14 @@ test("opened, the options' band stays above the room the consumer keeps over its
     element.getBoundingClientRect().bottom - 80,
     document.documentElement.clientHeight,
   );
-  const shut = element.tracing?.scale ?? 1;
+  const shut = element.tracing;
+  expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(floor - 120 + 1);
   reveal.click();
   await settle();
   await settle();
   await settle();
-  expect(element.tracing?.scale).toBeLessThan(shut);
-  expect(group.hidden).toBe(false);
+  expect(element.tracing).toBe(shut);
+  expect(seen(group)).toBe(true);
   expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(floor - 120 + 1);
 });
 
@@ -599,8 +627,8 @@ test("opened by a tap, the options past the sheet's bottom take the focus with n
   expect(band.getBoundingClientRect().bottom).toBeLessThanOrEqual(room.bottom + 80 + 1);
 });
 
-test("a paper too tall to fit scrolls as its options open only as far as brings them above the consumer's bars and cards", async () => {
-  const { viewport, band, reveal, room } = await phone(400, MONTHS, {
+test("a paper too tall to fit scrolls as the keyboard opens its options only as far as brings the one in focus above the consumer's bars", async () => {
+  const { root, viewport, reveal, room } = await phone(400, MONTHS, {
     "--novatrail-canvas-card-room": "100px",
     "--novatrail-canvas-paper-letters": "21",
   });
@@ -609,7 +637,8 @@ test("a paper too tall to fit scrolls as its options open only as far as brings 
   await userEvent.keyboard("{Enter}");
   await opened();
   expect(viewport.scrollTop).toBeGreaterThan(0);
-  expect(near(band.getBoundingClientRect().bottom, room.bottom - 100)).toBe(true);
+  const option = root.activeElement?.getBoundingClientRect();
+  expect(near(option?.bottom ?? 0, room.bottom)).toBe(true);
 });
 
 test("the keyboard's focus on an option out of sight brings it in, clear of the consumer's bars, as the options open and by the arrows", async () => {
@@ -940,7 +969,7 @@ test("on the last answer the options left stay open, none chosen nor judged, the
   await settle();
   expect(buttons().map((button) => button.textContent)).toEqual(["9", "8"]);
   expect([element.chosen, element.optionVerdicts]).toEqual([undefined, []]);
-  expect(group.hidden).toBe(false);
+  expect(seen(group)).toBe(true);
   expect(head.hidden).toBe(false);
   expect(head.textContent).toBe("One more try — the last one");
   expect(group.getAttribute("aria-describedby")).toBe(head.id);
@@ -1062,15 +1091,22 @@ test("takes the band's state on the last answer as an OptionTries alone, with op
   }).toThrow(TypeError);
 });
 
-test("the line of the last answer stands only while the options are open: shut behind their button, it goes with them", async () => {
-  const { element, root, reveal } = await module(THREE, true);
+test("the line of the last answer is seen only while the options are open: shut behind their button, it has its room as they do, and nothing moves as they open", async () => {
+  const { element, root, reveal, edge } = await module(THREE, true);
+  const before = edge.getBoundingClientRect().height;
   const head = root.querySelector<HTMLElement>(".tracing-choices .tries");
   element.optionTries = { state: "last", tries: 2, line: "One more try — the last one" };
   await settle();
-  expect(head?.hidden).toBe(true);
+  await settle();
+  if (!head) throw new Error("no line");
+  expect(seen(head)).toBe(false);
+  const shut = edge.getBoundingClientRect().height;
+  expect(shut).toBeGreaterThan(before);
   reveal.click();
   await settle();
-  expect(head?.hidden).toBe(false);
+  await settle();
+  expect(seen(head)).toBe(true);
+  expect(edge.getBoundingClientRect().height).toBe(shut);
 });
 
 test("lays a task of a module's paper opaque, white over the grid, its options' band too, with no Opaque, where a photo's has Opaque, pressed as it comes", async () => {

@@ -24,20 +24,23 @@
 // picture is the module's text, the module's book, with no button to read it.
 //
 // A task of a module whose answer is a choice has its options on the paper, under the picture, as
-// the interface mockup draws them: first one small round button at the paper's bottom right, its
-// icon a list and no words, and once the learner presses it, in its place, a band across the
-// paper's bottom with the options as white chips, centred in rows that wrap, the one the consumer
-// chose filled with the accent, each the consumer judged green with a tick or orange and struck
-// out, and the rest faded once one is correct. On the last answer the consumer gives the options
-// left, and the band turns blue under a line of pips and its words, the options ringed in the
-// accent; once the answers are used up it turns grey, every option faded and none taking a press. The options stay behind the button till a learner
-// asks, so that a guess among them is no shortcut past the work; a new task shuts them again. A judged option
-// tells nothing more, nor does any once one is correct. They are a part of the paper, which grows down to hold them: they move, scale and
-// hide with it, and a press on the paper beside them writes on it. They are laid out at the paper's
-// own size, a CSS pixel a unit, and scaled with it to the screen, so that how they wrap, and how far
-// the paper grows, is the same at every zoom. They are a group of radio buttons, a stop of Tab with
-// the arrow keys among them, as the tool bar's tools; a press, Enter or Space tells the consumer,
-// which holds the choice and gives it back. This module is no entry point of the package.
+// the interface mockup draws them: a light grey band across the paper's bottom from the start, as
+// tall as the options in it, and in its last row at the right one small round button, its icon a
+// list and no words; once the learner presses it, in its place, the options as white chips, centred
+// in rows that wrap, the one the consumer chose filled with the accent, each the consumer judged
+// green with a tick or orange and struck out, and the rest faded once one is correct. On the last
+// answer the consumer gives the options left, and the band turns blue under a line of pips and its
+// words, the options ringed in the accent; once the answers are used up it turns grey, every option
+// faded and none taking a press. The options stay behind the button till a learner asks, so that a
+// guess among them is no shortcut past the work; a new task shuts them again. A judged option tells
+// nothing more, nor does any once one is correct. They are a part of the paper, which has their
+// room before they open, so that they cover nothing the learner wrote under it as they do: they
+// move, scale and hide with it, and the band, which lies over the ink, takes none. They are laid
+// out at the paper's own size, a CSS pixel a unit, and scaled with it to the screen, so that how
+// they wrap, and how far the paper grows, is the same at every zoom. They are a group of radio
+// buttons, a stop of Tab with the arrow keys among them, as the tool bar's tools; a press, Enter or
+// Space tells the consumer, which holds the choice and gives it back. This module is no entry point
+// of the package.
 
 import type {
   OptionTries,
@@ -84,15 +87,17 @@ export interface TracingMoves {
   readonly read: () => void;
   /** The learner pressed an option, by its index, the chosen one too. */
   readonly tap: (option: number) => void;
-  /** The arrows took the focus to an option, with no scroll of the browser's. */
-  readonly focused: () => void;
+  /**
+   * The keyboard took the focus to an option, with no scroll of the browser's: `opened` as the
+   * options opened, or by the arrows.
+   */
+  readonly focused: (opened: boolean) => void;
+  /**
+   * How far down the paper, in its units, the first of the learner's strokes on the sheet begins of
+   * those that begin between `from` and `to` there, across it, if any does.
+   */
+  readonly written: (from: number, to: number) => number | undefined;
 }
-
-/**
- * How the options were opened: by the keyboard, whose focus went to one of them, by any other press,
- * or as the paper came.
- */
-export type Opening = "keyed" | "pressed" | "came";
 
 /**
  * Where the sheet is on the stage: `k` CSS pixels a unit, the visible part's top left corner, and
@@ -114,10 +119,14 @@ export interface StageView {
 const LEAST_BUTTON = 32;
 
 /**
- * The least size of an option's chip on the screen, CSS px, across and high, as the options open: a
+ * The least size of an option's chip on the screen, CSS px, across and high, on the paper as it came: a
  * target a finger takes (WCAG 2.5.5) whatever letters the consumer drew the statement in.
  */
 const LEAST_CHIP = 44;
+/** In how many steps the chips go smaller than that, where they would reach over the learner's work. */
+const CHIP_STEPS = 8;
+/** And how far above the line of its first stroke they then end, in the paper's units: its ink has a width. */
+const CHIP_CLEAR = 8;
 
 /** Where the paper lies and how large, as the element kept it to the sheet. */
 interface Placed {
@@ -261,8 +270,8 @@ export class TracingPaper {
   readonly #mode = plainButton("recognise");
   /**
    * Over the ink: the options of a task of a module under the picture, which take the pointer
-   * where they stand and leave the paper round them to the ink: the button that shows them, and
-   * once it is pressed, in its place, the group of radio buttons.
+   * where they stand and leave the band round them to the canvas: the button that shows them, over
+   * the room of the group of radio buttons, which is laid out unseen till it is pressed.
    */
   readonly choices = document.createElement("div");
   readonly #reveal = plainButton("options");
@@ -281,8 +290,6 @@ export class TracingPaper {
   #checking = false;
   /** The learner pressed the button that shows the options. */
   #open = false;
-  /** How the options were just opened, till the element has fitted the grown paper. */
-  #opening: Opening | undefined;
   /** Whether the options open with no press, as the consumer asks. */
   #unasked = false;
   /**
@@ -294,8 +301,10 @@ export class TracingPaper {
   #letters: number = OPTIONS.font;
   /** The statement's letters are as large, for the consumer said so: else no one knows their size. */
   #lettered = false;
-  /** The scale the paper came at: the element's at the start, or the consumer's. */
+  /** The scale the paper came at: the element's, or the consumer's. */
   #came = 1;
+  /** The CSS pixels a unit the sheet is laid out at, before the learner's zoom. */
+  #laidAt = 1;
   /** The options laid out anew, by their texts, their font or the paper's width. */
   readonly #laid = new ResizeObserver((entries) => this.#measure(entries));
   /**
@@ -303,8 +312,10 @@ export class TracingPaper {
    * their picture's letters: none since a picture was read, till they are laid out by it.
    */
   #across: number | undefined;
-  /** Hears that the paper's size is known, or changed as its options were laid out. */
-  #sized: () => void = () => undefined;
+  /** The least size of a chip they were laid out by, in the paper's units, before any work was in its way. */
+  #chip: number | undefined;
+  /** Hears that the paper's size is known, or changed: `grown` by its options, laid out anew. */
+  #sized: (grown: boolean) => void = () => undefined;
   readonly #moves: TracingMoves;
   #labels: Labels | undefined;
   #lang = "en";
@@ -515,12 +526,9 @@ export class TracingPaper {
     this.#reveal.classList.add("reveal");
     // An icon alone: its name is its label, which takes no row of the paper.
     this.#reveal.querySelector(".label")?.remove();
-    this.#reveal.addEventListener("click", (event) =>
-      this.#openOptions(event.detail === 0 ? "keyed" : "pressed"),
-    );
+    this.#reveal.addEventListener("click", (event) => this.#openOptions(event.detail === 0));
     this.#group.className = "options";
     this.#group.setAttribute("role", "radiogroup");
-    this.#group.hidden = true;
     this.#group.addEventListener("keydown", (event) => this.#arrow(event));
     // The pips say nothing a screen reader needs: the words beside them say it, and describe the
     // group.
@@ -651,7 +659,9 @@ export class TracingPaper {
         return button;
       }),
     );
-    this.#band = texts.length === 0 ? 0 : ONE_ROW;
+    // Laid out anew as the paper is laid or placed next.
+    this.#band = texts.length === 0 ? 0 : this.#band || ONE_ROW;
+    this.#across = undefined;
     this.#resize();
     this.#showVerdicts();
   }
@@ -695,8 +705,8 @@ export class TracingPaper {
   }
 
   /**
-   * Whether the options open with no press of their button, as soon as the paper is placed: their
-   * least size and the paper's fit hang on its place. Unset, it shuts none that are open.
+   * Whether the options open with no press of their button, as soon as the paper is placed. Unset, it
+   * shuts none that are open.
    */
   set optionsOpen(open: boolean) {
     this.#unasked = open;
@@ -706,16 +716,16 @@ export class TracingPaper {
   shut(): void {
     if (!this.#open) return;
     this.#open = false;
-    this.#opening = undefined;
     this.#reveal.hidden = false;
-    this.#group.hidden = true;
     this.choices.classList.remove("open");
-    this.#showHead();
   }
 
-  /** The line of pips and words over the options, while they are open on the last answer. */
+  /**
+   * The line of pips and words over the options on the last answer: shut, it is as unseen as they are,
+   * and its room is on the paper too.
+   */
   #showHead(): void {
-    const shown = this.#open && this.#tries !== undefined;
+    const shown = this.#tries !== undefined;
     this.#head.hidden = !shown;
     write(this.#group, "aria-describedby", shown ? TRIES_ID : null);
     write(this.choices, "data-tries", this.#tries?.state ?? null);
@@ -772,13 +782,6 @@ export class TracingPaper {
     return this.#blob !== undefined && this.#pictured === this.#blob;
   }
 
-  /** How the options were opened since this was last asked, if they were, the paper grown with them. */
-  takeOpening(): Opening | undefined {
-    const opening = this.#opening;
-    this.#opening = undefined;
-    return opening;
-  }
-
   /**
    * The least scale at which the statement's words read on the screen, `k` of its pixels a unit of
    * the sheet: its letters `LEAST_LETTERS` high. 0 where the size of its letters is not known, as
@@ -790,8 +793,19 @@ export class TracingPaper {
   }
 
   /** How far the options reach up from the paper's bottom, in its units: 0 without them. */
-  get offered(): number {
+  get #offered(): number {
     return this.#band * this.#font();
+  }
+
+  /** What of the paper takes ink: all above the room of its options. */
+  get writable(): Size {
+    const { width, height } = this.#size;
+    return { width, height: height - this.#offered };
+  }
+
+  /** Whether `y` units down the paper lies in the room of its options, open or shut, or below it. */
+  offersAt(y: number): boolean {
+    return this.#options.length > 0 && y >= this.#size.height - this.#offered;
   }
 
   /** Where the option in focus lies on the paper, in its units: none while none has the focus. */
@@ -802,7 +816,7 @@ export class TracingPaper {
     const band = this.choices.getBoundingClientRect();
     if (!(band.width > 0)) return undefined;
     const by = this.#size.width / band.width;
-    const head = this.#size.height - this.offered - band.top * by;
+    const head = this.#size.height - this.#offered - band.top * by;
     return {
       minX: (box.left - band.left) * by,
       minY: head + box.top * by,
@@ -811,9 +825,25 @@ export class TracingPaper {
     };
   }
 
-  /** The paper came at `scale`: laid by the element at the start, or given by the consumer. */
-  came(scale: number): void {
+  /** The scale the paper came at: laid by the element, or given by the consumer. */
+  get cameAt(): number {
+    return this.#came;
+  }
+
+  /**
+   * The paper came at `scale` on a sheet laid out at `fit` CSS pixels a unit before the learner's
+   * zoom: its options are laid out by them at once, and its size is with their band. Whether the size
+   * changed.
+   */
+  came(scale: number, fit: number = this.#laidAt): boolean {
     this.#came = scale;
+    this.#laidAt = fit;
+    return this.#layOptions();
+  }
+
+  /** Other work is on the sheet: the options are laid out clear of it as the paper is placed next. */
+  clearWork(): void {
+    this.#chip = undefined;
   }
 
   /** Whether a pointer holds the grip or a corner: the paper is the learner's till it lets go. */
@@ -821,7 +851,7 @@ export class TracingPaper {
     return this.#drag !== undefined || this.#corner !== undefined;
   }
 
-  /** Whether the learner opened the options: shut again as a new task from paper comes. */
+  /** Whether the options are open: shut again as a new task from paper comes. */
   get opened(): boolean {
     return this.#open;
   }
@@ -833,9 +863,10 @@ export class TracingPaper {
 
   /**
    * A crop to lay as the tracing paper, or none. Its picture is read at once; `sized` hears when
-   * the paper's size is known.
+   * the paper's size is known, and again as it changes: `grown` where its options alone were laid out
+   * anew.
    */
-  show(blob: Blob | undefined, sized: () => void, keep = false): void {
+  show(blob: Blob | undefined, sized: (grown: boolean) => void, keep = false): void {
     if (blob === this.#blob) return;
     this.#blob = blob;
     this.#sized = sized;
@@ -867,7 +898,7 @@ export class TracingPaper {
         this.#picture = read.size;
         this.#resize();
         this.#ready = true;
-        sized();
+        sized(false);
       }
       return read;
     });
@@ -936,7 +967,12 @@ export class TracingPaper {
     if (this.sign.hidden === signed) this.sign.hidden = !signed;
     const offered = shown && this.#options.length > 0;
     if (this.choices.hidden === offered) this.choices.hidden = !offered;
-    if (offered && this.#unasked && !this.#open) this.#openOptions("came");
+    if (offered) {
+      // A window of another width shows the sheet at another size, and the chips are laid out by it.
+      this.#laidAt = (view.fit ?? view.k) || 1;
+      if (this.#layOptions()) this.#sized(true);
+      if (this.#unasked && !this.#open) this.#openOptions(false);
+    }
     const chosen = shown && this.#chosen;
     for (const part of [this.frame, this.bar]) if (part.hidden === chosen) part.hidden = !chosen;
     if (!shown) {
@@ -1088,7 +1124,7 @@ export class TracingPaper {
     const before = this.#size;
     this.#resize();
     if (this.#ready && (this.#size.width !== before.width || this.#size.height !== before.height)) {
-      this.#sized();
+      this.#sized(false);
     }
   }
 
@@ -1119,20 +1155,60 @@ export class TracingPaper {
     if (Math.abs(band - this.#band) < 1e-3) return;
     this.#band = band;
     this.#resize();
-    if (this.#ready) this.#sized();
+    if (this.#ready) this.#sized(true);
   }
 
   /**
-   * The options at their place on the stage, under the picture's `left` and `top`: laid out a CSS
-   * pixel a unit of the paper's own size, and scaled to the screen by `by`, its pixels a unit.
+   * The options laid out for the paper's width and for the scale it came at, at once: a CSS pixel a
+   * unit of the paper's own size, each chip no smaller than a finger takes on the paper as it came, at
+   * the sheet's own zoom — a least size in the paper's units, the same whatever the learner zoomed or
+   * scaled, so that the chips scale with the paper as its letters do. Where they would reach over what
+   * the learner has written under the paper, as in a window made narrower, the chips are as much smaller
+   * as leaves it in sight, down to what their words take. Whether the paper's size changed.
+   */
+  #layOptions(): boolean {
+    if (this.#options.length === 0) return false;
+    const { width } = this.#picture;
+    const chip = LEAST_CHIP / (this.#laidAt * this.#came);
+    if (this.#across === width && this.#chip === chip) return false;
+    this.#across = width;
+    this.#chip = chip;
+    const { style, hidden } = this.choices;
+    style.width = `${width}px`;
+    style.fontSize = `${this.#font()}px`;
+    this.choices.hidden = false;
+    const head = this.writable.height;
+    let band = this.#bandBy(chip);
+    if (this.#moves.written(head, head + band) !== undefined) {
+      const ends = head + band;
+      // What begins over the least room they take is in the way of any.
+      const ink = this.#moves.written(head + this.#bandBy(0), ends) ?? ends;
+      for (let n = CHIP_STEPS; n >= 0; n--) {
+        band = this.#bandBy((chip * n) / CHIP_STEPS);
+        if (head + band + CHIP_CLEAR <= ink) break;
+      }
+    }
+    this.choices.hidden = hidden;
+    band /= this.#font();
+    if (!(band > 0) || Math.abs(band - this.#band) < 1e-3) return false;
+    this.#band = band;
+    this.#resize();
+    return true;
+  }
+
+  /** How high the options are laid out, in the paper's units, with chips no smaller than `chip` of them. */
+  #bandBy(chip: number): number {
+    // Up to the sixty-fourth of a pixel layout keeps, so that a chip is never a hair under it.
+    this.choices.style.setProperty("--chip", `${Math.ceil(chip * 64) / 64}px`);
+    // As laid out, before the scale on the screen; none off the page, where it is not laid out.
+    return Number.parseFloat(getComputedStyle(this.choices).height);
+  }
+
+  /**
+   * The options at their place on the stage, under the picture's `left` and `top`, scaled to the
+   * screen by `by`, its pixels a unit of the paper's own size.
    */
   #placeChoices(left: number, top: number, by: number): void {
-    const { width } = this.#picture;
-    if (this.#across !== width) {
-      this.#across = width;
-      this.choices.style.width = `${width}px`;
-      this.choices.style.fontSize = `${this.#font()}px`;
-    }
     this.choices.style.transform = `translate(${left}px, ${top}px) scale(${by})`;
     // The button no smaller than a finger takes on the screen: in the paper's units, larger as the
     // paper is shown smaller. It grows up and left from its corner, and lays out nothing else, so the
@@ -1144,33 +1220,24 @@ export class TracingPaper {
   }
 
   /**
-   * The options in place of their button, the paper grown to hold their band: the focus, if the
-   * button had it, goes to the option Tab comes to, which leaves it nowhere else as the button goes.
+   * The options in place of their button, in the room the paper had for them: neither it nor the sheet
+   * moves. The focus, if the button had it, goes to the option Tab comes to, which leaves it nowhere
+   * else as the button goes; the option the keyboard, `keyed`, took it to comes into sight.
    */
-  #openOptions(opening: Opening): void {
+  #openOptions(keyed: boolean): void {
     const focused = this.#reveal.matches(":focus");
-    // The chips no smaller than a finger takes as they open on the paper as it came, at the sheet's
-    // own zoom: a least size in the paper's units, the same whatever the learner zoomed or scaled,
-    // so that they scale with the paper as its letters do. Up to the sixty-fourth of a pixel layout
-    // keeps, so that a chip is never a hair under it.
-    const view = this.#view;
-    const by = ((view?.fit ?? view?.k) || 1) * this.#came;
-    const chip = Math.ceil((LEAST_CHIP / by) * 64) / 64;
-    this.choices.style.setProperty("--chip", `${chip}px`);
     this.#open = true;
-    this.#opening = opening;
-    this.#reveal.hidden = true;
-    this.#group.hidden = false;
     this.choices.classList.add("open");
-    this.#showHead();
+    this.#reveal.hidden = true;
     if (!focused) return;
-    // With no scroll of the browser's, which goes by the paper before the element fits it: one past
-    // the sheet's edge it would take to the middle, and the statement away.
+    // With no scroll of the browser's: an option past the sheet's edge it would take to the middle,
+    // and the statement away.
     for (const button of this.#group.children) {
       if ((button as HTMLElement).tabIndex === 0) {
         (button as HTMLElement).focus({ preventScroll: true });
       }
     }
+    if (keyed) this.#moves.focused(true);
   }
 
   /**
@@ -1228,7 +1295,7 @@ export class TracingPaper {
     event.preventDefault();
     // The element itself brings it into sight: the browser does not know of the consumer's bars.
     buttons[to]?.focus({ preventScroll: true });
-    this.#moves.focused();
+    this.#moves.focused(false);
   }
 
   /** The one option Tab comes to: the last focused, or the one chosen. */

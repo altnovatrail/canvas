@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { gridPath, thinned } from "../core/grid.js";
 import type { View } from "../core/screen.js";
@@ -360,7 +360,7 @@ test("lays a module's paper whole with its options' button, the place it told gi
   );
 });
 
-/** The options' button of a module's paper pressed, and the paper as it then lies. */
+/** The options' button of a module's paper pressed, and the paper as it then lies: as it did. */
 async function opened(root: ShadowRoot, edge: SVGRectElement) {
   const reveal = root.querySelector<HTMLButtonElement>(".tracing-choices .reveal");
   if (!reveal) throw new Error("no options' button");
@@ -401,11 +401,17 @@ test("opens a module's options on a phone no smaller than a finger takes, in the
   expect(paper.bottom).toBeLessThanOrEqual(room.bottom);
   // The learner's own scale makes them smaller, as the paper.
   const first = chipsOf(root)[0];
+  root.querySelector<HTMLElement>(".tracing-scale button")?.click();
+  await settle();
+  const by = (element.tracing?.scale ?? 1) / scale;
+  expect(by).toBeLessThan(0.9);
+  const less = chipsOf(root)[0];
+  if (first === undefined || less === undefined) throw new Error("no chips");
+  expect(Math.abs(less.height - first.height * by)).toBeLessThan(0.5);
+  // A paper the consumer lays at a scale comes at it: they are a finger's size on it.
   element.tracing = { ...(element.tracing ?? { at: [0, 0], hidden: false }), scale: scale / 2 };
   await settle();
-  const half = chipsOf(root)[0];
-  if (first === undefined || half === undefined) throw new Error("no chips");
-  expect(Math.abs(half.height - first.height / 2)).toBeLessThan(0.5);
+  expect(fingerSized(chipsOf(root), 5)).toBe(true);
 });
 
 test("keeps a module's chips within a paper narrower than a finger's size of them", async () => {
@@ -448,28 +454,230 @@ test("opens a module's chips as large in the paper's units on a sheet the learne
   expect(smaller).toBeLessThan(shown);
 });
 
-test("scales a module's paper down about its top right as its options open past the bars at the bottom, so that their band is in sight, and tells of it", async () => {
+test("lays a module's paper whole with the room of its options over the bars at the bottom, each a finger's size, and keeps it and the sheet as they are as they open", async () => {
   const style = { "--novatrail-canvas-pad-bottom": "30px" };
   const task = { source: "module", options: FIVE };
   const { element, root, edge, changes, room, box } = await started(
     600,
     320,
-    await paperCrop(100, 100),
+    await paperCrop(100, 40),
     { style, task },
   );
   const shut = edge.getBoundingClientRect();
-  const before = element.tracing?.scale ?? 1;
+  const lies = element.tracing;
+  expect(shut.bottom).toBeLessThanOrEqual(Math.min(room.bottom, box.bottom - 30) + 1);
+  // Smaller than the paper alone would lie, whose options take what their size asks for.
+  expect(lies?.scale).toBeLessThan(1);
+  expect(lies?.scale).toBeGreaterThan(0.4);
   const told = changes.length;
   const paper = await opened(root, edge);
-  expect(element.tracing?.scale).toBeLessThan(before);
-  expect(paper.bottom).toBeLessThanOrEqual(Math.min(room.bottom, box.bottom - 30) + 1);
-  // Its chips a finger's size as they opened, and smaller with the paper.
-  expect(chipsOf(root)).toHaveLength(FIVE.length);
-  for (const chip of chipsOf(root)) expect(chip.height).toBeLessThan(44);
-  nearEdge(paper.right, shut.right);
-  nearEdge(paper.top, shut.top);
-  expect(changes.length).toBeGreaterThan(told);
-  expect(changes.at(-1)).toBe(element.tracing);
+  expect(element.tracing).toBe(lies);
+  expect(changes.length).toBe(told);
+  expect(paper).toEqual(shut);
+  expect(fingerSized(chipsOf(root), FIVE.length)).toBe(true);
+  for (const chip of chipsOf(root)) expect(chip.bottom).toBeLessThan(paper.bottom);
+});
+
+test("what the learner wrote on the sheet right under a module's paper lies clear of its options as they open", async () => {
+  const task = { source: "module", options: [...FIVE, "October", "August"] };
+  const { element, root, edge } = await started(600, 800, await paperCrop(200, 50), { task });
+  const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+  const { bottom, left } = edge.getBoundingClientRect();
+  const { view } = probe(element);
+  if (view === undefined) throw new Error("the element is not laid out");
+  const host = canvas.getBoundingClientRect();
+  const y = (bottom + 6 - host.top) / view.k + view.vy;
+  const x = (left + 60 - host.left) / view.k + view.vx;
+  write(canvas, () => viewOf(element), [x, y], [x + 80, y]);
+  expect(element.history).toHaveLength(1);
+  await settle();
+  await opened(root, edge);
+  const choices = root.querySelector(".tracing-choices")?.getBoundingClientRect();
+  expect(chipsOf(root)).toHaveLength(7);
+  expect(choices?.bottom).toBeLessThan(bottom + 6);
+  expect(edge.getBoundingClientRect().bottom).toBeLessThan(bottom + 6);
+  expect(root.elementFromPoint(left + 80, bottom + 6)).toBe(canvas);
+});
+
+/** A tablet's window, in which a paper lies at its own size. */
+async function tablet() {
+  await page.viewport(1200, 900);
+  onTestFinished(() => page.viewport(414, 896));
+}
+/** A line the learner writes on the sheet right under the paper: where it lies, sheet units. */
+function underline(element: NovatrailCanvas, root: ShadowRoot, edge: SVGRectElement) {
+  const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+  const { bottom, left } = edge.getBoundingClientRect();
+  const { view } = probe(element);
+  if (view === undefined) throw new Error("the element is not laid out");
+  const host = canvas.getBoundingClientRect();
+  const y = (bottom + 6 - host.top) / view.k + view.vy;
+  const x = (left + 60 - host.left) / view.k + view.vx;
+  write(canvas, () => viewOf(element), [x, y], [x + 80, y]);
+  return y;
+}
+/** How far down the sheet the paper reaches with the room of its options, sheet units. */
+function footOf(element: NovatrailCanvas, root: ShadowRoot, edge: SVGRectElement): number {
+  const { view } = probe(element);
+  if (view === undefined) throw new Error("the element is not laid out");
+  const host = (root.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+  const choices = root.querySelector(".tracing-choices")?.getBoundingClientRect();
+  const { bottom } = edge.getBoundingClientRect();
+  expect(Math.abs((choices?.bottom ?? 0) - bottom)).toBeLessThan(1);
+  return (bottom - host.top) / view.k + view.vy;
+}
+
+test("a window made narrower makes a module's options no larger than leaves what the learner wrote right under them in sight", async () => {
+  await tablet();
+  const task = { source: "module", options: [...FIVE, "October", "August"] };
+  const { element, root, edge } = await started(1000, 800, await paperCrop(200, 50), { task });
+  const wrote = underline(element, root, edge);
+  expect(element.history).toHaveLength(1);
+  const lies = element.tracing;
+  element.style.width = "390px";
+  // As app does for a paper beside work: it stays where it lies.
+  const hold = (event: Event) => event.stopImmediatePropagation();
+  window.addEventListener("tracingchange", hold, true);
+  await settle();
+  await settle();
+  if (lies !== undefined) element.tracing = { ...lies };
+  await settle();
+  await settle();
+  window.removeEventListener("tracingchange", hold, true);
+  expect(footOf(element, root, edge)).toBeLessThan(wrote);
+  await opened(root, edge);
+  expect(footOf(element, root, edge)).toBeLessThan(wrote);
+});
+
+test("a task opened again with its paper made smaller has its options clear of what was written under them, its history given after its place", async () => {
+  await tablet();
+  const task = { source: "module", options: [...FIVE, "October", "August"] };
+  // Letters so small that the chips are as large as a finger alone asks.
+  const style = { "--novatrail-canvas-paper-letters": "6" };
+  const crop = await paperCrop(200, 50);
+  const first = await started(1000, 800, crop, { task, style });
+  const smaller = first.root.querySelector<HTMLElement>(".tracing-scale button");
+  for (let n = 0; n < 4; n += 1) smaller?.click();
+  await settle();
+  const wrote = underline(first.element, first.root, first.edge);
+  const { tracing, history } = first.element;
+  expect(tracing?.scale).toBeLessThan(0.8);
+  first.element.remove();
+  const { element, root, edge } = await started(1000, 800, crop, { task, style });
+  element.tracing = tracing === undefined ? undefined : { ...tracing };
+  element.history = history;
+  await settle();
+  await settle();
+  expect(footOf(element, root, edge)).toBeLessThan(wrote);
+});
+
+test("options that come after their paper is laid lay it anew, with their room over the bars", async () => {
+  await tablet();
+  const style = { "--novatrail-canvas-pad-bottom": "100px" };
+  const crop = await paperCrop(100, 70);
+  const { element, root, edge } = await started(1000, 620, crop, {
+    style,
+    task: { source: "module" },
+  });
+  element.paper = { statement: crop, source: "module", options: [...FIVE, "October", "August"] };
+  await settle();
+  await settle();
+  const floor = element.getBoundingClientRect().bottom - 100;
+  expect(edge.getBoundingClientRect().bottom).toBeLessThanOrEqual(floor + 1);
+  expect(fingerSized(chipsOf(root), 7)).toBe(true);
+});
+
+test("a stroke begun on a module's paper ends at the room of its options, which would hide it", async () => {
+  await tablet();
+  const task = { source: "module", options: ["A", "B", "C"] };
+  const { element, root, edge } = await started(1000, 800, await paperCrop(200, 50), { task });
+  const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+  const band = root.querySelector(".tracing-choices")?.getBoundingClientRect();
+  const { view } = probe(element);
+  if (view === undefined || band === undefined) throw new Error("the element is not laid out");
+  const host = canvas.getBoundingClientRect();
+  const on = (x: number, y: number): [number, number] => [
+    (x - host.left) / view.k + view.vx,
+    (y - host.top) / view.k + view.vy,
+  ];
+  write(
+    canvas,
+    () => viewOf(element),
+    on(band.left + 50, band.top - 30),
+    on(band.left + 60, band.bottom - 5),
+  );
+  const [event] = element.history;
+  if (event?.kind !== "write" || element.tracing === undefined) throw new Error("no stroke");
+  const scale = element.tracing.scale ?? 1;
+  const head = (on(0, band.top)[1] - element.tracing.at[1]) / scale;
+  expect(event.on).toBe("tracing");
+  const ends = Math.max(...event.stroke.points.map(({ y }) => y));
+  expect(Math.abs(ends - head)).toBeLessThan(1);
+  expect(edge.getBoundingClientRect().bottom).toBeGreaterThan(band.top);
+});
+
+test("a copy of the place the learner scaled the paper to redraws its edge with its options", async () => {
+  await tablet();
+  const task = { source: "module", options: [...FIVE, "October", "August"] };
+  const { element, root, edge } = await started(1000, 800, await paperCrop(200, 50), {
+    task,
+    style: { "--novatrail-canvas-paper-letters": "6" },
+  });
+  root.querySelector<HTMLElement>(".tracing-scale button")?.click();
+  await settle();
+  const lies = element.tracing;
+  const { height } = edge.getBoundingClientRect();
+  if (lies !== undefined) element.tracing = { ...lies };
+  await settle();
+  expect(element.tracing).toBe(lies);
+  expect(edge.getBoundingClientRect().height).toBeGreaterThan(height);
+  footOf(element, root, edge);
+});
+
+test("gives the tutor the room of a module's options as a part of the paper, grey in the crop and not free", async () => {
+  await tablet();
+  const task = { source: "module", options: [...FIVE, "October", "August"] };
+  const { element, root, edge } = await started(1000, 800, await paperCrop(200, 90), { task });
+  // The sheet in sight ends in the middle of the band.
+  const band = root.querySelector(".tracing-choices")?.getBoundingClientRect() as DOMRect;
+  const middle = band.top + band.height / 2;
+  const cover = { bottom: element.getBoundingClientRect().bottom - middle };
+  const { free, submission, png } = await element.exportForDrawing(cover);
+  const [top, left, bottom, right] = submission.crop.sheetBox;
+  const { view } = probe(element);
+  if (view === undefined) throw new Error("the element is not laid out");
+  const scale = submission.crop.width / (right - left);
+  const foot = footOf(element, root, edge);
+  expect(bottom).toBeLessThan(foot);
+  expect(top + (free?.below?.from ?? 0) / scale).toBeGreaterThanOrEqual(foot);
+  const image = await createImageBitmap(png);
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width: image.width, height: image.height });
+  const context = canvas.getContext("2d") as CanvasRenderingContext2D;
+  context.drawImage(image, 0, 0);
+  const host = (root.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+  const x = ((band.left + band.width / 2 - host.left) / view.k + view.vx - left) * scale;
+  const y = ((band.top + 6 - host.top) / view.k + view.vy - top) * scale;
+  expect([...context.getImageData(x, y, 1, 1).data]).toEqual([245, 245, 247, 255]);
+});
+
+test("keeps a module's options a finger's size in a window made narrower, its paper written beside", async () => {
+  await tablet();
+  const task = { source: "module", options: ["A", "B", "C"] };
+  const { element, root, edge } = await started(1000, 800, await paperCrop(200, 50), { task });
+  const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+  write(canvas, () => viewOf(element), [100, 500], [180, 500]);
+  element.style.width = "390px";
+  await settle();
+  await settle();
+  await settle();
+  expect(fingerSized(chipsOf(root), 3)).toBe(true);
+  const { bottom } = edge.getBoundingClientRect();
+  for (const chip of chipsOf(root)) expect(chip.bottom).toBeLessThan(bottom);
+  const lies = element.tracing;
+  await opened(root, edge);
+  expect(element.tracing).toBe(lies);
+  expect(edge.getBoundingClientRect().bottom).toBe(bottom);
 });
 
 test("keeps a module's paper as it lies when its options open within the room", async () => {
@@ -482,7 +690,7 @@ test("keeps a module's paper as it lies when its options open within the room", 
   const told = changes.length;
   const paper = await opened(root, edge);
   expect(element.tracing).toBe(state);
-  expect(paper.height).toBeGreaterThan(shut.height);
+  expect(paper.height).toBe(shut.height);
   nearEdge(paper.top, shut.top);
   expect(changes.length).toBe(told);
 });
@@ -547,19 +755,24 @@ describe("a module's task too tall for the room at letters a child reads", () =>
     nearEdge(paper.right, room.right);
   });
 
-  test("its options, asked for, come into sight by a scroll, the words no smaller; opened as it comes, they leave its first words in sight", async () => {
-    // Shut, it fits at larger letters; with the options under it, not at 12 px.
+  test("its options, scrolled to and opened, move nothing, the words no smaller; opened as it comes, they leave its first words in sight", async () => {
+    // Without the room of its options it would fit at larger letters; with it, not at 12 px.
     const crop = await paperCrop(797, 2400);
     const style = { ...PHONE, ...PAD };
     const shut = await started(390, 800, crop, {
       style,
       task: { source: "module", options: FIVE },
     });
+    const floor = shut.room.bottom - 80;
+    const start = shut.edge.getBoundingClientRect();
+    expect(start.bottom).toBeGreaterThan(floor + 1);
+    // The learner scrolls to the button, at the paper's end.
+    viewportOf(shut.root).scrollTop = start.bottom - floor;
+    await settle();
     const before = shut.edge.getBoundingClientRect();
     const paper = await opened(shut.root, shut.edge);
     expect(lettersOn(shut.edge)).toBeGreaterThanOrEqual(11.9);
-    expect(paper.top).toBeLessThan(before.top - 1);
-    const floor = shut.room.bottom - 80;
+    expect(paper).toEqual(before);
     for (const chip of chipsOf(shut.root)) expect(chip.bottom).toBeLessThanOrEqual(floor + 1);
     shut.element.remove();
     const open = await started(390, 800, crop, {
@@ -574,17 +787,21 @@ describe("a module's task too tall for the room at letters a child reads", () =>
     nearEdge(open.edge.getBoundingClientRect().top, Math.max(open.box.top, 0) + 34);
   });
 
-  test("its options, asked for on an element as tall as its sheet, come into sight by the page's scroll", async () => {
+  test("its options, asked for by the keyboard on an element as tall as its sheet, come into sight by the page's scroll", async () => {
     await page.viewport(390, 800);
-    const { root, edge } = await started(390, undefined, await paperCrop(797, 2400), {
+    const { element, root, edge } = await started(390, undefined, await paperCrop(797, 2600), {
       style: PHONE,
       task: { source: "module", options: FIVE },
     });
+    // The focus goes to the last, the one chosen.
+    element.chosen = FIVE.length - 1;
+    const reveal = root.querySelector<HTMLButtonElement>(".tracing-choices .reveal");
+    reveal?.focus({ preventScroll: true });
     await opened(root, edge);
     expect(scrollY).toBeGreaterThan(0);
-    const chips = chipsOf(root);
-    expect(chips).toHaveLength(FIVE.length);
-    for (const chip of chips) expect(chip.bottom).toBeLessThanOrEqual(innerHeight + 1);
+    const option = root.activeElement?.getBoundingClientRect();
+    expect(chipsOf(root)).toHaveLength(FIVE.length);
+    expect(option?.bottom).toBeLessThanOrEqual(innerHeight + 1);
     scrollTo(0, 0);
   });
 
