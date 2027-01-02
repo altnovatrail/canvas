@@ -373,7 +373,7 @@ test("with forced colours the ring round an option the consumer checks is the sy
   expect(getComputedStyle(chosen).opacity).toBe("1");
 });
 
-test("with forced colours a marked word and a verdict's ring are the system's highlight, and a hint's outline and its label the colours of links and text", async () => {
+test("with forced colours a marked word and a verdict's ring are the system's highlight, and the program's marks the text's colour", async () => {
   const { element } = await placed(made, 500);
   element.paper = {
     statement: await paperCrop(),
@@ -415,15 +415,8 @@ test("with forced colours a marked word and a verdict's ring are the system's hi
   const ring = root?.querySelector(".overlay .ring");
   if (!ring) throw new Error("no ring");
   expect(getComputedStyle(ring).stroke).toBe(system("Highlight"));
-  // The outline drawn on the same overlay, as a hint lays it.
   const overlay = root?.querySelector<SVGGElement>(".overlay");
   if (!overlay) throw new Error("no overlay");
-  new Overlay(overlay).outline([{ x: 40, y: 40, width: 120, height: 40 }], "Hint");
-  const outline = root?.querySelector(".overlay .outline");
-  const text = root?.querySelector(".overlay .pill text");
-  if (!outline || !text) throw new Error("no outline");
-  expect(getComputedStyle(outline).stroke).toBe(system("LinkText"));
-  expect(getComputedStyle(text).fill).toBe(system("CanvasText"));
   // The program's marks on the parts, as a tap and a right lay them: the ink of the strokes, the
   // veil of a part crossed out the canvas's.
   new Overlay(overlay).mark([

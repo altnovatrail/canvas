@@ -680,10 +680,10 @@ canvas {
 /* Over a step of a lesson: the program's marks on the parts, a part crossed out faded by the
    paper's white under an even cross of red ink, a loop as a green rounded frame round it, and a
    bar and a hop in the same green; the marker under each
-   word a stroke marks, multiplied over the picture so that its letters stay black; the rings of
-   «Not yet» round the places to look at again; and the dashed outline of a hint round the parts
-   it shows, with its label, in the paper's units as the mockup. Along a part's outline the loop
-   is wider, and the ring of «Not yet» wider still, under it, so that it shows on both its sides. */
+   word a stroke marks, multiplied over the picture so that its letters stay black; and the rings of
+   «Not yet» round the places to look at again, in the paper's units as the mockup. Along a part's
+   outline the loop is wider, and the ring of «Not yet» wider still, under it, so that it shows on
+   both its sides. */
 .overlay .program .veil { fill: #fff; fill-opacity: 0.6; }
 .overlay .program line { stroke: #c2402a; stroke-width: 3.5px; stroke-linecap: round; }
 .overlay .program .frame { fill: none; stroke: #1d8f4e; stroke-width: 3.5px; }
@@ -698,9 +698,6 @@ canvas {
 /* The focus ring of the sheet is a .ring too, hidden till focus: the verdict's is always shown. */
 .overlay .ring { display: inline; fill: none; stroke: #ff9f0a; stroke-width: 2.5px; }
 .overlay .ring.along { stroke-width: 10.5px; stroke-linejoin: round; }
-.overlay .outline { fill: none; stroke: #0071e3; stroke-width: 2.5px; stroke-dasharray: 7 5; }
-.overlay .pill rect { fill: #0071e3; }
-.overlay .pill text { fill: #fff; font-family: inherit; font-size: 11.5px; font-weight: 700; }
 .stage > .grip {
   pointer-events: auto; inset: auto; left: 0; top: 0; width: 68px; height: 44px; margin: 0;
   padding: 0; border: none; border-radius: 22px; background: transparent; cursor: grab;
@@ -998,9 +995,6 @@ canvas {
   .overlay .dots .dot { stroke: LinkText; }
   .tracing .asked { stroke: Highlight; }
   .overlay .ring { stroke: Highlight; }
-  .overlay .outline { stroke: LinkText; }
-  .overlay .pill rect { fill: Canvas; stroke: CanvasText; stroke-width: 1px; }
-  .overlay .pill text { fill: CanvasText; }
   .widget-panel { background: Canvas; }
   .widget-phrase { background: Canvas; color: CanvasText; border: 1px solid GrayText; }
   .grip .bar, .grip.dragging .bar { background: ButtonText; }
@@ -1676,14 +1670,10 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
   #widgetActive = false;
   /** The panel's box the drawing surface's hole was last given, empty while it is out of sight. */
   #hole = "";
-  /** Over a step of a lesson: the rings of its verdict and the outline of its hint. */
+  /** Over a step of a lesson: its marked words, the program's marks and the rings of its verdict. */
   readonly #overlay = new Overlay(this.#tracingPaper.overlay);
   /** The words of a step of a lesson's statement, as the consumer gave them, in its picture's pixels. */
   #words: readonly StatementWord[] = [];
-  /** The parts the last hint showed, and the state's version its call left: none once it went. */
-  #hint: { readonly ids: readonly string[]; readonly version: number } | undefined;
-  /** Counts what lays a step's overlay anew: a hint that comes back after it outlines nothing. */
-  #overlaid = 0;
   /** The mark a tap puts on a part on the step shown, as the consumer set it. */
   #tapMark: TapMark | undefined;
   /** The parts a tap takes on the step shown, as the consumer set them: every part while undefined. */
@@ -2609,8 +2599,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     const judged = judgeMarks(checked, stayed, own);
     if (judged.verdict === "empty") return Object.freeze({ verdict: "empty" });
     if (judged.verdict === "right") {
-      this.#hint = undefined;
-      this.#overlay.clearOutline();
       let laid = false;
       for (const { place, mark } of judged.laid) {
         laid = work.mark(place, mark as ProgramMark, true, performance.now()) || laid;
@@ -2707,25 +2695,12 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     }
   }
 
-  /** Sends a step's hint and outlines the parts it shows: see the contract. */
+  /** Sends a step's hint, whose parts the widget shows: see the contract. */
   showHint(call: WidgetCall): Promise<WidgetCallOutcome> {
     checkCalls([call]);
-    this.#overlaid += 1;
-    this.#hint = undefined;
-    this.#overlay.clearOutline();
-    return this.#hinted(call, this.#overlaid);
-  }
-
-  async #hinted(call: WidgetCall, overlaid: number): Promise<WidgetCallOutcome> {
-    const [outcome] = await this.#host.call([call]);
-    const done = outcome ?? Object.freeze({ outcome: "unsent" as const });
-    if (done.outcome === "done" && overlaid === this.#overlaid) {
-      const named = (call.arguments as { readonly parts?: unknown }).parts;
-      const ids = Array.isArray(named) ? named.filter((id) => typeof id === "string") : [];
-      this.#hint = Object.freeze({ ids: Object.freeze(ids), version: done.version });
-      this.#drawHint();
-    }
-    return done;
+    return this.#host
+      .call([call])
+      .then(([outcome]) => outcome ?? Object.freeze({ outcome: "unsent" as const }));
   }
 
   /** The statement's words in the paper's units, from its picture's pixels. */
@@ -2961,41 +2936,21 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     );
   }
 
-  /** The outline of the last hint round the parts it showed that have not changed since. */
-  #drawHint(): void {
-    const hint = this.#hint;
-    if (hint === undefined) {
-      this.#overlay.clearOutline();
-      return;
-    }
-    // A part gone or changed leaves its place empty, so that the parts named either side of it are
-    // not joined round it.
-    const boxes = hint.ids.map((id) => {
-      const part = this.#host.parts.find((each) => each.id === id);
-      return part !== undefined && part.changed <= hint.version ? part.box : undefined;
-    });
-    this.#overlay.outline(boxes, labelsFor(this.getAttribute("lang")).labels.hint);
-  }
-
   /**
-   * What the element laid over a step goes: its marked words, its rings, and its hint's outline.
+   * What the element laid over a step goes: its marked words and its rings.
    * The program's marks are the history's, and are drawn anew by what the parts are now.
    */
   #unlay(): void {
-    this.#overlaid += 1;
     this.#overlay.light([]);
     this.#overlay.dot([]);
     this.#drawProgram();
     this.#overlay.clearRings();
-    this.#hint = undefined;
-    this.#overlay.clearOutline();
   }
 
-  /** The widget's parts changed or move: the rings go, and the outline follows what is left. */
+  /** The widget's parts changed or move: the rings go, and the marks follow what is left. */
   #partsMoved(): void {
     this.#overlay.clearRings();
     this.#drawProgram();
-    if (this.#hint !== undefined) this.#drawHint();
   }
 
   /**
@@ -3497,7 +3452,6 @@ export class NovatrailCanvas extends HTMLElement implements CanvasElement {
     this.#tracingPaper.label(labels, lang);
     this.#host.label(labels);
     this.#host.settle(this.#widgetSettings(tag));
-    if (this.#hint !== undefined) this.#drawHint();
   }
 
   /**

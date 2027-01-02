@@ -144,8 +144,6 @@ export interface Labels {
   readonly widgetLoading: string;
   readonly widgetFailed: string;
   readonly widgetClosed: string;
-  /** The label of the outline of a lesson's hint round the parts it shows. */
-  readonly hint: string;
 }
 
 /** The labels in English, the code's own language: those of any language the table has not. */
@@ -237,7 +235,6 @@ const ENGLISH: Labels = Object.freeze({
   widgetLoading: "The widget is loading",
   widgetFailed: "The widget could not be shown",
   widgetClosed: "This widget is no longer available",
-  hint: "Hint",
 });
 
 /**
@@ -336,7 +333,6 @@ const LABELS: ReadonlyMap<string, Labels> = new Map([
       widgetLoading: "Виджет загружается",
       widgetFailed: "Виджет не удалось показать",
       widgetClosed: "Этот виджет больше недоступен",
-      hint: "Подсказка",
     }),
   ],
 ]);

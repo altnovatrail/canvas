@@ -9,7 +9,7 @@ import { deferred, GRIP_MS, hand, paperCrop, pin, placed, settle } from "./point
 
 // The reading of marks and the check marks of a step of a lesson in the three engines: spec's
 // vectors read by each engine's doubles, and the element's lesson paper — its words marked by the
-// pen, the widget's parts marked by taps, the verdict, its rings, and a hint's outline — with the tests' own widget, `probe`, served
+// pen, the widget's parts marked by taps, the verdict, its rings, and a hint sent — with the tests' own widget, `probe`, served
 // from the widgets' domain of the tests (scripts/widgets.ts).
 
 const VECTORS = import.meta.glob<MarkVector>(
@@ -99,9 +99,7 @@ async function lesson(widget: Widget = PROBE) {
   await expect.poll(() => element.widgetStatus, { timeout: READY_WITHIN }).toBe("ready");
   await settle();
   const rings = () => root.querySelectorAll(".overlay .ring");
-  const outlines = () => root.querySelectorAll(".overlay .outline");
-  const label = () => root.querySelector(".overlay .pill text")?.textContent;
-  return { element, root, canvas, view, rings, outlines, label };
+  return { element, root, canvas, view, rings };
 }
 
 /**
@@ -1215,49 +1213,24 @@ describe("a step of a lesson", () => {
     pen.up(100, 100);
   });
 
-  test("a hint outlines the parts it names, labelled, till the view changes", async () => {
-    const { element, outlines, label } = await lesson();
+  test("a hint goes to the widget, which shows its parts by itself: the element lays nothing over them", async () => {
+    const { element, root } = await lesson();
+    const laid = () => root.querySelector(".overlay")?.querySelectorAll("rect, path, text, line");
+    const before = laid()?.length;
     expect(
       await element.showHint({ handle: "echo", arguments: { parts: ["a", "z"] } }),
-    ).toMatchObject({
-      outcome: "done",
-    });
-    expect(outlines()).toHaveLength(1);
-    expect(label()).toBe("Hint");
-    element.setAttribute("lang", "ru");
+    ).toMatchObject({ outcome: "done" });
     await settle();
-    expect(label()).toBe("Подсказка");
-    element.widgetView = { step: 1 };
-    expect(outlines()).toHaveLength(0);
-    // A call that names no part outlines none, and a part that changed after the call loses it.
-    await element.showHint({ handle: "echo", arguments: {} });
-    expect(outlines()).toHaveLength(0);
-    await element.showHint({ handle: "echo", arguments: { parts: ["a"] } });
-    expect(outlines()).toHaveLength(1);
-    await element.callWidget([{ handle: "grow", arguments: {} }]);
-    await expect.poll(() => outlines().length).toBe(0);
+    expect(laid()).toHaveLength(before ?? -1);
   });
 
-  test("a hint refused throws at once; one that comes back after a new view, or another widget, outlines nothing", async () => {
-    const { element, outlines } = await lesson();
+  test("a hint refused throws at once, and one with no widget to go to is unsent", async () => {
+    const { element } = await lesson();
     expect(() => element.showHint({ handle: "Echo", arguments: {} })).toThrow(TypeError);
-    const late = element.showHint({ handle: "echo", arguments: { parts: ["a"] } });
-    element.widgetView = { step: 1 };
-    await late;
-    await settle();
-    expect(outlines()).toHaveLength(0);
-    await element.showHint({ handle: "echo", arguments: { parts: ["a"] } });
-    expect(outlines()).toHaveLength(1);
     element.widget = undefined;
-    expect(outlines()).toHaveLength(0);
-  });
-
-  test("a right verdict takes the hint's outline away", async () => {
-    const { element, outlines } = await lesson();
-    await element.showHint({ handle: "echo", arguments: { parts: ["a"] } });
-    element.history = [tapped("a", "loop")];
-    expect(element.checkMarks(circleA)).toEqual({ verdict: "right" });
-    expect(outlines()).toHaveLength(0);
+    expect(await element.showHint({ handle: "echo", arguments: {} })).toMatchObject({
+      outcome: "unsent",
+    });
   });
 });
 
