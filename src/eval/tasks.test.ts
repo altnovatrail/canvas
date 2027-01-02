@@ -212,8 +212,8 @@ test("a sheet of one answer slot anywhere drops its closed fields, and a package
   expect(of([INVENTORY, `${SERVER} `])).toThrow("not the server part its inventory names");
   const moved = (change: Record<string, unknown>) =>
     of([canonicalText({ ...JSON.parse(INVENTORY), ...change }), SERVER]);
-  for (const other of ["0.5", "0.9", "0.11", "0.13"]) {
-    expect(moved({ module_format_version: other })).toThrow("module format 0.10 or 0.12");
+  for (const other of ["0.5", "0.9", "0.12", "0.14"]) {
+    expect(moved({ module_format_version: other })).toThrow("module format 0.10 or 0.13");
   }
   // A module moved to the element's version keeps the open views of its tasks, and so their
   // digests, beside the members its canonical view gains: a memo, and a task on a widget, a choice
@@ -289,7 +289,7 @@ test("the copy of the open views is the one module-kit wrote: its sum, its modul
       (view.statement as { picture?: string }[]).filter(({ picture }) => picture !== undefined),
     ),
   ).toEqual([]);
-  // The copy is of 0.10, and the element reads 0.12 alone: the page gives it each manifest as moved,
+  // The copy is of 0.10, and the element reads 0.13 alone: the page gives it each manifest as moved,
   // which the element takes.
   expect(parsed(views).module_format_version).toBe("0.10");
   for (const { manifest } of modules) {
@@ -323,9 +323,9 @@ test("open views of another format, a closed field, another digest or a seed out
   expect(refused((copy) => Object.assign(copy, { format: "tutor-open-tasks" }))).toThrow(
     "module-kit-open-views of the version 0",
   );
-  for (const other of ["0.5", "0.9", "0.11", "0.13"]) {
+  for (const other of ["0.5", "0.9", "0.12", "0.14"]) {
     expect(refused((copy) => Object.assign(copy, { module_format_version: other }))).toThrow(
-      "of the module format 0.10 or 0.12",
+      "of the module format 0.10 or 0.13",
     );
   }
   // module-kit writes one version of the format: a module of another than the file's, or a
